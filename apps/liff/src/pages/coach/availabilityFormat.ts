@@ -15,6 +15,12 @@ export function timeLabel(startsAt: string): string {
     .slice(11, 16);
 }
 
+/** UTC ISO instant -> "12/3 19:00" in Taipei time. */
+export function deadlineLabel(instant: string): string {
+  const [, m, d] = taipeiDate(new Date(instant)).split("-");
+  return `${Number(m)}/${Number(d)} ${timeLabel(instant)}`;
+}
+
 /** UTC ISO instant -> "12/3（四）19:00" in Taipei time. */
 export function bookingLabel(startsAt: string): string {
   return `${dateLabel(taipeiDate(new Date(startsAt)))}${timeLabel(startsAt)}`;

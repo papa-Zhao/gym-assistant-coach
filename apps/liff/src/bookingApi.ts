@@ -21,6 +21,17 @@ export const cancelBooking = (id: string) =>
     method: "DELETE",
   });
 
+/** No body: the API takes none, so apiFetch sends no JSON content-type. A 409 means invite_expired. */
+export const acceptInvite = (id: string) =>
+  apiFetch<StudentBooking>(`/my-bookings/${encodeURIComponent(id)}/accept`, {
+    method: "POST",
+  });
+
+export const declineInvite = (id: string) =>
+  apiFetch<StudentBooking>(`/my-bookings/${encodeURIComponent(id)}/decline`, {
+    method: "POST",
+  });
+
 /** `from` is today in Taipei, `to` is `from` + 13 days. */
 export const getMyCoachAvailability = (from: string, to: string) =>
   apiFetch<MyCoachAvailability>(`/my-coach/availability?from=${from}&to=${to}`);

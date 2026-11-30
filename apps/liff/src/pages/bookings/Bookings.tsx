@@ -4,11 +4,14 @@ import {
   addDays,
   taipeiDate,
   type MyBookingsResponse,
+  type StudentBooking,
 } from "@gac/shared";
 import { ApiHttpError } from "../../api";
 import {
+  acceptInvite,
   book,
   cancelBooking,
+  declineInvite,
   getMyBookings,
   getMyCoachAvailability,
   type MyCoachAvailability,
@@ -128,8 +131,8 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
     );
 
   const { bookings, availability } = data;
-  const confirmedCount = bookings.upcoming.filter(
-    (b) => b.status === "confirmed",
+  const lessonCount = bookings.upcoming.filter(
+    (b) => b.status === "confirmed" || b.status === "pending",
   ).length;
 
   const guard = async <T,>(action: () => Promise<T>): Promise<T> => {
@@ -158,6 +161,31 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
       await loadBookings();
       return result;
     });
+
+  // A 409 here can only be invite_expired. The list is reloaded either way.
+  const respond = (
+    id: string,
+    action: (id: string) => Promise<unknown>,
+    done?: string,
+  ) =>
+    guard(async () => {
+      setBooked(null);
+      try {
+        await action(id);
+      } catch (err) {
+        if (isAuthExpired(err)) throw err;
+        await loadBookings();
+        if (!isConflict(err)) throw err;
+        return "expired" as const;
+      }
+      if (done) setBooked(done);
+      await loadBookings();
+      return "ok" as const;
+    });
+
+  const accept = (b: StudentBooking) =>
+    respond(b.id, acceptInvite, `已接受 ${bookingLabel(b.startsAt)}`);
+  const decline = (b: StudentBooking) => respond(b.id, declineInvite);
 
   const reserve = (startsAt: string) =>
     guard(async () => {
@@ -191,7 +219,7 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
           aria-pressed={tab === "lessons"}
           onClick={() => select("lessons")}
         >
-          我的課・{confirmedCount}
+          我的課・{lessonCount}
         </button>
         <button
           type="button"
@@ -212,6 +240,8 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
           upcoming={bookings.upcoming}
           history={bookings.history}
           onCancel={cancel}
+          onAccept={accept}
+          onDecline={decline}
           onFindSlots={() => select("slots")}
         />
       ) : (

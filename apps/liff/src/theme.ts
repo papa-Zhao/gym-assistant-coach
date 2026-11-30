@@ -953,6 +953,12 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
 .lesson-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .lesson-cancel { min-height: ${minTouchTarget}px; }
 .lesson-confirm { flex: 1 0 100%; }
+.invite-block { border: 1px solid var(--color-primary); border-radius: ${radius.lg}px; background: var(--color-primary-soft); padding: var(--space-3) 0; }
+.invite-title { margin: 0; padding: 0 var(--space-4) var(--space-2); font-size: var(--font-size-body); color: var(--color-primary); }
+.invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+.invite-row + .invite-row { border-top: 1px solid var(--color-border); }
+.invite-actions { display: flex; gap: var(--space-2); }
+.invite-actions > button { min-height: ${minTouchTarget}px; }
 .history-details { padding: var(--space-2) 0; }
 .history-details summary { min-height: ${minTouchTarget}px; display: flex; align-items: center; padding: 0 var(--space-4); font-weight: 700; cursor: pointer; }
 .history-row { color: var(--color-text-muted); }
