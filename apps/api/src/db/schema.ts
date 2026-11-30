@@ -577,7 +577,10 @@ export const availabilityRules = pgTable(
     endTime: time("end_time").notNull(),
   },
   (t) => [
-    check("availability_rules_weekday_check", sql`${t.weekday} between 0 and 6`),
+    check(
+      "availability_rules_weekday_check",
+      sql`${t.weekday} between 0 and 6`,
+    ),
     check(
       "availability_rules_time_order_check",
       sql`${t.endTime} > ${t.startTime}`,
@@ -644,7 +647,10 @@ export const bookings = pgTable(
       "bookings_status_check",
       sql`${t.status} in ('pending', 'confirmed', 'declined', 'expired', 'cancelled')`,
     ),
-    check("bookings_created_by_check", sql`${t.createdBy} in ('student', 'coach')`),
+    check(
+      "bookings_created_by_check",
+      sql`${t.createdBy} in ('student', 'coach')`,
+    ),
     check(
       "bookings_cancelled_by_check",
       sql`${t.cancelledBy} is null or ${t.cancelledBy} in ('student', 'coach')`,

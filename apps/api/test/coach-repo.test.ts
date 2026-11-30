@@ -299,16 +299,19 @@ describe("coach repo", () => {
       expect(await active()).toEqual([]);
       expect(await statuses()).toEqual(["cancelled"]);
       const links = await t.db.select().from(coachStudents);
-      expect(links.every((l) => l.unlinkedAt?.getTime() === NOW.getTime())).toBe(
-        true,
-      );
+      expect(
+        links.every((l) => l.unlinkedAt?.getTime() === NOW.getTime()),
+      ).toBe(true);
     });
 
     it("currentCoachName ignores a deleted coach", async () => {
       const a = await getOrCreateCoachSettings(t.db, C, NOW);
       const b = await getOrCreateCoachSettings(t.db, C2, NOW);
       await joinCoach(t.db, a.inviteCode, S1, false, NOW);
-      await t.db.update(users).set({ status: "deleted" }).where(eq(users.id, C));
+      await t.db
+        .update(users)
+        .set({ status: "deleted" })
+        .where(eq(users.id, C));
       expect(
         (await findInvite(t.db, b.inviteCode, S1))?.currentCoachName,
       ).toBeNull();
