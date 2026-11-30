@@ -24,6 +24,9 @@ vi.mock("../../coachApi", () => ({
   rotateInviteCode: vi.fn(),
   getCoachStudents: vi.fn(),
   removeStudent: vi.fn(),
+  getCoachBookings: vi.fn(async () => ({ upcoming: [], history: [] })),
+  createInvite: vi.fn(),
+  cancelCoachBooking: vi.fn(),
   getRules: vi.fn(async () => ({ rules: [], conflicts: [] })),
   saveRules: vi.fn(),
   getExceptions: vi.fn(async () => ({ exceptions: [] })),
@@ -64,6 +67,11 @@ describe("CoachHome", () => {
 
   const renderHome = () =>
     render(<CoachHome liffId="LIFF123" onFatal={onFatal} />);
+  // The schedule tab is the default; most tests start on the students tab.
+  const renderStudents = async () => {
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "學員" }));
+  };
 
   it("shows the coach-only message for role user and does not call coach endpoints", async () => {
     vi.mocked(getMe).mockResolvedValue({ displayName: "x", role: "user" });
@@ -75,21 +83,22 @@ describe("CoachHome", () => {
     expect(getCoachStudents).not.toHaveBeenCalled();
   });
 
-  it("defaults to the students tab and switches tabs", async () => {
-    renderHome();
-    const tab = await screen.findByRole("button", { name: "學員" });
+  it("schedule is the default tab and tabs switch", async () => {
+    render(<CoachHome liffId="LIFF123" onFatal={onFatal} />);
+    const tab = await screen.findByRole("button", { name: "行程" });
     expect(tab).toHaveAttribute("aria-current", "page");
-    fireEvent.click(screen.getByRole("button", { name: "行程" }));
-    expect(screen.getByText("排課與行程即將推出")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "行程" })).toHaveAttribute(
+    expect(await screen.findByText("還沒有排定的課")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "學員" }));
+    expect(screen.getByRole("button", { name: "學員" })).toHaveAttribute(
       "aria-current",
       "page",
     );
+    expect(screen.getByText("小明")).toBeInTheDocument();
   });
 
   it("lists students and removes one after confirmation", async () => {
     vi.mocked(removeStudent).mockResolvedValue(undefined);
-    renderHome();
+    await renderStudents();
     expect(await screen.findByText("小明")).toBeInTheDocument();
     expect(screen.getByText("加入於 11/5")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "移除" }));
@@ -108,7 +117,7 @@ describe("CoachHome", () => {
 
   it("treats a 404 on remove as already gone", async () => {
     vi.mocked(removeStudent).mockRejectedValue(new ApiHttpError(404));
-    renderHome();
+    await renderStudents();
     expect(await screen.findByText("小明")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "移除" }));
     fireEvent.click(
@@ -121,7 +130,7 @@ describe("CoachHome", () => {
   it("copies the invite link", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
-    renderHome();
+    await renderStudents();
     fireEvent.click(
       await screen.findByRole("button", { name: "複製邀請連結" }),
     );
@@ -136,7 +145,7 @@ describe("CoachHome", () => {
     Object.assign(navigator, {
       clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) },
     });
-    renderHome();
+    await renderStudents();
     fireEvent.click(
       await screen.findByRole("button", { name: "複製邀請連結" }),
     );
@@ -150,7 +159,7 @@ describe("CoachHome", () => {
     });
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
-    renderHome();
+    await renderStudents();
     fireEvent.click(
       await screen.findByRole("button", { name: "重新產生連結" }),
     );
@@ -178,7 +187,7 @@ describe("CoachHome", () => {
       selfBookingEnabled: false,
       inviteCode: "CODE1",
     });
-    renderHome();
+    await renderStudents();
     fireEvent.click(await screen.findByRole("button", { name: "設定" }));
     const sw = screen.getByRole("switch", { name: "學員可自行預約" });
     expect(sw).toBeChecked();
@@ -190,7 +199,7 @@ describe("CoachHome", () => {
 
   it("shows a rotate failure in the invite card, not the student list", async () => {
     vi.mocked(rotateInviteCode).mockRejectedValue(new Error("boom"));
-    renderHome();
+    await renderStudents();
     fireEvent.click(
       await screen.findByRole("button", { name: "重新產生連結" }),
     );

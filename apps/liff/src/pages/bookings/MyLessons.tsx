@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { canStudentCancel, type StudentBooking } from "@gac/shared";
 import { failureMessage } from "../../api";
-import { bookingLabel } from "../coach/availabilityFormat";
+import {
+  HISTORY_STATUS,
+  bookingLabel,
+  deadlineLabel,
+} from "../coach/availabilityFormat";
 import { ConfirmRow } from "../workout/ConfirmRow";
 
 interface MyLessonsProps {
@@ -9,16 +13,11 @@ interface MyLessonsProps {
   history: StudentBooking[];
   /** Resolves "too_late" on a 409; rejects on any other failure. */
   onCancel: (id: string) => Promise<"ok" | "too_late">;
+  /** Resolve "expired" on a 409; reject on any other failure. */
+  onAccept: (booking: StudentBooking) => Promise<"ok" | "expired">;
+  onDecline: (booking: StudentBooking) => Promise<"ok" | "expired">;
   onFindSlots: () => void;
 }
-
-const HISTORY_STATUS: Record<StudentBooking["status"], string> = {
-  confirmed: "已上課",
-  cancelled: "已取消",
-  declined: "已婉拒",
-  expired: "已失效",
-  pending: "待接受",
-};
 
 const FAILED = "沒有成功，請稍後再試。";
 
@@ -26,12 +25,16 @@ export function MyLessons({
   upcoming,
   history,
   onCancel,
+  onAccept,
+  onDecline,
   onFindSlots,
 }: MyLessonsProps) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const now = new Date();
+  const invites = upcoming.filter((b) => b.status === "pending");
   const lessons = upcoming.filter((b) => b.status === "confirmed");
 
   const cancel = async (id: string) => {
@@ -48,8 +51,84 @@ export function MyLessons({
     }
   };
 
+  const respond = async (
+    action: (b: StudentBooking) => Promise<"ok" | "expired">,
+    b: StudentBooking,
+  ) => {
+    setBusy(true);
+    setInviteError(null);
+    try {
+      if ((await action(b)) === "expired") setInviteError("這個邀請已經失效了");
+      setConfirming(null);
+    } catch (err) {
+      setInviteError(failureMessage(err, FAILED));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="stack">
+      {(invites.length > 0 || inviteError) && (
+        <section className="invite-block" aria-label="待回覆">
+          {invites.length > 0 && (
+            <h2 className="invite-title">待回覆・{invites.length}</h2>
+          )}
+          {inviteError && (
+            <p className="error-text invite-error" role="alert">
+              {inviteError}
+            </p>
+          )}
+          <ul className="lesson-list">
+            {invites.map((b) => (
+              <li key={b.id} className="invite-row">
+                <div className="lesson-text">
+                  <strong>{bookingLabel(b.startsAt)}</strong>
+                  <span className="muted">
+                    {b.coachName}排的課
+                    {b.expiresAt && `・${deadlineLabel(b.expiresAt)} 前回覆`}
+                  </span>
+                </div>
+                {confirming === `decline:${b.id}` ? (
+                  <div className="lesson-confirm">
+                    <ConfirmRow
+                      label="確認婉拒"
+                      message="婉拒這堂課？"
+                      confirmLabel="婉拒"
+                      busy={busy}
+                      onConfirm={() => void respond(onDecline, b)}
+                      onCancel={() => setConfirming(null)}
+                    />
+                  </div>
+                ) : (
+                  <div className="invite-actions">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label={`接受 ${bookingLabel(b.startsAt)}`}
+                      onClick={() => void respond(onAccept, b)}
+                    >
+                      接受
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={busy}
+                      aria-label={`婉拒 ${bookingLabel(b.startsAt)}`}
+                      onClick={() => {
+                        setInviteError(null);
+                        setConfirming(`decline:${b.id}`);
+                      }}
+                    >
+                      婉拒
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <h2 className="section-label">已確定</h2>
       {error && (
         <p className="error-text" role="alert">

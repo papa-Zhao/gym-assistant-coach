@@ -1,6 +1,12 @@
 /** Students may cancel a confirmed lesson only this long before it starts. */
 export const STUDENT_CANCEL_CUTOFF_HOURS = 24;
 
+/** Coaches may schedule lessons at most this many days ahead (Taipei date). */
+export const COACH_INVITE_MAX_DAYS = 60;
+
+/** A coach invite stays open this long, or until the lesson starts. */
+const INVITE_TTL_HOURS = 24;
+
 export type BookingStatus =
   "pending" | "confirmed" | "declined" | "expired" | "cancelled";
 
@@ -31,4 +37,29 @@ export function canStudentCancel(
     Date.parse(b.startsAt) - now.getTime() >=
       STUDENT_CANCEL_CUTOFF_HOURS * 3_600_000
   );
+}
+
+/** The coach's view of a booking; the student may have deleted their account. */
+export interface CoachBooking {
+  id: string;
+  studentUserId: string | null;
+  studentName: string;
+  /** UTC ISO instants. */
+  startsAt: string;
+  endsAt: string;
+  status: BookingStatus;
+  createdBy: "student" | "coach";
+  cancelledBy: "student" | "coach" | null;
+  expiresAt: string | null;
+}
+
+export interface CoachBookingsResponse {
+  upcoming: CoachBooking[];
+  history: CoachBooking[];
+}
+
+/** Invite expiry: min(createdAt + 24h, lesson start), as a UTC ISO instant. */
+export function inviteExpiresAt(createdAt: Date, startsAt: string): string {
+  const ttl = createdAt.getTime() + INVITE_TTL_HOURS * 3_600_000;
+  return new Date(Math.min(ttl, Date.parse(startsAt))).toISOString();
 }

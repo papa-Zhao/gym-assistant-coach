@@ -278,4 +278,80 @@ describe("my-bookings routes", () => {
       expect(res.statusCode).toBe(401);
     }
   });
+  describe("invite accept/decline", () => {
+    const START = "2026-12-04T11:00:00.000Z";
+    const invite = async (expiresAt: string, student: Who = "s1") => {
+      await db.execute(sql`
+        insert into bookings
+          (coach_user_id, student_user_id, coach_name, student_name, during,
+           status, created_by, expires_at)
+        values (${ids.c}, ${ids[student]}, 'Coach', 'Student',
+          tstzrange(${START}::timestamptz,
+            (${START}::timestamptz + interval '1 hour'), '[)'),
+          'pending', 'coach', ${expiresAt}::timestamptz)`);
+      const [row] = await db.select({ id: bookings.id }).from(bookings);
+      return row!.id;
+    };
+    const LIVE = "2026-12-02T01:00:00.000Z";
+
+    it("accept -> 200 confirmed; decline -> 200 declined", async () => {
+      const id = await invite(LIVE);
+      const ok = await call("POST", `/my-bookings/${id}/accept`, "s1");
+      expect(ok.statusCode).toBe(200);
+      expect(ok.json()).toMatchObject({
+        id,
+        status: "confirmed",
+        createdBy: "coach",
+        startsAt: START,
+      });
+      await db.delete(bookings);
+      const id2 = await invite(LIVE);
+      const no = await call("POST", `/my-bookings/${id2}/decline`, "s1");
+      expect(no.statusCode).toBe(200);
+      expect(no.json()).toMatchObject({ id: id2, status: "declined" });
+    });
+
+    it("another student's invite -> 404; bad id -> 400; unauthenticated -> 401", async () => {
+      const id = await invite(LIVE);
+      const other = await call("POST", `/my-bookings/${id}/accept`, "s2");
+      expect(other.statusCode).toBe(404);
+      expect(other.json()).toEqual({ error: "not_found" });
+      const otherNo = await call("POST", `/my-bookings/${id}/decline`, "s2");
+      expect(otherNo.statusCode).toBe(404);
+      expect(otherNo.json()).toEqual({ error: "not_found" });
+      const [row] = await db.select().from(bookings);
+      expect(row).toMatchObject({ id, status: "pending" });
+      expect(
+        (await call("POST", "/my-bookings/not-a-uuid/decline", "s1"))
+          .statusCode,
+      ).toBe(400);
+      expect(
+        (await app.inject({ method: "POST", url: `/my-bookings/${id}/accept` }))
+          .statusCode,
+      ).toBe(401);
+    });
+
+    it("expired invite -> 409 invite_expired", async () => {
+      for (const answer of ["accept", "decline"]) {
+        await db.delete(bookings);
+        const id = await invite("2026-12-01T00:00:00.000Z");
+        const res = await call("POST", `/my-bookings/${id}/${answer}`, "s1");
+        expect(res.statusCode).toBe(409);
+        expect(res.json()).toEqual({ error: "invite_expired" });
+        const [row] = await db.select().from(bookings);
+        expect(row).toMatchObject({ status: "expired" });
+      }
+    });
+
+    it("works with no body and no content-type", async () => {
+      const id = await invite(LIVE);
+      const res = await app.inject({
+        method: "POST",
+        url: `/my-bookings/${id}/accept`,
+        headers: h.s1,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers["content-type"]).toMatch(/json/);
+    });
+  });
 });

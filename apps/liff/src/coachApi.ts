@@ -1,4 +1,6 @@
 import type {
+  CoachBooking,
+  CoachBookingsResponse,
   AddExceptionResponse,
   ExceptionsResponse,
   RulesResponse,
@@ -70,5 +72,21 @@ export const addException = (input: {
 
 export const deleteException = (id: string) =>
   apiFetch<void>(`/coach/availability/exceptions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+
+export const getCoachBookings = () =>
+  apiFetch<CoachBookingsResponse>("/coach/bookings");
+
+/** `startsAt` is an ISO instant with offset, minute 00 or 30. */
+export const createInvite = (studentUserId: string, startsAt: string) =>
+  apiFetch<CoachBooking>("/coach/bookings", {
+    method: "POST",
+    body: JSON.stringify({ studentUserId, startsAt }),
+  });
+
+/** Cancels a confirmed lesson or withdraws a pending invite. */
+export const cancelCoachBooking = (id: string) =>
+  apiFetch<void>(`/coach/bookings/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });

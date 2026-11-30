@@ -41,12 +41,20 @@ describe("coach booking schema", () => {
     student: string;
     during: string;
     status: string;
+    /** Pending rows must have one; `null` forces it absent. */
+    expiresAt?: string | null;
   }) {
+    const expiresAt =
+      o.expiresAt === undefined
+        ? o.status === "pending"
+          ? "2099-01-01T00:00:00Z"
+          : null
+        : o.expiresAt;
     await t.db.execute(sql`
       insert into bookings
-        (coach_user_id, student_user_id, coach_name, student_name, during, status, created_by)
+        (coach_user_id, student_user_id, coach_name, student_name, during, status, created_by, expires_at)
       values
-        (${o.coach}, ${o.student}, 'Coach', 'Student', ${o.during}::tstzrange, ${o.status}, 'student')`);
+        (${o.coach}, ${o.student}, 'Coach', 'Student', ${o.during}::tstzrange, ${o.status}, 'student', ${expiresAt}::timestamptz)`);
   }
   const link = (coach: string, student: string) =>
     t.db
@@ -169,4 +177,31 @@ describe("coach booking schema", () => {
       );
     }
   });
+
+  it("rejects a pending booking without expires_at (bookings_pending_has_expiry)", async () => {
+    await expectConstraint(
+      insertBooking({
+        coach: C,
+        student: S1,
+        during: "[2026-12-03 19:00+08,2026-12-03 20:00+08)",
+        status: "pending",
+        expiresAt: null,
+      }),
+      "bookings_pending_has_expiry",
+    );
+  });
+
+  it.each(["confirmed", "cancelled", "declined", "expired"])(
+    "allows %s without expires_at",
+    async (status) => {
+      await insertBooking({
+        coach: C,
+        student: S1,
+        during: "[2026-12-03 19:00+08,2026-12-03 20:00+08)",
+        status,
+        expiresAt: null,
+      });
+      expect(await t.db.select().from(bookings)).toHaveLength(1);
+    },
+  );
 });

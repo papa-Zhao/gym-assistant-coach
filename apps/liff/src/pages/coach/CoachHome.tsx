@@ -10,6 +10,7 @@ import {
 import { ApiHttpError } from "../../api";
 import { Skeleton } from "../../components/Skeleton";
 import { isAuthExpired } from "../workout/fields";
+import { CoachSchedule } from "./CoachSchedule";
 import { CoachSettings } from "./CoachSettings";
 import { CoachStudents } from "./CoachStudents";
 
@@ -38,7 +39,7 @@ type Data =
 
 export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
   const [data, setData] = useState<Data>({ kind: "loading" });
-  const [tab, setTab] = useState<Tab>("students");
+  const [tab, setTab] = useState<Tab>("schedule");
 
   useEffect(() => {
     let live = true;
@@ -103,9 +104,7 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
         {tab === "schedule" && (
           <>
             <h1>行程</h1>
-            <section className="card">
-              <p className="muted">排課與行程即將推出</p>
-            </section>
+            <CoachSchedule onFatal={onFatal} />
           </>
         )}
         {tab === "students" && (

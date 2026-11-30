@@ -9,8 +9,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays, taipeiDate, type StudentBooking } from "@gac/shared";
 import { ApiHttpError, AuthExpiredError } from "../../api";
 import {
+  acceptInvite,
   book,
   cancelBooking,
+  declineInvite,
   getMyBookings,
   getMyCoachAvailability,
 } from "../../bookingApi";
@@ -20,6 +22,8 @@ import { Bookings } from "./Bookings";
 
 vi.mock("../../bookingApi", () => ({
   getMyBookings: vi.fn(),
+  acceptInvite: vi.fn(),
+  declineInvite: vi.fn(),
   book: vi.fn(),
   cancelBooking: vi.fn(),
   getMyCoachAvailability: vi.fn(),
@@ -64,6 +68,8 @@ describe("Bookings", () => {
   beforeEach(() => {
     for (const fn of [
       getMyBookings,
+      acceptInvite,
+      declineInvite,
       book,
       cancelBooking,
       getMyCoachAvailability,
@@ -391,5 +397,186 @@ describe("Bookings", () => {
     await waitFor(() => expect(onFatal).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
     expect(onFatal).toHaveBeenCalledTimes(1);
+  });
+
+  describe("pending invites", () => {
+    const INVITE = lesson("inv", 30, {
+      status: "pending",
+      createdBy: "coach",
+      expiresAt: "2026-12-03T10:30:00.000Z",
+    });
+    const INVITE2 = lesson("inv2", 50, {
+      status: "pending",
+      createdBy: "coach",
+      expiresAt: inHours(20),
+    });
+
+    it("shows 待回覆 with pending from upcoming only (stale/expired in history not shown)", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [FAR, INVITE],
+        history: [lesson("stale", -5, { status: "pending" })],
+      });
+      renderPage();
+      expect(await screen.findByText("待回覆・1")).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /^接受 / })).toHaveLength(1);
+      expect(screen.getByText(bookingLabel(INVITE.startsAt))).toBeVisible();
+      // 2026-12-03T10:30Z is 18:30 Taipei.
+      expect(
+        screen.getByText("王教練排的課・12/3 18:30 前回覆"),
+      ).toBeInTheDocument();
+    });
+
+    it("hides the block when there are no invites", async () => {
+      renderPage();
+      await screen.findByText(bookingLabel(FAR.startsAt));
+      expect(screen.queryByText(/待回覆/)).toBeNull();
+    });
+
+    it("accept shows 已接受 status then reloads", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [FAR, INVITE],
+        history: [],
+      });
+      vi.mocked(acceptInvite).mockResolvedValue({
+        ...INVITE,
+        status: "confirmed",
+      });
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `接受 ${bookingLabel(INVITE.startsAt)}`,
+        }),
+      );
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [FAR, { ...INVITE, status: "confirmed" }],
+        history: [],
+      });
+      await waitFor(() => expect(acceptInvite).toHaveBeenCalledWith("inv"));
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        `已接受 ${bookingLabel(INVITE.startsAt)}`,
+      );
+      await waitFor(() => expect(getMyBookings).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText(/待回覆/)).toBeNull());
+    });
+
+    it("decline requires confirmation then declines", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [INVITE, INVITE2],
+        history: [],
+      });
+      vi.mocked(declineInvite).mockResolvedValue({
+        ...INVITE,
+        status: "declined",
+      });
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `婉拒 ${bookingLabel(INVITE.startsAt)}`,
+        }),
+      );
+      expect(screen.getByText("婉拒這堂課？")).toBeInTheDocument();
+      expect(declineInvite).not.toHaveBeenCalled();
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [INVITE2],
+        history: [],
+      });
+      fireEvent.click(
+        within(screen.getByRole("group")).getByRole("button", {
+          name: "婉拒",
+        }),
+      );
+      await waitFor(() => expect(declineInvite).toHaveBeenCalledWith("inv"));
+      expect(await screen.findByText("待回覆・1")).toBeInTheDocument();
+    });
+
+    it("409 invite_expired shows 這個邀請已經失效了 and reloads", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [INVITE],
+        history: [],
+      });
+      vi.mocked(acceptInvite).mockRejectedValue(new ApiHttpError(409));
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `接受 ${bookingLabel(INVITE.startsAt)}`,
+        }),
+      );
+      const msg = await screen.findByText("這個邀請已經失效了");
+      expect(msg).toHaveAttribute("role", "alert");
+      expect(msg.closest(".invite-block")).not.toBeNull();
+      expect(screen.queryByRole("status")).toBeNull();
+      await waitFor(() => expect(getMyBookings).toHaveBeenCalledTimes(2));
+    });
+
+    it("409 on decline shows the expired message in the block and reloads", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [INVITE],
+        history: [],
+      });
+      vi.mocked(declineInvite).mockRejectedValue(new ApiHttpError(409));
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `婉拒 ${bookingLabel(INVITE.startsAt)}`,
+        }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("group")).getByRole("button", {
+          name: "婉拒",
+        }),
+      );
+      const msg = await screen.findByText("這個邀請已經失效了");
+      expect(msg.closest(".invite-block")).not.toBeNull();
+      await waitFor(() => expect(getMyBookings).toHaveBeenCalledTimes(2));
+    });
+
+    it("a non-409 accept failure shows the generic error in the block", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [INVITE],
+        history: [],
+      });
+      vi.mocked(acceptInvite).mockRejectedValue(new ApiHttpError(500));
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `接受 ${bookingLabel(INVITE.startsAt)}`,
+        }),
+      );
+      const msg = await screen.findByText("沒有成功，請稍後再試。");
+      expect(msg.closest(".invite-block")).not.toBeNull();
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("keeps the expired message visible after the last invite leaves the list", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [INVITE],
+        history: [],
+      });
+      vi.mocked(acceptInvite).mockRejectedValue(new ApiHttpError(409));
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `接受 ${bookingLabel(INVITE.startsAt)}`,
+        }),
+      );
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [],
+        history: [],
+      });
+      await waitFor(() => expect(getMyBookings).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText(/待回覆・/)).toBeNull());
+      expect(screen.getByText("這個邀請已經失效了")).toBeInTheDocument();
+    });
+
+    it("tab count includes pending", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [FAR, NEAR, INVITE, INVITE2],
+        history: [],
+      });
+      renderPage();
+      expect(
+        await screen.findByRole("button", { name: "我的課・4" }),
+      ).toBeInTheDocument();
+    });
   });
 });

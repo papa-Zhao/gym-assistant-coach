@@ -6,12 +6,11 @@ import { apiErrorHandler } from "../http.js";
 import {
   cancelStudentBooking,
   createStudentBooking,
+  getStudentBooking,
   listStudentBookings,
+  respondToInvite,
 } from "./repo";
-
-// ISO-8601 with an explicit offset; Date.parse alone also accepts "12345".
-const INSTANT_PATTERN =
-  "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$";
+import { INSTANT_PATTERN, isSlotStart } from "./slot-input";
 
 // Fastify's Ajv strips extra properties; maxProperties rejects them first.
 const createSchema = {
@@ -33,18 +32,6 @@ const idSchema = {
     properties: { id: { type: "string", format: "uuid" } },
   },
 } as const;
-
-/** Parseable, on a :00 or :30 mark, with no seconds or milliseconds. */
-function isSlotStart(value: string): boolean {
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) return false;
-  const d = new Date(ms);
-  return (
-    (d.getUTCMinutes() === 0 || d.getUTCMinutes() === 30) &&
-    d.getUTCSeconds() === 0 &&
-    d.getUTCMilliseconds() === 0
-  );
-}
 
 export const bookingRoutes =
   (deps: AppDeps): FastifyPluginAsync =>
@@ -106,4 +93,32 @@ export const bookingRoutes =
         return reply.code(204).send();
       },
     );
+
+    for (const answer of ["accept", "decline"] as const) {
+      // No body schema: the LIFF client sends these without a body.
+      app.post<{ Params: { id: string } }>(
+        `/my-bookings/:id/${answer}`,
+        { onRequest: authenticate, schema: idSchema },
+        async (req, reply): Promise<StudentBooking | FastifyReply> => {
+          const result = await respondToInvite(
+            db,
+            userId(req),
+            req.params.id,
+            answer,
+            now(),
+          );
+          if (result === "not_found") return err(reply, 404, "not_found");
+          if (result === "invite_expired") {
+            return err(reply, 409, "invite_expired");
+          }
+          const booking = await getStudentBooking(
+            db,
+            userId(req),
+            req.params.id,
+            now(),
+          );
+          return booking ?? err(reply, 404, "not_found");
+        },
+      );
+    }
   };

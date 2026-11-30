@@ -1,5 +1,6 @@
 import {
   BOOKING_WINDOW_DAYS,
+  type BookingStatus,
   type MyBookingsResponse,
   type StudentBooking,
   SLOT_MINUTES,
@@ -43,6 +44,22 @@ const bookingColumns = {
   end: endMs,
 };
 
+/**
+ * A pending past its expiry (or with no expiry) is reported as expired
+ * without writing; the sweep happens on the next booking insert.
+ */
+export function reportedStatus(
+  status: string,
+  expiresAt: Date | null,
+  now?: Date,
+): BookingStatus {
+  const stale =
+    status === "pending" &&
+    now !== undefined &&
+    (expiresAt === null || expiresAt.getTime() <= now.getTime());
+  return stale ? "expired" : (status as BookingStatus);
+}
+
 function toBooking(
   r: {
     id: string;
@@ -56,18 +73,13 @@ function toBooking(
   },
   now?: Date,
 ): StudentBooking {
-  // A pending past its expiry (or with no expiry) is reported as expired
-  // without writing; the sweep happens on the next booking insert.
-  const stale =
-    r.status === "pending" &&
-    now !== undefined &&
-    (r.expiresAt === null || r.expiresAt.getTime() <= now.getTime());
+  const status = reportedStatus(r.status, r.expiresAt, now);
   return {
     id: r.id,
     coachName: r.coachName,
     startsAt: new Date(r.start).toISOString(),
     endsAt: new Date(r.end).toISOString(),
-    status: stale ? "expired" : (r.status as StudentBooking["status"]),
+    status,
     createdBy: r.createdBy as StudentBooking["createdBy"],
     cancelledBy: r.cancelledBy as StudentBooking["cancelledBy"],
     expiresAt: r.expiresAt === null ? null : r.expiresAt.toISOString(),
@@ -75,13 +87,13 @@ function toBooking(
 }
 
 /** Drizzle wraps driver errors; the SQLSTATE lives in `cause`. */
-function isExclusionViolation(err: unknown): boolean {
+export function isExclusionViolation(err: unknown): boolean {
   return (
     (err as { cause?: { code?: string } }).cause?.code === EXCLUSION_VIOLATION
   );
 }
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
  * Exclusion constraints ignore expires_at, so a pending booking past its
@@ -241,6 +253,24 @@ export async function listStudentBookings(
   };
 }
 
+export async function getStudentBooking(
+  db: Db,
+  studentUserId: string,
+  bookingId: string,
+  now: Date,
+): Promise<StudentBooking | null> {
+  const [row] = await db
+    .select(bookingColumns)
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.id, bookingId),
+        eq(bookings.studentUserId, studentUserId),
+      ),
+    );
+  return row ? toBooking(row, now) : null;
+}
+
 export async function cancelStudentBooking(
   db: Db,
   studentUserId: string,
@@ -278,4 +308,44 @@ export async function cancelStudentBooking(
     )
     .returning({ id: bookings.id });
   return updated.length > 0 ? "cancelled" : "not_found";
+}
+
+export type RespondResult =
+  "confirmed" | "declined" | "not_found" | "invite_expired";
+
+/** Student accepts or declines their own live pending invite. */
+export function respondToInvite(
+  db: Db,
+  studentUserId: string,
+  bookingId: string,
+  answer: "accept" | "decline",
+  now: Date,
+): Promise<RespondResult> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ expiresAt: bookings.expiresAt })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.id, bookingId),
+          eq(bookings.studentUserId, studentUserId),
+          eq(bookings.status, "pending"),
+        ),
+      )
+      .for("update");
+    if (!row) return "not_found";
+    if (row.expiresAt === null || row.expiresAt.getTime() <= now.getTime()) {
+      await tx
+        .update(bookings)
+        .set({ status: "expired", updatedAt: now })
+        .where(eq(bookings.id, bookingId));
+      return "invite_expired";
+    }
+    const status = answer === "accept" ? "confirmed" : "declined";
+    await tx
+      .update(bookings)
+      .set({ status, respondedAt: now, updatedAt: now })
+      .where(eq(bookings.id, bookingId));
+    return status;
+  });
 }
