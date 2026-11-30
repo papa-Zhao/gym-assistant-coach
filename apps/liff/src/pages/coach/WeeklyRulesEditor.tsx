@@ -4,7 +4,7 @@ import {
   type ConflictBooking,
   type WeeklyRule,
 } from "@gac/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { failureMessage } from "../../api";
 import { getRules, saveRules } from "../../coachApi";
 import { isAuthExpired } from "../workout/fields";
@@ -22,12 +22,20 @@ const WEEK: { weekday: number; name: string }[] = [
   { weekday: 0, name: "週日" },
 ];
 
+interface Row {
+  key: number;
+  rule: WeeklyRule;
+}
+
 interface WeeklyRulesEditorProps {
   onFatal: (err?: unknown) => void;
 }
 
 export function WeeklyRulesEditor({ onFatal }: WeeklyRulesEditorProps) {
-  const [rules, setRules] = useState<WeeklyRule[] | null>(null);
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const nextKey = useRef(0);
+  const toRows = (list: WeeklyRule[]): Row[] =>
+    list.map((rule) => ({ key: nextKey.current++, rule }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -36,11 +44,11 @@ export function WeeklyRulesEditor({ onFatal }: WeeklyRulesEditorProps) {
   useEffect(() => {
     let live = true;
     getRules()
-      .then((res) => live && setRules(res.rules))
+      .then((res) => live && setRows(toRows(res.rules)))
       .catch((err) => {
         if (!live) return;
         if (isAuthExpired(err)) return onFatal(err);
-        setRules([]);
+        setRows([]);
         setError(failureMessage(err, "讀取失敗，請稍後再試。"));
       });
     return () => {
@@ -48,15 +56,20 @@ export function WeeklyRulesEditor({ onFatal }: WeeklyRulesEditorProps) {
     };
   }, [onFatal]);
 
-  if (!rules) return <section className="card stack" aria-busy="true" />;
+  if (!rows) return <section className="card stack" aria-busy="true" />;
 
-  const edit = (next: WeeklyRule[]) => {
-    setRules(next);
+  const rules = rows.map((r) => r.rule);
+  const edit = (next: Row[]) => {
+    setRows(next);
     setSaved(false);
     setError(null);
   };
   const patch = (index: number, change: Partial<WeeklyRule>) =>
-    edit(rules.map((r, i) => (i === index ? { ...r, ...change } : r)));
+    edit(
+      rows.map((r, i) =>
+        i === index ? { ...r, rule: { ...r.rule, ...change } } : r,
+      ),
+    );
 
   const save = async () => {
     if (validateRules(rules) !== "ok") {
@@ -68,7 +81,7 @@ export function WeeklyRulesEditor({ onFatal }: WeeklyRulesEditorProps) {
     setError(null);
     try {
       const res = await saveRules(rules);
-      setRules(res.rules);
+      setRows(toRows(res.rules));
       setConflicts(res.conflicts);
       setSaved(true);
     } catch (err) {
@@ -82,75 +95,80 @@ export function WeeklyRulesEditor({ onFatal }: WeeklyRulesEditorProps) {
   return (
     <section className="card stack">
       <h2>每週時段</h2>
-      {rules.length === 0 && (
+      {rows.length === 0 && (
         <p className="muted">還沒設定時段，學員看不到可以預約的空檔</p>
       )}
       <ul className="week-rules">
         {WEEK.map(({ weekday, name }) => {
-          const segments = rules
-            .map((rule, index) => ({ rule, index }))
-            .filter(({ rule }) => rule.weekday === weekday);
+          const segments = rows
+            .map((row, index) => ({ row, index }))
+            .filter(({ row }) => row.rule.weekday === weekday);
           return (
             <li key={weekday} className="week-row">
               <span className="week-name">{name}</span>
               <div className="week-segments">
-                {segments.map(({ rule, index }, n) => (
-                  <div key={index} className="segment">
-                    <select
-                      aria-label={`${name} 開始時間 ${n + 1}`}
-                      value={rule.startTime}
-                      onChange={(e) =>
-                        patch(index, { startTime: e.target.value })
-                      }
-                    >
-                      {TIMES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                    <span aria-hidden="true">–</span>
-                    <select
-                      aria-label={`${name} 結束時間 ${n + 1}`}
-                      value={rule.endTime}
-                      onChange={(e) =>
-                        patch(index, { endTime: e.target.value })
-                      }
-                    >
-                      {TIMES.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      aria-label={`刪除${name} ${rule.startTime}–${rule.endTime}`}
-                      onClick={() => edit(rules.filter((_, i) => i !== index))}
-                    >
-                      <svg
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        aria-hidden="true"
+                {segments.map(({ row, index }, n) => {
+                  const rule = row.rule;
+                  return (
+                    <div key={row.key} className="segment">
+                      <select
+                        aria-label={`${name} 開始時間 ${n + 1}`}
+                        value={rule.startTime}
+                        onChange={(e) =>
+                          patch(index, { startTime: e.target.value })
+                        }
                       >
-                        <path d="M6 6l12 12M18 6L6 18" />
-                      </svg>
-                    </button>
-                  </div>
-                ))}
+                        {TIMES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                      <span aria-hidden="true">–</span>
+                      <select
+                        aria-label={`${name} 結束時間 ${n + 1}`}
+                        value={rule.endTime}
+                        onChange={(e) =>
+                          patch(index, { endTime: e.target.value })
+                        }
+                      >
+                        {TIMES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={`刪除${name} ${rule.startTime}–${rule.endTime}`}
+                        onClick={() => edit(rows.filter((_, i) => i !== index))}
+                      >
+                        <svg
+                          width="20"
+                          height="20"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M6 6l12 12M18 6L6 18" />
+                        </svg>
+                      </button>
+                    </div>
+                  );
+                })}
                 <button
                   type="button"
                   className="text-button"
                   onClick={() =>
                     edit([
-                      ...rules,
-                      { weekday, startTime: "19:00", endTime: "22:00" },
+                      ...rows,
+                      ...toRows([
+                        { weekday, startTime: "19:00", endTime: "22:00" },
+                      ]),
                     ])
                   }
                 >

@@ -75,6 +75,7 @@ export function ExceptionsEditor({ onFatal }: ExceptionsEditorProps) {
       );
       setItems((prev) => [...(prev ?? []), res.exception].sort(byWhen));
       setConflicts(res.conflicts);
+      setDate("");
     } catch (err) {
       if (isAuthExpired(err)) return onFatal(err);
       setError(failureMessage(err, "沒有成功，請稍後再試。"));
