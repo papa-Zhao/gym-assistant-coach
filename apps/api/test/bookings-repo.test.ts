@@ -181,6 +181,46 @@ describe("bookings repo", () => {
     expect(await t.db.select().from(bookings)).toHaveLength(1);
   });
 
+  it("sweeps an expired pending so it no longer blocks the slot", async () => {
+    await rawBooking({
+      coach: C,
+      student: S2,
+      start: SLOT_19,
+      status: "pending",
+      createdBy: "coach",
+      expiresAt: "2026-11-30T00:00:00Z",
+    });
+    expect((await createStudentBooking(t.db, S1, SLOT_19, NOW)).ok).toBe(true);
+    const rows = await t.db.select().from(bookings);
+    expect(rows.map((r) => [r.studentUserId === S2, r.status]).sort()).toEqual(
+      [
+        [false, "confirmed"],
+        [true, "expired"],
+      ].sort(),
+    );
+  });
+
+  it("books on the last day of the 14-day window and rejects the day after", async () => {
+    // Thu 2026-12-03 09:00 Taipei: window ends Wed 2026-12-16.
+    const thu = new Date("2026-12-03T01:00:00Z");
+    await replaceRules(
+      t.db,
+      C,
+      [
+        { weekday: 3, startTime: "19:00", endTime: "22:00" },
+        { weekday: 4, startTime: "19:00", endTime: "22:00" },
+      ],
+      thu,
+    );
+    expect(
+      await createStudentBooking(t.db, S1, "2026-12-17T11:00:00.000Z", thu),
+    ).toEqual({ ok: false, reason: "slot_taken" });
+    expect(
+      (await createStudentBooking(t.db, S1, "2026-12-16T11:00:00.000Z", thu))
+        .ok,
+    ).toBe(true);
+  });
+
   it("returns slot_taken when the student already holds that time with a former coach", async () => {
     await rawBooking({ coach: C2, student: S1, start: SLOT_19 });
     expect(await createStudentBooking(t.db, S1, SLOT_19, NOW)).toEqual({

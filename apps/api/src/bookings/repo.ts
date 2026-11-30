@@ -9,7 +9,7 @@ import {
   taipeiDate,
   taipeiInstant,
 } from "@gac/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, lte, or, sql } from "drizzle-orm";
 import {
   endMs,
   getBusy,
@@ -72,6 +72,32 @@ function isExclusionViolation(err: unknown): boolean {
   );
 }
 
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Exclusion constraints ignore expires_at, so a pending booking past its
+ * expiry still blocks the slot until swept. Mark those expired first.
+ */
+export async function expireStalePending(
+  tx: Tx,
+  parties: { coachUserId: string; studentUserId: string },
+  now: Date,
+): Promise<void> {
+  await tx
+    .update(bookings)
+    .set({ status: "expired", updatedAt: now })
+    .where(
+      and(
+        eq(bookings.status, "pending"),
+        lte(bookings.expiresAt, now),
+        or(
+          eq(bookings.coachUserId, parties.coachUserId),
+          eq(bookings.studentUserId, parties.studentUserId),
+        ),
+      ),
+    );
+}
+
 /** Inserts a confirmed student booking; an overlap (23P01) is "slot_taken". */
 export async function insertStudentBooking(
   db: Db,
@@ -88,21 +114,25 @@ export async function insertStudentBooking(
   const startIso = new Date(start).toISOString();
   const endIso = new Date(start + SLOT_MINUTES * MINUTE_MS).toISOString();
   try {
-    const [row] = await db
-      .insert(bookings)
-      .values({
-        coachUserId: values.coachUserId,
-        studentUserId: values.studentUserId,
-        coachName: values.coachName,
-        studentName: values.studentName,
-        during: sql`tstzrange(${startIso}::timestamptz, ${endIso}::timestamptz, '[)')`,
-        status: "confirmed",
-        createdBy: "student",
-        expiresAt: null,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .returning(bookingColumns);
+    const row = await db.transaction(async (tx) => {
+      await expireStalePending(tx, values, now);
+      const [inserted] = await tx
+        .insert(bookings)
+        .values({
+          coachUserId: values.coachUserId,
+          studentUserId: values.studentUserId,
+          coachName: values.coachName,
+          studentName: values.studentName,
+          during: sql`tstzrange(${startIso}::timestamptz, ${endIso}::timestamptz, '[)')`,
+          status: "confirmed",
+          createdBy: "student",
+          expiresAt: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning(bookingColumns);
+      return inserted;
+    });
     if (!row) throw new Error("insertStudentBooking: no row returned");
     return toBooking(row);
   } catch (err) {
@@ -161,8 +191,8 @@ export async function createStudentBooking(
     {
       coachUserId: coach.coachUserId,
       studentUserId,
-      coachName: coach.coachName,
-      studentName: student?.displayName ?? "LINE 使用者",
+      coachName: coach.coachName || "LINE 使用者",
+      studentName: student?.displayName || "LINE 使用者",
       startsAt: new Date(start).toISOString(),
     },
     now,
