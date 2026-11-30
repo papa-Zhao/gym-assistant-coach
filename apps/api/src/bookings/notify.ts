@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { AppDeps, BookingNoticePayload } from "../deps.js";
+import { deadline } from "../notify/deadline";
 import { findLineUserId } from "../users/repo";
 
 const DEFAULT_NOTIFY_TIMEOUT_MS = 5000;
@@ -9,17 +10,6 @@ export interface PendingNotice {
   recipientUserId: string | null;
   notice: BookingNoticePayload;
 }
-
-/** A rejecting timer whose handle the caller clears once the race is over. */
-const deadline = (ms: number) => {
-  let handle: NodeJS.Timeout | undefined;
-  const promise = new Promise<never>((_, reject) => {
-    handle = setTimeout(() => reject(new Error("timeout")), ms);
-  });
-  // Never an unhandled rejection, even if nothing awaits the promise in time.
-  promise.catch(() => {});
-  return { promise, clear: () => clearTimeout(handle) };
-};
 
 /**
  * Pushes booking notices one after another. Call only after the transaction

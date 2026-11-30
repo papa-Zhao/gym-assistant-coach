@@ -14,6 +14,7 @@ import {
 import type { FastifyPluginAsync } from "fastify";
 import { apiErrorHandler } from "../http.js";
 import type { AppDeps } from "../deps.js";
+import { deadline } from "../notify/deadline";
 import { findLineUserId } from "../users/repo";
 import {
   addItem,
@@ -144,17 +145,6 @@ const hasPlaces = (v: number, places: number): boolean => {
 };
 
 const isHalfStep = (v: number): boolean => Number.isInteger(v * 2);
-
-/** A rejecting timer whose handle the caller clears once the race is over. */
-const deadline = (ms: number) => {
-  let handle: NodeJS.Timeout | undefined;
-  const promise = new Promise<never>((_, reject) => {
-    handle = setTimeout(() => reject(new Error("timeout")), ms);
-  });
-  // Never an unhandled rejection, even if nothing awaits the promise in time.
-  promise.catch(() => {});
-  return { promise, clear: () => clearTimeout(handle) };
-};
 
 export const sessionRoutes =
   (deps: AppDeps): FastifyPluginAsync =>
