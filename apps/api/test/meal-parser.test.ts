@@ -1,7 +1,12 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError } from "@google/genai";
 import type { FastifyBaseLogger } from "fastify";
 import { describe, expect, it } from "vitest";
-import { MEAL_PHOTO_MAX_TOKENS, MEAL_TEXT_MAX_TOKENS } from "../src/ai/config";
+import type { AiClient } from "../src/ai/client";
+import {
+  AI_MODEL,
+  MEAL_PHOTO_MAX_TOKENS,
+  MEAL_TEXT_MAX_TOKENS,
+} from "../src/ai/config";
 import { createMealParser, MealParserUnavailable } from "../src/ai/meal-parser";
 import { MEAL_PHOTO_SYSTEM, MEAL_TEXT_SYSTEM } from "../src/ai/prompts";
 
@@ -23,38 +28,34 @@ const GOOD_JSON = JSON.stringify({
 });
 
 function message(
-  content: unknown[],
-  overrides: { stop_reason?: string; usage?: Record<string, unknown> } = {},
+  text: string | undefined,
+  overrides: { finishReason?: string; blockReason?: string } = {},
 ) {
   return {
-    id: "msg_1",
-    type: "message",
-    role: "assistant",
-    model: "claude-haiku-5-5",
-    content,
-    stop_reason: overrides.stop_reason ?? "end_turn",
-    stop_sequence: null,
-    usage: {
-      input_tokens: 100,
-      output_tokens: 50,
-      cache_read_input_tokens: 80,
-      cache_creation_input_tokens: null,
-      ...overrides.usage,
+    text,
+    candidates: [{ finishReason: overrides.finishReason ?? "STOP" }],
+    ...(overrides.blockReason
+      ? { promptFeedback: { blockReason: overrides.blockReason } }
+      : {}),
+    usageMetadata: {
+      promptTokenCount: 180,
+      candidatesTokenCount: 50,
+      cachedContentTokenCount: 80,
     },
   };
 }
 
 function setup(result: () => unknown) {
-  const calls: Record<string, unknown>[] = [];
+  const calls: Record<string, any>[] = [];
   const logs: unknown[] = [];
   const client = {
-    messages: {
-      create: async (params: Record<string, unknown>) => {
+    models: {
+      generateContent: async (params: Record<string, unknown>) => {
         calls.push(params);
         return result();
       },
     },
-  } as unknown as Anthropic;
+  } as unknown as AiClient;
   const record = (...args: unknown[]) => void logs.push(args);
   const log = {
     info: record,
@@ -66,36 +67,25 @@ function setup(result: () => unknown) {
 
 describe("meal parser", () => {
   it("sends the expected request", async () => {
-    const { parser, calls } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { parser, calls } = setup(() => message(GOOD_JSON));
     await parser.parseText(USER_TEXT);
-    const req = calls[0] as unknown as {
-      model: string;
-      max_tokens: number;
-      output_config: { effort: string; format: { type: string } };
-      system: { text: string; cache_control: unknown }[];
-      messages: unknown;
-    };
-    expect(req.model).toBe("claude-haiku-5-5");
-    expect(req.max_tokens).toBe(MEAL_TEXT_MAX_TOKENS);
-    expect(req.output_config.effort).toBe("low");
-    expect(req.output_config.format.type).toBe("json_schema");
-    expect(req.system[0]!.cache_control).toEqual({ type: "ephemeral" });
-    expect(req.system[0]!.text).toBe(MEAL_TEXT_SYSTEM);
-    expect(req.messages).toEqual([{ role: "user", content: USER_TEXT }]);
-    expect("temperature" in req).toBe(false);
-    expect("top_p" in req).toBe(false);
-    expect("top_k" in req).toBe(false);
+    const req = calls[0]!;
+    expect(req.model).toBe(AI_MODEL);
+    expect(req.config.maxOutputTokens).toBe(MEAL_TEXT_MAX_TOKENS);
+    expect(req.config.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+    expect(req.config.responseMimeType).toBe("application/json");
+    expect(req.config.responseJsonSchema).toBeDefined();
+    expect(req.config.systemInstruction).toBe(MEAL_TEXT_SYSTEM);
+    expect(req.contents).toEqual([
+      { role: "user", parts: [{ text: USER_TEXT }] },
+    ]);
+    expect("temperature" in req.config).toBe(false);
+    expect("topP" in req.config).toBe(false);
+    expect("topK" in req.config).toBe(false);
   });
 
-  it("parses items after a thinking block and maps field names", async () => {
-    const { parser } = setup(() =>
-      message([
-        { type: "thinking", thinking: "hmm", signature: "sig" },
-        { type: "text", text: GOOD_JSON },
-      ]),
-    );
+  it("parses items and maps field names", async () => {
+    const { parser } = setup(() => message(GOOD_JSON));
     const r = await parser.parseText(USER_TEXT);
     expect(r).toEqual({
       kind: "items",
@@ -119,49 +109,41 @@ describe("meal parser", () => {
       { is_food: false, items: [] },
       { is_food: true, items: [] },
     ]) {
-      const { parser } = setup(() =>
-        message([{ type: "text", text: JSON.stringify(body) }]),
-      );
+      const { parser } = setup(() => message(JSON.stringify(body)));
       expect((await parser.parseText("今天好累")).kind).toBe("not_food");
     }
   });
 
   it("returns refused on refusal stop reason", async () => {
-    const { parser } = setup(() => message([], { stop_reason: "refusal" }));
+    const { parser } = setup(() =>
+      message(undefined, { finishReason: "SAFETY" }),
+    );
     expect((await parser.parseText(USER_TEXT)).kind).toBe("refused");
   });
 
   it("returns not_food on max_tokens", async () => {
     const { parser } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }], {
-        stop_reason: "max_tokens",
-      }),
+      message(GOOD_JSON, { finishReason: "MAX_TOKENS" }),
     );
     expect((await parser.parseText(USER_TEXT)).kind).toBe("not_food");
   });
 
   it("returns not_food for non-JSON, wrong shape or missing text", async () => {
-    for (const content of [
-      [{ type: "text", text: "not json" }],
-      [
-        {
-          type: "text",
-          text: JSON.stringify({ is_food: true, items: [{ name: "x" }] }),
-        },
-      ],
-      [{ type: "thinking", thinking: "only", signature: "s" }],
+    for (const text of [
+      "not json",
+      JSON.stringify({ is_food: true, items: [{ name: "x" }] }),
+      undefined,
     ]) {
-      const { parser } = setup(() => message(content));
+      const { parser } = setup(() => message(text));
       expect((await parser.parseText(USER_TEXT)).kind).toBe("not_food");
     }
   });
 
-  it("throws MealParserUnavailable on connection, 429 and 5xx errors", async () => {
+  it("throws MealParserUnavailable on network, 429 and 5xx errors", async () => {
     const errors = [
-      new Anthropic.APIConnectionError({ message: "down" }),
-      new Anthropic.APIConnectionTimeoutError(),
-      new Anthropic.RateLimitError(429, {}, "slow down", new Headers()),
-      new Anthropic.InternalServerError(500, {}, "boom", new Headers()),
+      new TypeError("fetch failed"),
+      new ApiError({ message: "slow down", status: 429 }),
+      new ApiError({ message: "boom", status: 500 }),
     ];
     for (const err of errors) {
       const { parser } = setup(() => {
@@ -176,17 +158,12 @@ describe("meal parser", () => {
   it("treats other API errors as unavailable and logs only the status at error level", async () => {
     const calls: [string, unknown][] = [];
     const client = {
-      messages: {
-        create: async () => {
-          throw new Anthropic.AuthenticationError(
-            401,
-            { secret: "k" },
-            "bad key",
-            new Headers(),
-          );
+      models: {
+        generateContent: async () => {
+          throw new ApiError({ message: "bad key", status: 401 });
         },
       },
-    } as unknown as Anthropic;
+    } as unknown as AiClient;
     const log = {
       info: () => {},
       warn: () => {},
@@ -200,18 +177,17 @@ describe("meal parser", () => {
     expect(JSON.stringify(calls)).not.toContain("bad key");
   });
 
-  it("rethrows non-API errors unchanged", async () => {
-    const boom = new TypeError("bug");
+  it("maps non-API errors (formerly rethrown unchanged) to MealParserUnavailable", async () => {
     const { parser } = setup(() => {
-      throw boom;
+      throw new TypeError("bug");
     });
-    await expect(parser.parseText(USER_TEXT)).rejects.toBe(boom);
+    await expect(parser.parseText(USER_TEXT)).rejects.toBeInstanceOf(
+      MealParserUnavailable,
+    );
   });
 
   it("logs token counts but never user text or item names", async () => {
-    const { parser, logs } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { parser, logs } = setup(() => message(GOOD_JSON));
     await parser.parseText(USER_TEXT);
     const out = JSON.stringify(logs);
     expect(out).not.toContain("秘密");
@@ -220,7 +196,7 @@ describe("meal parser", () => {
     expect((logs[0] as unknown[])[0]).toMatchObject({
       event: "ai_call",
       kind: "text",
-      stopReason: "end_turn",
+      stopReason: "STOP",
       inputTokens: 100,
       outputTokens: 50,
       cacheRead: 80,
@@ -234,63 +210,48 @@ describe("meal parser photo", () => {
   const B64 = JPEG.toString("base64");
 
   it("sends the expected image request", async () => {
-    const { parser, calls } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { parser, calls } = setup(() => message(GOOD_JSON));
     await parser.parsePhoto(JPEG);
-    const req = calls[0] as unknown as {
-      model: string;
-      max_tokens: number;
-      output_config: { effort: string; format: { type: string } };
-      system: { text: string; cache_control: unknown }[];
-      messages: unknown;
-    };
-    expect(req.model).toBe("claude-haiku-5-5");
-    expect(req.max_tokens).toBe(MEAL_PHOTO_MAX_TOKENS);
-    expect(req.output_config.effort).toBe("low");
-    expect(req.output_config.format.type).toBe("json_schema");
-    expect(req.system[0]!.cache_control).toEqual({ type: "ephemeral" });
-    expect(req.system[0]!.text).toBe(MEAL_PHOTO_SYSTEM);
-    expect(req.messages).toEqual([
+    const req = calls[0]!;
+    expect(req.model).toBe(AI_MODEL);
+    expect(req.config.maxOutputTokens).toBe(MEAL_PHOTO_MAX_TOKENS);
+    expect(req.config.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+    expect(req.config.responseMimeType).toBe("application/json");
+    expect(req.config.responseJsonSchema).toBeDefined();
+    expect(req.config.systemInstruction).toBe(MEAL_PHOTO_SYSTEM);
+    expect(req.contents).toEqual([
       {
         role: "user",
-        content: [
-          {
-            type: "image",
-            source: { type: "base64", media_type: "image/jpeg", data: B64 },
-          },
-          { type: "text", text: "這是我這一餐。" },
+        parts: [
+          { inlineData: { mimeType: "image/jpeg", data: B64 } },
+          { text: "這是我這一餐。" },
         ],
       },
     ]);
-    expect("temperature" in req).toBe(false);
-    expect("top_p" in req).toBe(false);
-    expect("top_k" in req).toBe(false);
+    expect("temperature" in req.config).toBe(false);
+    expect("topP" in req.config).toBe(false);
+    expect("topK" in req.config).toBe(false);
   });
 
   it("parses items", async () => {
-    const { parser } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { parser } = setup(() => message(GOOD_JSON));
     const r = await parser.parsePhoto(JPEG);
     expect(r.kind).toBe("items");
     if (r.kind === "items") expect(r.items[0]!.name).toBe("秘密牛肉麵");
   });
 
   it("returns refused on refusal stop reason", async () => {
-    const { parser } = setup(() => message([], { stop_reason: "refusal" }));
+    const { parser } = setup(() =>
+      message(undefined, { finishReason: "SAFETY" }),
+    );
     expect((await parser.parsePhoto(JPEG)).kind).toBe("refused");
   });
 
   it("returns not_food on max_tokens, non-JSON and is_food false", async () => {
     const cases = [
-      message([{ type: "text", text: GOOD_JSON }], {
-        stop_reason: "max_tokens",
-      }),
-      message([{ type: "text", text: "not json" }]),
-      message([
-        { type: "text", text: JSON.stringify({ is_food: false, items: [] }) },
-      ]),
+      message(GOOD_JSON, { finishReason: "MAX_TOKENS" }),
+      message("not json"),
+      message(JSON.stringify({ is_food: false, items: [] })),
     ];
     for (const c of cases) {
       const { parser } = setup(() => c);
@@ -298,9 +259,9 @@ describe("meal parser photo", () => {
     }
   });
 
-  it("throws MealParserUnavailable on connection errors", async () => {
+  it("throws MealParserUnavailable on network errors", async () => {
     const { parser } = setup(() => {
-      throw new Anthropic.APIConnectionError({ message: "down" });
+      throw new TypeError("fetch failed");
     });
     await expect(parser.parsePhoto(JPEG)).rejects.toBeInstanceOf(
       MealParserUnavailable,
@@ -308,9 +269,7 @@ describe("meal parser photo", () => {
   });
 
   it("logs kind photo and imageBytes but never image data or item names", async () => {
-    const { parser, logs } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { parser, logs } = setup(() => message(GOOD_JSON));
     await parser.parsePhoto(JPEG);
     const out = JSON.stringify(logs);
     expect(out).not.toContain(B64.slice(0, 20));
@@ -320,7 +279,7 @@ describe("meal parser photo", () => {
       event: "ai_call",
       kind: "photo",
       imageBytes: JPEG.length,
-      stopReason: "end_turn",
+      stopReason: "STOP",
       inputTokens: 100,
     });
   });

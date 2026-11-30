@@ -1,10 +1,9 @@
-import Anthropic from "@anthropic-ai/sdk";
 import type { FastifyBaseLogger } from "fastify";
 import { OAuth2Client } from "google-auth-library";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { buildApp } from "./app.js";
-import { AI_CLIENT_MAX_RETRIES, AI_CLIENT_TIMEOUT_MS } from "./ai/config.js";
+import { createAiClient } from "./ai/client.js";
 import { createAdvisor } from "./ai/advisor.js";
 import { createWorkoutAdvisor } from "./ai/workout-advisor.js";
 import { createEquipmentIdentifier } from "./ai/equipment-identifier.js";
@@ -51,11 +50,7 @@ const parserLog = {
   error: (fields: object, msg: string) => appLog().error(fields, msg),
 } as unknown as FastifyBaseLogger;
 
-const anthropic = new Anthropic({
-  apiKey: config.anthropicApiKey,
-  timeout: AI_CLIENT_TIMEOUT_MS,
-  maxRetries: AI_CLIENT_MAX_RETRIES,
-});
+const aiClient = createAiClient(config.geminiApiKey);
 
 const deps: AppDeps = {
   db: drizzle(sql),
@@ -64,10 +59,10 @@ const deps: AppDeps = {
   schedulerServiceAccount: config.schedulerServiceAccount,
   verifyLineIdToken: createLineVerifier(config.lineLoginChannelId),
   notifyWorkoutFinished: createBotNotifier(config.botUrl, config.botAudience),
-  mealParser: createMealParser(anthropic, parserLog),
-  equipmentIdentifier: createEquipmentIdentifier(anthropic, parserLog),
-  advisor: createAdvisor(anthropic, parserLog),
-  workoutAdvisor: createWorkoutAdvisor(anthropic, parserLog),
+  mealParser: createMealParser(aiClient, parserLog),
+  equipmentIdentifier: createEquipmentIdentifier(aiClient, parserLog),
+  advisor: createAdvisor(aiClient, parserLog),
+  workoutAdvisor: createWorkoutAdvisor(aiClient, parserLog),
   photoStore: createGcsPhotoStore(config.mealPhotosBucket),
   sessionSecret: config.sessionSecret,
   corsOrigin: config.corsOrigin,

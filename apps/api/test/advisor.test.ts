@@ -1,10 +1,11 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError } from "@google/genai";
 import type { Exercise } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
 import { describe, expect, it } from "vitest";
 import { AiUnavailable } from "../src/ai/structured-call";
 import { askSchema, askSystemPrompt, createAdvisor } from "../src/ai/advisor";
-import { ASK_MAX_TOKENS } from "../src/ai/config";
+import type { AiClient } from "../src/ai/client";
+import { AI_MODEL, ASK_MAX_TOKENS } from "../src/ai/config";
 import { ASK_SYSTEM_HEAD } from "../src/ai/prompts";
 import { adviceText, shapeAdvice } from "../src/ask/advice";
 import { MEDICAL_NOTICE } from "../src/ask/safety";
@@ -49,34 +50,24 @@ const PROGRAM = [
   },
 ];
 
-function message(content: unknown[], stop_reason = "end_turn") {
+function message(text: string | undefined, finishReason = "STOP") {
   return {
-    id: "m",
-    type: "message",
-    role: "assistant",
-    model: "claude-haiku-5-5",
-    content,
-    stop_reason,
-    stop_sequence: null,
-    usage: {
-      input_tokens: 10,
-      output_tokens: 5,
-      cache_read_input_tokens: 0,
-      cache_creation_input_tokens: null,
-    },
+    text,
+    candidates: [{ finishReason }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
   };
 }
 
 function setup(result: () => unknown) {
-  const calls: Record<string, unknown>[] = [];
+  const calls: Record<string, any>[] = [];
   const client = {
-    messages: {
-      create: async (params: Record<string, unknown>) => {
+    models: {
+      generateContent: async (params: Record<string, unknown>) => {
         calls.push(params);
         return result();
       },
     },
-  } as unknown as Anthropic;
+  } as unknown as AiClient;
   const noop = () => undefined;
   const log = {
     info: noop,
@@ -98,35 +89,28 @@ const input = {
 
 describe("advisor", () => {
   it("sends the expected request", async () => {
-    const { advisor, calls } = setup(() =>
-      message([{ type: "text", text: JSON.stringify(GOOD) }]),
-    );
+    const { advisor, calls } = setup(() => message(JSON.stringify(GOOD)));
     await advisor.ask(input);
-    const req = calls[0] as unknown as {
-      max_tokens: number;
-      output_config: { effort: string; format: { schema: unknown } };
-      system: { text: string; cache_control: unknown }[];
-      messages: unknown;
-    };
-    expect(req.max_tokens).toBe(ASK_MAX_TOKENS);
-    expect(req.output_config.effort).toBe("medium");
-    expect(req.output_config.format.schema).toBe(askSchema(LIBRARY));
-    expect(req.system[0]!.text).toBe(askSystemPrompt(LIBRARY));
-    expect(req.system[0]!.text.startsWith(ASK_SYSTEM_HEAD)).toBe(true);
-    expect(req.system[0]!.text).toContain("barbell-bench-press｜槓鈴臥推｜");
-    expect(req.system[0]!.cache_control).toEqual({ type: "ephemeral" });
-    expect(req.messages).toEqual([
-      { role: "user", content: "q1" },
-      { role: "assistant", content: "a1" },
-      { role: "user", content: "CTX\n\n使用者問題：吃什麼" },
+    const req = calls[0]!;
+    expect(req.model).toBe(AI_MODEL);
+    expect(req.config.maxOutputTokens).toBe(ASK_MAX_TOKENS);
+    expect(req.config.thinkingConfig).toEqual({ thinkingLevel: "MEDIUM" });
+    expect(req.config.responseJsonSchema).toBe(askSchema(LIBRARY));
+    expect(req.config.systemInstruction).toBe(askSystemPrompt(LIBRARY));
+    expect(req.config.systemInstruction.startsWith(ASK_SYSTEM_HEAD)).toBe(true);
+    expect(req.config.systemInstruction).toContain(
+      "barbell-bench-press｜槓鈴臥推｜",
+    );
+    expect(req.contents).toEqual([
+      { role: "user", parts: [{ text: "q1" }] },
+      { role: "model", parts: [{ text: "a1" }] },
+      { role: "user", parts: [{ text: "CTX\n\n使用者問題：吃什麼" }] },
     ]);
-    expect("temperature" in req).toBe(false);
+    expect("temperature" in req.config).toBe(false);
   });
 
   it("returns ok for valid JSON", async () => {
-    const { advisor } = setup(() =>
-      message([{ type: "text", text: JSON.stringify(GOOD) }]),
-    );
+    const { advisor } = setup(() => message(JSON.stringify(GOOD)));
     const r = await advisor.ask(input);
     expect(r).toEqual({
       kind: "ok",
@@ -137,9 +121,7 @@ describe("advisor", () => {
 
   it("parses a program", async () => {
     const { advisor } = setup(() =>
-      message([
-        { type: "text", text: JSON.stringify({ ...GOOD, program: PROGRAM }) },
-      ]),
+      message(JSON.stringify({ ...GOOD, program: PROGRAM })),
     );
     const r = await advisor.ask(input);
     expect(r.kind === "ok" && r.advice.program).toEqual(PROGRAM);
@@ -160,47 +142,30 @@ describe("advisor", () => {
     ];
     for (const program of bads) {
       const { advisor } = setup(() =>
-        message([{ type: "text", text: JSON.stringify({ ...GOOD, program }) }]),
+        message(JSON.stringify({ ...GOOD, program })),
       );
       expect((await advisor.ask(input)).kind).toBe("invalid");
     }
   });
 
   it("maps refusal, max_tokens and bad shape", async () => {
-    const refused = setup(() => message([], "refusal"));
+    const refused = setup(() => message(undefined, "SAFETY"));
     expect((await refused.advisor.ask(input)).kind).toBe("refused");
-    const max = setup(() =>
-      message([{ type: "text", text: "{}" }], "max_tokens"),
-    );
+    const max = setup(() => message("{}", "MAX_TOKENS"));
     expect((await max.advisor.ask(input)).kind).toBe("invalid");
     const bad = setup(() =>
-      message([
-        {
-          type: "text",
-          text: JSON.stringify({ title: 1, items: [], body: "" }),
-        },
-      ]),
+      message(JSON.stringify({ title: 1, items: [], body: "" })),
     );
     expect((await bad.advisor.ask(input)).kind).toBe("invalid");
     const badItem = setup(() =>
-      message([
-        {
-          type: "text",
-          text: JSON.stringify({ ...GOOD, items: [{ name: "x" }] }),
-        },
-      ]),
+      message(JSON.stringify({ ...GOOD, items: [{ name: "x" }] })),
     );
     expect((await badItem.advisor.ask(input)).kind).toBe("invalid");
   });
 
   it("throws AiUnavailable on API errors", async () => {
     const { advisor } = setup(() => {
-      throw new Anthropic.InternalServerError(
-        500,
-        undefined,
-        "boom",
-        new Headers(),
-      );
+      throw new ApiError({ message: "boom", status: 500 });
     });
     await expect(advisor.ask(input)).rejects.toBeInstanceOf(AiUnavailable);
   });

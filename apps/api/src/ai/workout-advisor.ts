@@ -1,6 +1,6 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { WORKOUT_ADVICE_LIMITS } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
+import type { AiClient } from "./client";
 import { WORKOUT_ADVICE_MAX_TOKENS } from "./config";
 import { deepFreeze } from "./library";
 import { WORKOUT_ADVICE_SYSTEM } from "./prompts";
@@ -57,7 +57,7 @@ function parseWorkoutAdvice(data: unknown): RawWorkoutAdvice | null {
 }
 
 export function createWorkoutAdvisor(
-  client: Pick<Anthropic, "messages">,
+  client: AiClient,
   log: FastifyBaseLogger,
 ): WorkoutAdvisor {
   return {

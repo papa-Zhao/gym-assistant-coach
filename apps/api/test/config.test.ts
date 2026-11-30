@@ -10,7 +10,7 @@ const full = {
   CORS_ORIGIN: "https://example.web.app",
   BOT_URL: "https://bot.example.run.app",
   BOT_AUDIENCE: "gac-bot-internal",
-  ANTHROPIC_API_KEY: "sk-ant-test-key",
+  GEMINI_API_KEY: "gemini-test-key",
   MEAL_PHOTOS_BUCKET: "test-bucket",
   SCHEDULER_SA_EMAIL: "scheduler-invoker@x.iam.gserviceaccount.com",
 };
@@ -32,11 +32,11 @@ describe("loadConfig", () => {
     for (const v of Object.values(rest)) expect(message).not.toContain(v);
   });
 
-  it("requires ANTHROPIC_API_KEY without echoing it", () => {
+  it("requires GEMINI_API_KEY without echoing it", () => {
     const rest: Record<string, string> = { ...full };
-    delete rest.ANTHROPIC_API_KEY;
-    expect(() => loadConfig(rest)).toThrow(/ANTHROPIC_API_KEY/);
-    expect(loadConfig(full).anthropicApiKey).toBe(full.ANTHROPIC_API_KEY);
+    delete rest.GEMINI_API_KEY;
+    expect(() => loadConfig(rest)).toThrow(/GEMINI_API_KEY/);
+    expect(loadConfig(full).geminiApiKey).toBe(full.GEMINI_API_KEY);
   });
 
   it("requires MEAL_PHOTOS_BUCKET", () => {
