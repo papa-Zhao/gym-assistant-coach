@@ -43,9 +43,12 @@ function sanitizeItem(item: ParsedItem): DraftItem | null {
   }
   if (item.kcal > MAX_KCAL || macros.some((n) => n > MAX_MACRO_G)) return null;
   const confidence = Number.isFinite(item.confidence) ? item.confidence : 0;
+  const grams = clamp(round1(item.grams), GRAMS_LIMITS.min, GRAMS_LIMITS.max);
   return {
     name,
-    grams: clamp(round1(item.grams), GRAMS_LIMITS.min, GRAMS_LIMITS.max),
+    quantity: grams,
+    unit: "g",
+    grams,
     kcal: Math.round(item.kcal),
     proteinG: round1(item.proteinG),
     carbG: round1(item.carbG),

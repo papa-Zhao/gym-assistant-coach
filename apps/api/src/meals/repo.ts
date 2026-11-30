@@ -14,6 +14,7 @@ import {
   type MealSource,
   type MealStatus,
   type MealType,
+  type MealUnit,
   type Nutrition,
 } from "@gac/shared";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
@@ -61,7 +62,9 @@ function toItem(r: ItemRow): MealItem {
     id: r.id,
     foodId: r.foodId,
     name: r.name,
-    grams: Number(r.grams),
+    grams: num(r.grams),
+    quantity: Number(r.quantity),
+    unit: r.unit as MealUnit,
     kcal: r.kcal,
     proteinG: Number(r.proteinG),
     carbG: Number(r.carbG),
@@ -230,7 +233,9 @@ type NewItem = Nutrition & {
   id?: string;
   foodId: string | null;
   name: string;
-  grams: number;
+  quantity: number;
+  unit: MealUnit;
+  grams: number | null;
   aiConfidence?: number | null;
 };
 
@@ -285,7 +290,9 @@ function itemValues(mealId: string, items: NewItem[]) {
     position,
     foodId: it.foodId,
     name: it.name,
-    grams: String(it.grams),
+    grams: it.grams === null ? null : String(it.grams),
+    quantity: String(it.quantity),
+    unit: it.unit,
     kcal: it.kcal,
     proteinG: String(it.proteinG),
     carbG: String(it.carbG),
@@ -414,7 +421,9 @@ export async function mealPhotoKey(
 
 export interface DraftItem extends Nutrition {
   name: string;
-  grams: number;
+  quantity: number;
+  unit: MealUnit;
+  grams: number | null;
   aiConfidence: number;
 }
 

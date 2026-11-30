@@ -5,6 +5,7 @@ import { foods, mealItems, meals, users } from "../src/db/schema";
 import {
   MealInputError,
   consumedOn,
+  createDraftMeal,
   createMeal,
   dailyConsumed,
   deleteMeal,
@@ -107,6 +108,41 @@ describe("meals repo", () => {
       const { db } = await setup();
       expect((await searchFoods(db, "飯", 3)).length).toBe(3);
       expect(await searchFoods(db, "  ")).toEqual([]);
+    });
+  });
+
+  describe("createDraftMeal", () => {
+    it("stores quantity and unit", async () => {
+      const { db, userId } = await setup();
+      const meal = await createDraftMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [
+            {
+              name: "白飯",
+              quantity: 150,
+              unit: "g",
+              grams: 150,
+              kcal: 248,
+              proteinG: 4,
+              carbG: 55,
+              fatG: 0.5,
+              aiConfidence: 0.8,
+            },
+          ],
+        },
+        "text",
+        NOW,
+      );
+      const read = await getMeal(db, userId, meal.id);
+      expect(read?.items[0]).toMatchObject({
+        quantity: 150,
+        unit: "g",
+        grams: 150,
+      });
     });
   });
 
