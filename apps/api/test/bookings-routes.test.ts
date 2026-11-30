@@ -316,6 +316,11 @@ describe("my-bookings routes", () => {
       const other = await call("POST", `/my-bookings/${id}/accept`, "s2");
       expect(other.statusCode).toBe(404);
       expect(other.json()).toEqual({ error: "not_found" });
+      const otherNo = await call("POST", `/my-bookings/${id}/decline`, "s2");
+      expect(otherNo.statusCode).toBe(404);
+      expect(otherNo.json()).toEqual({ error: "not_found" });
+      const [row] = await db.select().from(bookings);
+      expect(row).toMatchObject({ id, status: "pending" });
       expect(
         (await call("POST", "/my-bookings/not-a-uuid/decline", "s1"))
           .statusCode,

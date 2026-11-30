@@ -264,4 +264,16 @@ describe("coach bookings repo", () => {
     // already cancelled
     expect(await cancelByCoach(t.db, C, pending, NOW)).toBe("not_found");
   });
+
+  it("cancelByCoach: expired-but-unswept pending → not_found and row unchanged", async () => {
+    const id = await rawBooking({
+      start: IN_3_DAYS,
+      status: "pending",
+      expiresAt: NOW.toISOString(),
+    });
+    expect(await cancelByCoach(t.db, C, id, NOW)).toBe("not_found");
+    const [row] = await t.db.select().from(bookings).where(eq(bookings.id, id));
+    expect(row).toMatchObject({ status: "pending", cancelledBy: null });
+    expect(row!.cancelledAt).toBeNull();
+  });
 });

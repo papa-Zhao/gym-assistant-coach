@@ -100,7 +100,9 @@ export async function createCoachInvite(
             eq(coachStudents.studentUserId, studentUserId),
             isNull(coachStudents.unlinkedAt),
           ),
-        );
+        )
+        // Lock the link row so a concurrent unlink waits for this invite.
+        .for("share", { of: coachStudents });
       if (!student) return { ok: false, reason: "not_student" };
       if (!inRange(start, now)) return { ok: false, reason: "out_of_range" };
       const startIso = new Date(start).toISOString();
@@ -191,7 +193,9 @@ export async function cancelByCoach(
       and(
         eq(bookings.id, bookingId),
         eq(bookings.coachUserId, coachUserId),
-        sql`${bookings.status} in ('pending', 'confirmed')`,
+        // An expired-but-unswept pending no longer holds the slot; it is not
+        // withdrawable.
+        sql`coalesce(${holdsSlot(now)}, false)`,
         sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`,
       ),
     )
