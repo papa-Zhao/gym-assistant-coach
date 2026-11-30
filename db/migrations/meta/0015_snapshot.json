@@ -1002,7 +1002,8 @@
           "name": "unit",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": true,
+          "default": "'g'"
         },
         "kcal": {
           "name": "kcal",

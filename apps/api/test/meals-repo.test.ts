@@ -1,5 +1,5 @@
 import { nutritionFor, type MealItem, type MealItemInput } from "@gac/shared";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { foods, mealItems, meals, users } from "../src/db/schema";
 import {
@@ -271,6 +271,35 @@ describe("meals repo", () => {
   });
 
   describe("createMeal", () => {
+    it("keeps the pre-0015 insert shape working (grams only)", async () => {
+      const { db, userId, chicken } = await setup();
+      const meal = await createMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [foodItem(chicken, 150)],
+        },
+        "manual",
+        NOW,
+      );
+      // What the old api does during the deploy window: no quantity, no unit.
+      await db.execute(sql`
+        insert into meal_items (meal_id, position, name, grams, kcal, protein_g, carb_g, fat_g)
+        values (${meal.id}, 5, '舊版雞胸', 120.5, 100, 20, 0, 2)
+      `);
+      const [row] = await db
+        .select()
+        .from(mealItems)
+        .where(eq(mealItems.name, "舊版雞胸"));
+      expect(row).toMatchObject({
+        grams: "120.5",
+        quantity: "120.50",
+        unit: "g",
+      });
+    });
+
     it("computes nutrition from the food", async () => {
       const { db, userId, chicken } = await setup();
       const meal = await createMeal(
@@ -556,6 +585,43 @@ describe("meals repo", () => {
         NOW,
       );
       expect(must(inGrams!.items[0]).grams).toBe(250);
+    });
+
+    it("stores null grams when the unit changes to a non-g unit", async () => {
+      const { db, userId } = await setup();
+      const draft = await createDraftMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [
+            {
+              name: "湯",
+              quantity: 1,
+              unit: "份",
+              grams: 300,
+              kcal: 100,
+              proteinG: 5,
+              carbG: 10,
+              fatG: 2,
+              aiConfidence: 0.5,
+            },
+          ],
+        },
+        "text",
+        NOW,
+      );
+      const item = must(draft.items[0]);
+      expect(item.grams).toBe(300);
+      const out = await updateMeal(
+        db,
+        userId,
+        draft.id,
+        { mealType: "lunch", items: [same(item, { unit: "碗" })] },
+        NOW,
+      );
+      expect(must(out!.items[0])).toMatchObject({ unit: "碗", grams: null });
     });
 
     it("deletes omitted items and adds new foods", async () => {

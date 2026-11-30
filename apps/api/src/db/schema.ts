@@ -401,7 +401,7 @@ export const mealItems = pgTable(
     name: text("name").notNull(),
     grams: numeric("grams", { precision: 6, scale: 1 }),
     quantity: numeric("quantity", { precision: 7, scale: 2 }).notNull(),
-    unit: text("unit").notNull(),
+    unit: text("unit").notNull().default("g"),
     kcal: integer("kcal").notNull(),
     proteinG: numeric("protein_g", { precision: 6, scale: 1 }).notNull(),
     carbG: numeric("carb_g", { precision: 6, scale: 1 }).notNull(),
