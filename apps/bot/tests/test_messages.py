@@ -83,6 +83,12 @@ def test_gram_item_renders_g() -> None:
     assert "白飯 150 g" in _row_texts(MealItem("白飯", 150, "g", 200, 150))
 
 
+def test_fractional_quantity_keeps_two_decimals() -> None:
+    assert "燕麥 0.25 碗" in _row_texts(MealItem("燕麥", 0.25, "碗", 100))
+    assert "吐司 1.5 片" in _row_texts(MealItem("吐司", 1.5, "片", 100))
+    assert "蛋 2 顆" in _row_texts(MealItem("蛋", 2.0, "顆", 100))
+
+
 def test_meal_type_menu_has_four_quick_replies() -> None:
     items = messages.meal_type_menu("m-1")["quickReply"]["items"]
     assert [i["action"]["data"] for i in items] == [

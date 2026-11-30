@@ -374,6 +374,11 @@ def _num(value: float | Decimal) -> str:
     return str(one.quantize(Decimal("1"))) if one == one.to_integral_value() else str(one)
 
 
+def _quantity(value: float | Decimal) -> str:
+    two = Decimal(str(value)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    return format(two.normalize(), "f")
+
+
 def _with_trend_quick_reply(text: str, liff_id: str) -> Message:
     return {
         "type": "text",
@@ -510,7 +515,7 @@ def _meal_item_row(name: str, quantity: float, unit: str, kcal: int) -> dict[str
         "contents": [
             {
                 "type": "text",
-                "text": f"{name} {_num(quantity)} {unit}",
+                "text": f"{name} {_quantity(quantity)} {unit}",
                 "size": "sm",
                 "color": TEXT,
                 "wrap": True,

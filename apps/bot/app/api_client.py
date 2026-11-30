@@ -133,9 +133,9 @@ class AskResult:
 def _meal_item(data: dict) -> MealItem:
     grams = data.get("grams")
     # Old API responses have no quantity/unit: grams was the quantity.
-    quantity = data.get("quantity")
-    unit = data.get("unit")
-    if quantity is None or unit is None:
+    if "quantity" in data or "unit" in data:
+        quantity, unit = data["quantity"], data["unit"]
+    else:
         quantity, unit = grams, "g"
     return MealItem(
         name=data["name"],
