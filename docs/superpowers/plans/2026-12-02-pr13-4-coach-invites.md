@@ -405,11 +405,47 @@ git commit -m "feat(liff): coach schedule tab with invite form"
 
 ## 狀態
 
-- 計畫（2026-12-02），尚未實作。分支 `pr13-4-coach-invites`，從 `pr13-3-student-booking` 開出。
+- 已實作（2026-12-02），分支 `pr13-4-coach-invites`，從 `pr13-3-student-booking` 開出，尚未開 PR。
+- 每個 task 都經過 subagent 實作和獨立審查。LIFF 另外用預覽在 375px 寬、淺色與深色模式下檢查過，並走過排課、取消、接受、失效的流程。
+- commit：
+  - `edc7a5f`：migration 和共用型別。
+  - `5251200`：repo。
+  - `ab2bd3b`：API。
+  - `7a5e139`、`b8199a9`、`fc367cc`：學員「待回覆」。
+  - `105e71f`、`3c849b7`：教練「行程」分頁。
 
 ## 交接備註
 
-（實作完成後填寫）
+- **Migration `0017_pending_requires_expiry`**
+  - 先把沒有 `expires_at` 的 `pending` 改成 `expired`，再加上 `CHECK bookings_pending_has_expiry`。
+  - 13.1、13.3 測試裡插入 `pending` 的 helper 都改成會設 `expires_at`。
+  - repo 仍保留「`expires_at` 為 null 的 `pending` 視為已失效」的判斷，當作保險。
+- **`bookings/repo.ts`**
+  - 新 export：`reportedStatus`（把過期的 `pending` 回報成 `expired`）、`isExclusionViolation`、`Tx`、`getStudentBooking`、`respondToInvite`。
+  - `respondToInvite` 用 `FOR UPDATE` 鎖住要處理的邀請。邀請已過期時，在同一個 transaction 裡把它改成 `expired`，再回 `invite_expired`。
+- **`bookings/coach-repo.ts`**
+  - `createCoachInvite` 的步驟都在同一個 transaction 裡完成：檢查綁定、檢查時間範圍、清除過期的邀請、檢查教練和學員的時段是否重疊、寫入。撞到 `23P01` 時回 `slot_taken`。
+  - `getBusy`、`getStudentHolding` 現在可以傳入 transaction（`Tx`）。
+- **API**
+  - `startsAt` 的格式檢查抽到 `bookings/slot-input.ts`，學員和教練的路由共用。
+  - `/coach/bookings` 在 `not_student` 時回 404，`out_of_range` 時回 400。
+  - accept 和 decline 不帶 body，也沒有定義 body schema。
+- **LIFF**
+  - 教練頁的預設分頁改成「行程」。13.1 的測試改用 `renderStudents` helper 先切到「學員」分頁。
+  - `HISTORY_STATUS` 和 `deadlineLabel` 放在 `availabilityFormat.ts`。
+  - 學員頁「待回覆」區塊的錯誤用獨立的 `inviteError` 狀態，即使最後一筆邀請失效、區塊裡沒有邀請了，錯誤訊息仍會顯示。
+  - 排課表單的「不在每週時段內」提示，只在每週時段載入成功後才判斷。
+  - 教練行程頁重新載入失敗時，保留原本的清單，上方另外顯示錯誤和「重新載入」。
+  - 每一列、每個按鈕的無障礙名稱都會帶上日期時間或學員名字，彼此可以分辨。
+  - 名字前後不加空格。
+- **之後再處理的小問題**（審查時記下的 minor）
+  - 教練可以撤回已過期但尚未清除的邀請，結果會被記成 `cancelled`。
+  - 「婉拒別的學員的邀請」這個情況沒有測試。
+  - 綁定檢查沒有上鎖，和 13.3 一樣是接受的風險。
+  - accept、decline 之後讀取回傳資料的那一步不在同一個 transaction 裡。
+  - 只剩錯誤訊息時，「待回覆」區塊沒有標題。
+  - 分頁列高度 72px 在 CSS 裡寫死了好幾次。
+  - 排課表單可以選今天已經過去的時間，送出後伺服器會回 400。
 
 ## 下一個 PR 需要知道的事
 
