@@ -6,8 +6,8 @@ import {
   within,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { StudentBooking } from "@gac/shared";
-import { ApiHttpError } from "../../api";
+import { addDays, taipeiDate, type StudentBooking } from "@gac/shared";
+import { ApiHttpError, AuthExpiredError } from "../../api";
 import {
   book,
   cancelBooking,
@@ -100,7 +100,7 @@ describe("Bookings", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getAllByRole("button", { name: "取消" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /^取消 / })).toHaveLength(1);
     expect(screen.getByText("已無法取消，請聯絡教練")).toBeInTheDocument();
   });
 
@@ -116,7 +116,11 @@ describe("Bookings", () => {
   it("cancels after confirmation and reloads the list", async () => {
     vi.mocked(cancelBooking).mockResolvedValue(undefined);
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "取消" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `取消 ${bookingLabel(FAR.startsAt)}`,
+      }),
+    );
     expect(
       screen.getByText(`取消 ${bookingLabel(FAR.startsAt)} 的課？`),
     ).toBeInTheDocument();
@@ -135,7 +139,11 @@ describe("Bookings", () => {
   it("handles 409 too_late with the message and reloads", async () => {
     vi.mocked(cancelBooking).mockRejectedValue(new ApiHttpError(409));
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "取消" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `取消 ${bookingLabel(FAR.startsAt)}`,
+      }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
     expect(
       await screen.findByText("已在 24 小時內，無法取消"),
@@ -247,5 +255,78 @@ describe("Bookings", () => {
       expect(
         within(details).getByText(`${label} 王教練・${s}`),
       ).toBeInTheDocument();
+  });
+
+  it("asks for availability from Taipei today through today + 13", async () => {
+    renderPage();
+    await screen.findByText("約課");
+    const today = taipeiDate(new Date());
+    expect(getMyCoachAvailability).toHaveBeenCalledWith(
+      today,
+      addDays(today, 13),
+    );
+  });
+
+  it("reloads lessons after a cancel fails with 404", async () => {
+    vi.mocked(cancelBooking).mockRejectedValue(new ApiHttpError(404));
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `取消 ${bookingLabel(FAR.startsAt)}`,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() => expect(getMyBookings).toHaveBeenCalledTimes(2));
+  });
+
+  it("reloads availability after a booking fails with 403", async () => {
+    vi.mocked(book).mockRejectedValue(new ApiHttpError(403));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "找空檔" }));
+    fireEvent.click(await screen.findByRole("button", { name: "18:00" }));
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "預約" }),
+    );
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(getMyCoachAvailability).toHaveBeenCalledTimes(2),
+    );
+  });
+
+  it("still says there are no slots when a slot_taken reload leaves none", async () => {
+    vi.mocked(book).mockRejectedValue(new ApiHttpError(409));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "找空檔" }));
+    fireEvent.click(await screen.findByRole("button", { name: "18:00" }));
+    vi.mocked(getMyCoachAvailability).mockResolvedValue({
+      coach: { name: "王教練", selfBookingEnabled: true },
+      slots: [],
+    });
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "預約" }),
+    );
+    expect(await screen.findByText("這個時段剛被約走了")).toBeInTheDocument();
+    expect(
+      await screen.findByText("這兩週沒有可預約的時段"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a reload button, not a fatal error, when loading fails", async () => {
+    vi.mocked(getMyBookings).mockRejectedValueOnce(new ApiHttpError(500));
+    renderPage();
+    expect(
+      await screen.findByText("載入失敗，請稍後再試。"),
+    ).toBeInTheDocument();
+    expect(onFatal).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+    expect(await screen.findByText("約課")).toBeInTheDocument();
+    expect(screen.queryByText("載入失敗，請稍後再試。")).toBeNull();
+  });
+
+  it("goes fatal when loading fails because the session expired", async () => {
+    vi.mocked(getMyBookings).mockRejectedValueOnce(new AuthExpiredError());
+    renderPage();
+    await waitFor(() => expect(onFatal).toHaveBeenCalled());
   });
 });

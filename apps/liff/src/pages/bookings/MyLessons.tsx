@@ -83,6 +83,7 @@ export function MyLessons({
                   <button
                     type="button"
                     className="text-danger lesson-cancel"
+                    aria-label={`取消 ${label}`}
                     onClick={() => {
                       setError(null);
                       setConfirming(b.id);

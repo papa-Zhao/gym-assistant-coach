@@ -44,12 +44,6 @@ export function FindSlots({ availability, onBook }: FindSlotsProps) {
         <p className="muted">目前由教練幫你排課</p>
       </section>
     );
-  if (slots.length === 0 && !error)
-    return (
-      <section className="card">
-        <p className="muted">這兩週沒有可預約的時段</p>
-      </section>
-    );
 
   const confirm = async (startsAt: string) => {
     setBusy(true);
@@ -72,38 +66,44 @@ export function FindSlots({ availability, onBook }: FindSlotsProps) {
           {error}
         </p>
       )}
-      <section className="card stack">
-        {groupByDay(slots).map((day) => (
-          <div key={day.date} className="slot-day">
-            <h2>{dateLabel(day.date)}</h2>
-            <div className="chips">
-              {day.slots.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  className="chip"
-                  onClick={() => {
-                    setError(null);
-                    setPicked(s);
-                  }}
-                >
-                  {timeLabel(s)}
-                </button>
-              ))}
+      {slots.length === 0 ? (
+        <section className="card">
+          <p className="muted">這兩週沒有可預約的時段</p>
+        </section>
+      ) : (
+        <section className="card stack">
+          {groupByDay(slots).map((day) => (
+            <div key={day.date} className="slot-day">
+              <h2>{dateLabel(day.date)}</h2>
+              <div className="chips">
+                {day.slots.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="chip"
+                    onClick={() => {
+                      setError(null);
+                      setPicked(s);
+                    }}
+                  >
+                    {timeLabel(s)}
+                  </button>
+                ))}
+              </div>
+              {picked && day.slots.includes(picked) && (
+                <ConfirmRow
+                  label="確認預約"
+                  message={`預約 ${bookingLabel(picked)}？`}
+                  confirmLabel="預約"
+                  busy={busy}
+                  onConfirm={() => void confirm(picked)}
+                  onCancel={() => setPicked(null)}
+                />
+              )}
             </div>
-            {picked && day.slots.includes(picked) && (
-              <ConfirmRow
-                label="確認預約"
-                message={`預約 ${bookingLabel(picked)}？`}
-                confirmLabel="預約"
-                busy={busy}
-                onConfirm={() => void confirm(picked)}
-                onCancel={() => setPicked(null)}
-              />
-            )}
-          </div>
-        ))}
-      </section>
+          ))}
+        </section>
+      )}
     </div>
   );
 }

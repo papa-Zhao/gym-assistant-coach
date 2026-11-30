@@ -39,6 +39,15 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
   const [data, setData] = useState<Data>({ kind: "loading" });
   const [tab, setTab] = useState<Tab>("lessons");
   const [booked, setBooked] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  const loadFailure = useCallback(
+    (err: unknown) => {
+      if (isAuthExpired(err)) onFatal(err);
+      else setLoadFailed(true);
+    },
+    [onFatal],
+  );
 
   const patch = useCallback(
     (next: {
@@ -52,9 +61,9 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
     try {
       patch({ bookings: await getMyBookings() });
     } catch (err) {
-      onFatal(err);
+      loadFailure(err);
     }
-  }, [onFatal, patch]);
+  }, [loadFailure, patch]);
 
   const loadAvailability = useCallback(async () => {
     try {
@@ -63,9 +72,9 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
         availability: await getMyCoachAvailability(from, addDays(from, 13)),
       });
     } catch (err) {
-      onFatal(err);
+      loadFailure(err);
     }
-  }, [onFatal, patch]);
+  }, [loadFailure, patch]);
 
   useEffect(() => {
     let live = true;
@@ -89,8 +98,26 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
   if (data.kind === "coach")
     return <CoachHome liffId={liffId} onFatal={onFatal} />;
 
+  const retry = () => {
+    setLoadFailed(false);
+    void loadBookings();
+    void loadAvailability();
+  };
+  const failure = loadFailed && (
+    <section className="card stack">
+      <p className="error-text" role="alert">
+        載入失敗，請稍後再試。
+      </p>
+      <button type="button" className="secondary" onClick={retry}>
+        重新載入
+      </button>
+    </section>
+  );
+
   if (data.kind === "loading" || !data.bookings || !data.availability)
-    return (
+    return failure ? (
+      <main>{failure}</main>
+    ) : (
       <main>
         <Skeleton layout="rows" />
       </main>
@@ -116,7 +143,11 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
       try {
         await cancelBooking(id);
       } catch (err) {
-        if (!isConflict(err)) throw err;
+        if (!isConflict(err)) {
+          // e.g. 404: already cancelled elsewhere. Show the error, then refresh.
+          await loadBookings();
+          throw err;
+        }
         result = "too_late";
       }
       await loadBookings();
@@ -128,8 +159,9 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
       try {
         await book(startsAt);
       } catch (err) {
-        if (!isConflict(err)) throw err;
+        // 409 slot_taken, or e.g. 403 when the coach just turned booking off.
         await loadAvailability();
+        if (!isConflict(err)) throw err;
         return "slot_taken" as const;
       }
       setBooked(`已預約 ${bookingLabel(startsAt)}`);
@@ -162,6 +194,7 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
           找空檔
         </button>
       </div>
+      {failure}
       {booked && (
         <p className="status-pill" role="status">
           {booked}

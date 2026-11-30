@@ -927,7 +927,15 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
   color: var(--color-text-muted);
   font-weight: 400;
 }
-.segmented button[aria-pressed="true"] { background: var(--color-surface); color: var(--color-text); font-weight: 700; }
+.segmented button[aria-pressed="false"], .segmented button[aria-pressed="false"]:hover, .segmented button[aria-pressed="false"]:active, .segmented button[aria-pressed="false"]:focus {
+  background: transparent;
+  color: var(--color-text-muted);
+}
+.segmented button[aria-pressed="true"], .segmented button[aria-pressed="true"]:hover, .segmented button[aria-pressed="true"]:active, .segmented button[aria-pressed="true"]:focus {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 700;
+}
 .status-pill {
   align-self: flex-start;
   margin: 0;
