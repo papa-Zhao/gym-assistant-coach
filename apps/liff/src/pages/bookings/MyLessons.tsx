@@ -36,6 +36,7 @@ export function MyLessons({
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
   const now = new Date();
   const invites = upcoming.filter((b) => b.status === "pending");
   const lessons = upcoming.filter((b) => b.status === "confirmed");
@@ -59,12 +60,12 @@ export function MyLessons({
     b: StudentBooking,
   ) => {
     setBusy(true);
-    setError(null);
+    setInviteError(null);
     try {
-      if ((await action(b)) === "expired") setError("這個邀請已經失效了");
+      if ((await action(b)) === "expired") setInviteError("這個邀請已經失效了");
       setConfirming(null);
     } catch (err) {
-      setError(failureMessage(err, FAILED));
+      setInviteError(failureMessage(err, FAILED));
     } finally {
       setBusy(false);
     }
@@ -75,13 +76,18 @@ export function MyLessons({
       {invites.length > 0 && (
         <section className="invite-block" aria-label="待回覆">
           <h2 className="invite-title">待回覆・{invites.length}</h2>
+          {inviteError && (
+            <p className="error-text invite-error" role="alert">
+              {inviteError}
+            </p>
+          )}
           <ul className="lesson-list">
             {invites.map((b) => (
               <li key={b.id} className="invite-row">
                 <div className="lesson-text">
                   <strong>{bookingLabel(b.startsAt)}</strong>
                   <span className="muted">
-                    {b.coachName} 排的課
+                    {b.coachName}排的課
                     {b.expiresAt && `・${deadlineLabel(b.expiresAt)} 前回覆`}
                   </span>
                 </div>
@@ -101,6 +107,7 @@ export function MyLessons({
                     <button
                       type="button"
                       disabled={busy}
+                      aria-label={`接受 ${bookingLabel(b.startsAt)}`}
                       onClick={() => void respond(onAccept, b)}
                     >
                       接受
@@ -108,8 +115,10 @@ export function MyLessons({
                     <button
                       type="button"
                       className="secondary"
+                      disabled={busy}
+                      aria-label={`婉拒 ${bookingLabel(b.startsAt)}`}
                       onClick={() => {
-                        setError(null);
+                        setInviteError(null);
                         setConfirming(`decline:${b.id}`);
                       }}
                     >

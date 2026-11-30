@@ -955,6 +955,7 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
 .lesson-confirm { flex: 1 0 100%; }
 .invite-block { border: 1px solid var(--color-primary); border-radius: ${radius.lg}px; background: var(--color-primary-soft); padding: var(--space-3) 0; }
 .invite-title { margin: 0; padding: 0 var(--space-4) var(--space-2); font-size: var(--font-size-body); color: var(--color-primary); }
+.invite-error { margin: 0; padding: 0 var(--space-4) var(--space-2); }
 .invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
 .invite-row + .invite-row { border-top: 1px solid var(--color-border); }
 .invite-actions { display: flex; gap: var(--space-2); }
