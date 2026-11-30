@@ -35,7 +35,8 @@ CREATE TABLE "bookings" (
 	"cancelled_at" timestamp with time zone,
 	CONSTRAINT "bookings_status_check" CHECK ("bookings"."status" in ('pending', 'confirmed', 'declined', 'expired', 'cancelled')),
 	CONSTRAINT "bookings_created_by_check" CHECK ("bookings"."created_by" in ('student', 'coach')),
-	CONSTRAINT "bookings_cancelled_by_check" CHECK ("bookings"."cancelled_by" is null or "bookings"."cancelled_by" in ('student', 'coach'))
+	CONSTRAINT "bookings_cancelled_by_check" CHECK ("bookings"."cancelled_by" is null or "bookings"."cancelled_by" in ('student', 'coach')),
+	CONSTRAINT "bookings_during_not_empty" CHECK (not isempty("bookings"."during"))
 );
 --> statement-breakpoint
 CREATE TABLE "coach_settings" (
@@ -73,5 +74,3 @@ ALTER TABLE "bookings" ADD CONSTRAINT "bookings_coach_no_overlap"
 ALTER TABLE "bookings" ADD CONSTRAINT "bookings_student_no_overlap"
   EXCLUDE USING gist ("student_user_id" WITH =, "during" WITH &&)
   WHERE ("status" IN ('pending', 'confirmed'));
---> statement-breakpoint
-ALTER TABLE "bookings" ADD CONSTRAINT "bookings_during_not_empty" CHECK (not isempty("bookings"."during"));

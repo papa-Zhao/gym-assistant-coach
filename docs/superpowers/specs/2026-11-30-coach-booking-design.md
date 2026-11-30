@@ -60,7 +60,7 @@ World Gym 有三位真實的教練要帶自己的學員使用。現在約課都�
 
 ## 6. 資料模型
 
-新增 migration `0015_coach_booking.sql`，並執行 `CREATE EXTENSION IF NOT EXISTS btree_gist`。Neon 支援這個擴充套件。
+新增 migration `0016_coach_booking.sql`（原訂 `0015`，因 PR #36 先用掉而改號），並執行 `CREATE EXTENSION IF NOT EXISTS btree_gist`。Neon 支援這個擴充套件。
 
 ### `coach_settings`
 | 欄位 | 說明 |

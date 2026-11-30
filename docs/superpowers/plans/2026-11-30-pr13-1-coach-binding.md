@@ -24,7 +24,7 @@
 - `/coach/*` 只給 `users.role = 'coach'`，其他人回 `403 { error: "not_allowed" }`。
 - 錯誤回應只能用 `ApiError` 裡已有的代碼：`not_allowed`、`not_found`、`conflict`、`bad_request`。
 - 新的控制項（輸入框、選項）外框用 `--color-border-strong`，卡片和分隔線用 `--color-border`（PR 12.1 的交接備註）。
-- migration 編號用 `0015`。PR 11.2（把手）還沒實作，它之後改用 `0016`。
+- migration 編號原本是 `0015`。PR #36（餐點份數）先合併並用掉 `0015`，所以本 PR 改用 `0016_coach_booking`。PR 11.2（把手）還沒實作，之後改用 `0017`。
 
 ## Review Focus
 
@@ -384,7 +384,7 @@ git commit -m "feat(liff): coach page (students, invite, settings) and join page
 
 ## 部署
 
-1. 先在 Neon 開一個 branch 試跑 migration `0015`，確認 `CREATE EXTENSION btree_gist` 有權限執行。沒問題再到正式資料庫（Singapore 專案 `long-darkness-88670332`）執行。
+1. 先在 Neon 開一個 branch 試跑 migration `0016`，確認 `CREATE EXTENSION btree_gist` 有權限執行。沒問題再到正式資料庫（Singapore 專案 `long-darkness-88670332`）執行。
 2. 再部署 api 和 LIFF。bot 這次沒有變更。
 3. 部署後，手動把三位教練設成教練：
 
@@ -395,7 +395,7 @@ update users set role = 'coach' where id in (…);
 ## 狀態
 
 - 已實作（2026-12-01），分支 `pr13-1-coach-binding`，已開 [PR #37](https://github.com/papa-Zhao/gym-assistant-coach/pull/37)。
-  - 注意：[PR #36](https://github.com/papa-Zhao/gym-assistant-coach/pull/36) 也叫 13.1，也用 migration `0015`。後合併的那個要把 migration 改成 `0016`，並重新產生 snapshot 和 journal。每個 task 都經過 subagent 實作和獨立審查。
+  - [PR #36](https://github.com/papa-Zhao/gym-assistant-coach/pull/36) 也叫 13.1，也用 migration `0015`。使用者決定 #36 先合併，所以本分支 rebase 到 #36 之上，migration 改成 `0016_coach_booking`，snapshot 和 journal 也重新產生，`db:generate` 顯示沒有變更。每個 task 都經過 subagent 實作和獨立審查。
 - commit 依序如下：
   - `d66b6db`：資料表與兩條重疊限制。
   - `8a0ab95`：教練 repo。
@@ -409,7 +409,7 @@ update users set role = 'coach' where id in (…);
 ## 交接備註
 
 - **約課資料表**
-  - 全部在 `0015_coach_booking.sql`。`bookings` 的兩條 `EXCLUDE` constraint（`bookings_coach_no_overlap`、`bookings_student_no_overlap`）是手寫加進 SQL 的。
+  - 全部在 `0016_coach_booking.sql`（原本是 `0015`，因 #36 改號）。`bookings` 的兩條 `EXCLUDE` constraint（`bookings_coach_no_overlap`、`bookings_student_no_overlap`）是手寫加進 SQL 的。
   - 測試用的 PGlite 已在 `apps/api/test/db.ts` 載入 `btree_gist`。
   - Drizzle 會把 PG 錯誤包起來，constraint 名稱要從 `err.cause` 讀。可以參考 `coach-schema.test.ts` 的 `expectConstraint`，或 `coach/repo.ts` 的 `isOneActiveCoachViolation`。
 - **`apps/api/src/coach/repo.ts`**
@@ -419,7 +419,7 @@ update users set role = 'coach' where id in (…);
 - **帳號刪除與空時段**
   - `requestAccountDeletion` 現在在同一個 transaction 裡，把該使用者（不論是教練或學員）所有有效的綁定填上 `unlinked_at`，並用 `unlinkInTx` 取消雙方之間的 pending 預約（`cancelled_by = 'coach'`）。confirmed 預約不動，可重複呼叫。
   - `findActiveLink` 會略過教練帳號已刪除的綁定，所以 `currentCoachName` 不會顯示已刪除的教練。
-  - `bookings` 新增 CHECK `bookings_during_not_empty`（`NOT isempty("during")`），已併入尚未上線的 `0015`，沒有另開 `0016`。
+  - `bookings` 新增 CHECK `bookings_during_not_empty`（`NOT isempty("during")`），已併入同一個 migration（現在是 `0016_coach_booking`）。
 - **API**
   - Fastify 預設的 Ajv 遇到多餘欄位只會默默刪掉，不會報錯。所以 PATCH `/coach/settings` 和 POST `/join/:code` 另外加了 `maxProperties: 1`，多餘欄位會回 400。其他舊路由還是默默刪掉。
   - CORS 多開了 `PATCH`。

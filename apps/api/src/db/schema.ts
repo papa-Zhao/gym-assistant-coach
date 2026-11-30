@@ -607,7 +607,7 @@ export const availabilityExceptions = pgTable(
 );
 
 /**
- * NOTE: migration 0015 also adds two EXCLUDE USING gist constraints
+ * NOTE: migration 0016 also adds two EXCLUDE USING gist constraints
  * (bookings_coach_no_overlap, bookings_student_no_overlap) over
  * (user, during) where status in ('pending','confirmed'). Drizzle cannot
  * express them, so they live only in the SQL migration; drizzle-kit will not
