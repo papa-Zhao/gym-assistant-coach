@@ -1,18 +1,16 @@
 import type {
-  ApiError,
   CoachSettingsResponse,
   CoachStudentsResponse,
   JoinPreviewResponse,
   JoinResponse,
 } from "@gac/shared";
-import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
-import { apiErrorHandler, bearerAuth } from "../http.js";
+import type { FastifyPluginAsync, FastifyReply } from "fastify";
+import { apiErrorHandler } from "../http.js";
 import type { AppDeps } from "../deps.js";
-import { verifyActiveSession } from "../auth/session";
+import { coachGuards, err } from "./guards";
 import {
   findInvite,
   getOrCreateCoachSettings,
-  getUserRole,
   joinCoach,
   listStudents,
   rotateInviteCode,
@@ -56,34 +54,14 @@ const joinSchema = {
   },
 } as const;
 
-declare module "fastify" {
-  interface FastifyRequest {
-    coachSessionUserId?: string;
-  }
-}
-
-const err = (reply: FastifyReply, code: number, error: ApiError["error"]) =>
-  reply.code(code).send({ error } satisfies ApiError);
-
 export const coachRoutes =
   (deps: AppDeps): FastifyPluginAsync =>
   async (app) => {
-    const { db, sessionSecret, now } = deps;
+    const { db, now } = deps;
 
     app.setErrorHandler(apiErrorHandler);
 
-    const authenticate = bearerAuth(
-      (token) => verifyActiveSession(db, sessionSecret, token),
-      (req, { userId }) => {
-        req.coachSessionUserId = userId;
-      },
-    );
-
-    const requireCoach = async (req: FastifyRequest, reply: FastifyReply) => {
-      const role = await getUserRole(db, req.coachSessionUserId as string);
-      if (role !== "coach") return err(reply, 403, "not_allowed");
-    };
-    const coachOnly = { onRequest: authenticate, preHandler: requireCoach };
+    const { authenticate, coachOnly } = coachGuards(deps);
 
     const settingsOf = async (userId: string): Promise<CoachSettingsResponse> =>
       getOrCreateCoachSettings(db, userId, now());

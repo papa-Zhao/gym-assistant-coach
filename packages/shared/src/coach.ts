@@ -1,3 +1,9 @@
+import type {
+  AvailabilityException,
+  ConflictBooking,
+  WeeklyRule,
+} from "./availability";
+
 export type UserRole = "user" | "coach" | "admin";
 
 export interface CoachSettingsResponse {
@@ -23,4 +29,25 @@ export interface JoinPreviewResponse {
 
 export interface JoinResponse {
   result: "linked" | "already_linked";
+}
+
+/** `conflicts` is always empty on GET. */
+export interface RulesResponse {
+  rules: WeeklyRule[];
+  conflicts: ConflictBooking[];
+}
+
+export interface ExceptionsResponse {
+  exceptions: AvailabilityException[];
+}
+
+export interface AddExceptionResponse {
+  exception: AvailabilityException;
+  conflicts: ConflictBooking[];
+}
+
+export interface MyCoachAvailabilityResponse {
+  coach: { name: string; selfBookingEnabled: boolean } | null;
+  /** UTC ISO start of each 60-minute slot. */
+  slots: string[];
 }

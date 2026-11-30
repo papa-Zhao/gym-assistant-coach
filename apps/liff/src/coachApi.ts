@@ -1,4 +1,8 @@
 import type {
+  AddExceptionResponse,
+  ExceptionsResponse,
+  RulesResponse,
+  WeeklyRule,
   CoachSettingsResponse,
   CoachStudentsResponse,
   JoinPreviewResponse,
@@ -38,4 +42,33 @@ export const join = (code: string, replace: boolean) =>
   apiFetch<JoinResponse>(`/join/${encodeURIComponent(code)}`, {
     method: "POST",
     body: JSON.stringify({ replace }),
+  });
+
+export const getRules = () =>
+  apiFetch<RulesResponse>("/coach/availability/rules");
+
+/** Replaces the whole week. */
+export const saveRules = (rules: WeeklyRule[]) =>
+  apiFetch<RulesResponse>("/coach/availability/rules", {
+    method: "PUT",
+    body: JSON.stringify({ rules }),
+  });
+
+export const getExceptions = () =>
+  apiFetch<ExceptionsResponse>("/coach/availability/exceptions");
+
+/** Times are both present (partial day) or both omitted (whole day). */
+export const addException = (input: {
+  date: string;
+  startTime?: string;
+  endTime?: string;
+}) =>
+  apiFetch<AddExceptionResponse>("/coach/availability/exceptions", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+
+export const deleteException = (id: string) =>
+  apiFetch<void>(`/coach/availability/exceptions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
   });

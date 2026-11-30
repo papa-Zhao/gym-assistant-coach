@@ -2,6 +2,8 @@ import { useState } from "react";
 import { failureMessage } from "../../api";
 import { setSelfBooking } from "../../coachApi";
 import { isAuthExpired } from "../workout/fields";
+import { ExceptionsEditor } from "./ExceptionsEditor";
+import { WeeklyRulesEditor } from "./WeeklyRulesEditor";
 
 interface CoachSettingsProps {
   selfBookingEnabled: boolean;
@@ -52,10 +54,8 @@ export function CoachSettings({
           </p>
         )}
       </section>
-      <section className="card stack">
-        <h2>每週時段</h2>
-        <p className="muted">即將推出</p>
-      </section>
+      <WeeklyRulesEditor onFatal={onFatal} />
+      <ExceptionsEditor onFatal={onFatal} />
     </>
   );
 }
