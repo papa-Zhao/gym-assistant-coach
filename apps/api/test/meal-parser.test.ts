@@ -2,6 +2,7 @@ import { ApiError } from "@google/genai";
 import type { FastifyBaseLogger } from "fastify";
 import { describe, expect, it } from "vitest";
 import type { AiClient } from "../src/ai/client";
+import type { CapturedRequest } from "./captured-request";
 import {
   AI_MODEL,
   MEAL_PHOTO_MAX_TOKENS,
@@ -46,12 +47,12 @@ function message(
 }
 
 function setup(result: () => unknown) {
-  const calls: Record<string, any>[] = [];
+  const calls: CapturedRequest[] = [];
   const logs: unknown[] = [];
   const client = {
     models: {
       generateContent: async (params: Record<string, unknown>) => {
-        calls.push(params);
+        calls.push(params as unknown as CapturedRequest);
         return result();
       },
     },

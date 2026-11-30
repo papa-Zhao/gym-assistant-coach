@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import { createAiClient, type AiClient } from "../src/ai/client";
 import { AI_MODEL } from "../src/ai/config";
+import type { CapturedRequest } from "./captured-request";
 import {
   AiUnavailable,
   callStructured,
@@ -41,12 +42,12 @@ function response(overrides: Record<string, unknown> = {}) {
 }
 
 function setup(result: () => unknown) {
-  const calls: Record<string, any>[] = [];
+  const calls: CapturedRequest[] = [];
   const logs: { level: string; args: unknown[] }[] = [];
   const client = {
     models: {
       generateContent: async (req: Record<string, unknown>) => {
-        calls.push(req);
+        calls.push(req as unknown as CapturedRequest);
         return result();
       },
     },

@@ -2,6 +2,7 @@ import type { Exercise } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AiClient } from "../src/ai/client";
+import type { CapturedRequest } from "./captured-request";
 import { AI_MODEL, WORKOUT_ADVICE_MAX_TOKENS } from "../src/ai/config";
 import { WORKOUT_ADVICE_SYSTEM } from "../src/ai/prompts";
 import { createWorkoutAdvisor } from "../src/ai/workout-advisor";
@@ -28,11 +29,11 @@ function message(text: string | undefined, finishReason = "STOP") {
 const text = (data: unknown) => message(JSON.stringify(data));
 
 function setup(result: () => unknown) {
-  const calls: Record<string, any>[] = [];
+  const calls: CapturedRequest[] = [];
   const client = {
     models: {
       generateContent: async (params: Record<string, unknown>) => {
-        calls.push(params);
+        calls.push(params as unknown as CapturedRequest);
         return result();
       },
     },

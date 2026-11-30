@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { AiUnavailable } from "../src/ai/structured-call";
 import { askSchema, askSystemPrompt, createAdvisor } from "../src/ai/advisor";
 import type { AiClient } from "../src/ai/client";
+import type { CapturedRequest } from "./captured-request";
 import { AI_MODEL, ASK_MAX_TOKENS } from "../src/ai/config";
 import { ASK_SYSTEM_HEAD } from "../src/ai/prompts";
 import { adviceText, shapeAdvice } from "../src/ask/advice";
@@ -59,11 +60,11 @@ function message(text: string | undefined, finishReason = "STOP") {
 }
 
 function setup(result: () => unknown) {
-  const calls: Record<string, any>[] = [];
+  const calls: CapturedRequest[] = [];
   const client = {
     models: {
       generateContent: async (params: Record<string, unknown>) => {
-        calls.push(params);
+        calls.push(params as unknown as CapturedRequest);
         return result();
       },
     },
