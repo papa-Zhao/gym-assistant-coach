@@ -343,7 +343,9 @@ describe("bookings repo", () => {
 
   it("cancel: confirmed ≥24h ahead → cancelled with cancelled_by student", async () => {
     const id = await bookedId("2026-12-03T11:00:00Z");
-    expect(await cancelStudentBooking(t.db, S1, id, NOW)).toBe("cancelled");
+    expect(await cancelStudentBooking(t.db, S1, id, NOW)).toMatchObject({
+      result: "cancelled",
+    });
     const [row] = await t.db.select().from(bookings);
     expect(row).toMatchObject({ status: "cancelled", cancelledBy: "student" });
     expect(row?.cancelledAt).toBeInstanceOf(Date);
@@ -355,19 +357,29 @@ describe("bookings repo", () => {
 
   it("cancel: exactly 24h ahead is allowed; 23h59m → too_late", async () => {
     const id = await bookedId("2026-12-02T01:00:00Z"); // NOW + 24h exactly
-    expect(await cancelStudentBooking(t.db, S1, id, NOW)).toBe("cancelled");
+    expect(await cancelStudentBooking(t.db, S1, id, NOW)).toMatchObject({
+      result: "cancelled",
+    });
     await t.db.delete(bookings);
     const id2 = await bookedId("2026-12-02T00:59:00Z"); // NOW + 23h58m
-    expect(await cancelStudentBooking(t.db, S1, id2, NOW)).toBe("too_late");
+    expect(await cancelStudentBooking(t.db, S1, id2, NOW)).toMatchObject({
+      result: "too_late",
+    });
     const [row] = await t.db.select().from(bookings);
     expect(row?.status).toBe("confirmed");
   });
 
   it("cancel: someone else's booking, already cancelled, or pending → not_found", async () => {
     const other = await bookedId("2026-12-03T11:00:00Z", S2);
-    expect(await cancelStudentBooking(t.db, S1, other, NOW)).toBe("not_found");
-    expect(await cancelStudentBooking(t.db, S2, other, NOW)).toBe("cancelled");
-    expect(await cancelStudentBooking(t.db, S2, other, NOW)).toBe("not_found");
+    expect(await cancelStudentBooking(t.db, S1, other, NOW)).toMatchObject({
+      result: "not_found",
+    });
+    expect(await cancelStudentBooking(t.db, S2, other, NOW)).toMatchObject({
+      result: "cancelled",
+    });
+    expect(await cancelStudentBooking(t.db, S2, other, NOW)).toMatchObject({
+      result: "not_found",
+    });
     await rawBooking({
       coach: C,
       start: "2026-12-04T11:00:00Z",
@@ -379,9 +391,9 @@ describe("bookings repo", () => {
       .select({ id: bookings.id })
       .from(bookings)
       .where(eq(bookings.status, "pending"));
-    expect(await cancelStudentBooking(t.db, S1, pending!.id, NOW)).toBe(
-      "not_found",
-    );
+    expect(
+      await cancelStudentBooking(t.db, S1, pending!.id, NOW),
+    ).toMatchObject({ result: "not_found" });
     expect(
       await cancelStudentBooking(
         t.db,
@@ -389,7 +401,7 @@ describe("bookings repo", () => {
         "00000000-0000-0000-0000-000000000000",
         NOW,
       ),
-    ).toBe("not_found");
+    ).toMatchObject({ result: "not_found" });
   });
 
   it("canStudentCancel matches the 24h rule", () => {

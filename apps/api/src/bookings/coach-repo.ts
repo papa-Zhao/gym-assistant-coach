@@ -28,10 +28,11 @@ const HALF_HOUR_MS = 30 * MINUTE_MS;
 const HISTORY_LIMIT = 30;
 
 export type InviteResult =
-  | { ok: true; booking: CoachBooking }
+  | { ok: true; booking: CoachBooking; coachName: string }
   | { ok: false; reason: "not_student" | "out_of_range" | "slot_taken" };
 
 const coachBookingColumns = {
+  coachName: bookings.coachName,
   id: bookings.id,
   studentUserId: bookings.studentUserId,
   studentName: bookings.studentName,
@@ -137,7 +138,11 @@ export async function createCoachInvite(
         })
         .returning(coachBookingColumns);
       if (!row) throw new Error("createCoachInvite: no row returned");
-      return { ok: true, booking: toCoachBooking(row) };
+      return {
+        ok: true,
+        booking: toCoachBooking(row),
+        coachName: row.coachName,
+      };
     });
   } catch (err) {
     if (isExclusionViolation(err)) return { ok: false, reason: "slot_taken" };
@@ -174,31 +179,71 @@ export async function listCoachBookings(
   };
 }
 
+export type CoachCancelResult =
+  | {
+      result: "cancelled";
+      /** Status before the cancel: pending is a withdraw, confirmed a cancel. */
+      prior: "pending" | "confirmed";
+      booking: {
+        studentUserId: string | null;
+        coachName: string;
+        studentName: string;
+        startsAt: string;
+        endsAt: string;
+      };
+    }
+  | { result: "not_found" };
+
 /** Withdraws a pending invite or cancels a confirmed lesson that has not started. */
-export async function cancelByCoach(
+export function cancelByCoach(
   db: Db,
   coachUserId: string,
   bookingId: string,
   now: Date,
-): Promise<"cancelled" | "not_found"> {
-  const updated = await db
-    .update(bookings)
-    .set({
-      status: "cancelled",
-      cancelledBy: "coach",
-      cancelledAt: now,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(bookings.id, bookingId),
-        eq(bookings.coachUserId, coachUserId),
-        // An expired-but-unswept pending no longer holds the slot; it is not
-        // withdrawable.
-        sql`coalesce(${holdsSlot(now)}, false)`,
-        sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`,
-      ),
-    )
-    .returning({ id: bookings.id });
-  return updated.length > 0 ? "cancelled" : "not_found";
+): Promise<CoachCancelResult> {
+  return db.transaction(async (tx): Promise<CoachCancelResult> => {
+    const target = and(
+      eq(bookings.id, bookingId),
+      eq(bookings.coachUserId, coachUserId),
+      // An expired-but-unswept pending no longer holds the slot; it is not
+      // withdrawable.
+      sql`coalesce(${holdsSlot(now)}, false)`,
+      sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`,
+    );
+    // Lock the row so the status read here is the one the update replaces.
+    const [before] = await tx
+      .select({ status: bookings.status })
+      .from(bookings)
+      .where(target)
+      .for("update");
+    if (!before) return { result: "not_found" };
+    const [row] = await tx
+      .update(bookings)
+      .set({
+        status: "cancelled",
+        cancelledBy: "coach",
+        cancelledAt: now,
+        updatedAt: now,
+      })
+      .where(target)
+      .returning({
+        studentUserId: bookings.studentUserId,
+        coachName: bookings.coachName,
+        studentName: bookings.studentName,
+        start: startMs,
+        end: endMs,
+      });
+    if (!row) return { result: "not_found" };
+    return {
+      result: "cancelled",
+      prior: before.status === "pending" ? "pending" : "confirmed",
+      booking: {
+        studentUserId: row.studentUserId,
+        coachName: row.coachName,
+        studentName: row.studentName,
+        startsAt: new Date(row.start).toISOString(),
+        endsAt: new Date(row.end).toISOString(),
+      },
+    };
+  });
 }

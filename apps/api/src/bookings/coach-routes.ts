@@ -8,6 +8,7 @@ import {
   createCoachInvite,
   listCoachBookings,
 } from "./coach-repo";
+import { sendBookingNotices } from "./notify";
 import { INSTANT_PATTERN, isSlotStart } from "./slot-input";
 
 // Fastify's Ajv strips extra properties; maxProperties rejects them first.
@@ -62,7 +63,30 @@ export const coachBookingRoutes =
           req.body.startsAt,
           now(),
         );
-        if (result.ok) return reply.code(201).send(result.booking);
+        if (result.ok) {
+          const { booking, coachName } = result;
+          await sendBookingNotices(
+            deps,
+            [
+              {
+                recipientUserId: booking.studentUserId,
+                notice: {
+                  event: "invited",
+                  kind: "invite",
+                  reason: "action",
+                  coachName,
+                  studentName: booking.studentName,
+                  otherName: coachName,
+                  startsAt: booking.startsAt,
+                  endsAt: booking.endsAt,
+                  expiresAt: booking.expiresAt,
+                },
+              },
+            ],
+            req.log,
+          );
+          return reply.code(201).send(booking);
+        }
         const reason = result.reason;
         switch (reason) {
           case "not_student":
@@ -89,7 +113,28 @@ export const coachBookingRoutes =
           req.params.id,
           now(),
         );
-        if (result === "not_found") return err(reply, 404, "not_found");
+        if (result.result === "not_found") return err(reply, 404, "not_found");
+        const { booking, prior } = result;
+        await sendBookingNotices(
+          deps,
+          [
+            {
+              recipientUserId: booking.studentUserId,
+              notice: {
+                event: "cancelled",
+                kind: prior === "pending" ? "withdrawn" : "cancelled",
+                reason: "action",
+                coachName: booking.coachName,
+                studentName: booking.studentName,
+                otherName: booking.coachName,
+                startsAt: booking.startsAt,
+                endsAt: booking.endsAt,
+                expiresAt: null,
+              },
+            },
+          ],
+          req.log,
+        );
         return reply.code(204).send();
       },
     );

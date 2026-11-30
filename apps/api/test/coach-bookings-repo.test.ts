@@ -241,7 +241,9 @@ describe("coach bookings repo", () => {
       status: "pending",
       expiresAt: "2026-12-02T01:00:00.000Z",
     });
-    expect(await cancelByCoach(t.db, C, pending, NOW)).toBe("cancelled");
+    expect(await cancelByCoach(t.db, C, pending, NOW)).toMatchObject({
+      result: "cancelled",
+    });
     const [p] = await t.db
       .select()
       .from(bookings)
@@ -253,16 +255,24 @@ describe("coach bookings repo", () => {
       student: S2,
       start: "2026-12-01T02:00:00.000Z",
     });
-    expect(await cancelByCoach(t.db, C, soon, NOW)).toBe("cancelled");
+    expect(await cancelByCoach(t.db, C, soon, NOW)).toMatchObject({
+      result: "cancelled",
+    });
 
     const started = await rawBooking({ start: "2026-11-30T11:00:00.000Z" });
-    expect(await cancelByCoach(t.db, C, started, NOW)).toBe("not_found");
+    expect(await cancelByCoach(t.db, C, started, NOW)).toMatchObject({
+      result: "not_found",
+    });
 
     const theirs = await rawBooking({ coach: C2, start: IN_3_DAYS });
-    expect(await cancelByCoach(t.db, C, theirs, NOW)).toBe("not_found");
+    expect(await cancelByCoach(t.db, C, theirs, NOW)).toMatchObject({
+      result: "not_found",
+    });
 
     // already cancelled
-    expect(await cancelByCoach(t.db, C, pending, NOW)).toBe("not_found");
+    expect(await cancelByCoach(t.db, C, pending, NOW)).toMatchObject({
+      result: "not_found",
+    });
   });
 
   it("cancelByCoach: expired-but-unswept pending → not_found and row unchanged", async () => {
@@ -271,7 +281,9 @@ describe("coach bookings repo", () => {
       status: "pending",
       expiresAt: NOW.toISOString(),
     });
-    expect(await cancelByCoach(t.db, C, id, NOW)).toBe("not_found");
+    expect(await cancelByCoach(t.db, C, id, NOW)).toMatchObject({
+      result: "not_found",
+    });
     const [row] = await t.db.select().from(bookings).where(eq(bookings.id, id));
     expect(row).toMatchObject({ status: "pending", cancelledBy: null });
     expect(row!.cancelledAt).toBeNull();

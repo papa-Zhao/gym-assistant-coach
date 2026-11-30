@@ -117,6 +117,7 @@ describe("identifyEquipment and POST /exercises/identify", () => {
       schedulerServiceAccount: "scheduler@x",
       verifyLineIdToken: async () => ({ sub: U1, name: null }),
       notifyWorkoutFinished: async () => {},
+      notifyBooking: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: identifier,
       advisor: unusedAdvisor,

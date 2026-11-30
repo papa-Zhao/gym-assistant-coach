@@ -78,6 +78,7 @@ describe("/internal/users", () => {
       schedulerServiceAccount: "scheduler@x",
       verifyLineIdToken: async () => ({ sub: LINE_ID, name: null }),
       notifyWorkoutFinished: async () => {},
+      notifyBooking: async () => {},
       mealParser: {
         parseText: (text) => parser.parseText(text),
         parsePhoto: (jpeg) => parser.parsePhoto(jpeg),

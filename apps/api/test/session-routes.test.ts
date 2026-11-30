@@ -72,6 +72,7 @@ describe("workout session routes", () => {
       schedulerServiceAccount: "scheduler@x",
       verifyLineIdToken: async () => ({ sub: U1, name: null }),
       notifyWorkoutFinished: (...args) => notify(...args),
+      notifyBooking: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,

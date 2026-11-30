@@ -64,6 +64,7 @@ describe("availability routes", () => {
       schedulerServiceAccount: "scheduler@x",
       verifyLineIdToken: unused,
       notifyWorkoutFinished: async () => {},
+      notifyBooking: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,

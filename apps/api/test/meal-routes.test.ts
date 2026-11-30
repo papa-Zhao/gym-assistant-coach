@@ -49,6 +49,7 @@ describe("meal routes", () => {
         name: null,
       }),
       notifyWorkoutFinished: async () => {},
+      notifyBooking: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,

@@ -10,6 +10,7 @@ import {
   listStudentBookings,
   respondToInvite,
 } from "./repo";
+import { sendBookingNotices } from "./notify";
 import { INSTANT_PATTERN, isSlotStart } from "./slot-input";
 
 // Fastify's Ajv strips extra properties; maxProperties rejects them first.
@@ -88,8 +89,29 @@ export const bookingRoutes =
           req.params.id,
           now(),
         );
-        if (result === "not_found") return err(reply, 404, "not_found");
-        if (result === "too_late") return err(reply, 409, "too_late");
+        if (result.result === "not_found") return err(reply, 404, "not_found");
+        if (result.result === "too_late") return err(reply, 409, "too_late");
+        const { booking } = result;
+        await sendBookingNotices(
+          deps,
+          [
+            {
+              recipientUserId: booking.coachUserId,
+              notice: {
+                event: "cancelled",
+                kind: "cancelled",
+                reason: "action",
+                coachName: booking.coachName,
+                studentName: booking.studentName,
+                otherName: booking.studentName,
+                startsAt: booking.startsAt,
+                endsAt: booking.endsAt,
+                expiresAt: null,
+              },
+            },
+          ],
+          req.log,
+        );
         return reply.code(204).send();
       },
     );
