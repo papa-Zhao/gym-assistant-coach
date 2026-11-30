@@ -46,6 +46,7 @@ describe("coach repo", () => {
     await t.db.delete(bookings);
     await t.db.delete(coachStudents);
     await t.db.delete(coachSettings);
+    await t.db.update(users).set({ status: "active" });
     await t.db
       .update(users)
       .set({ role: "coach", status: "active" })
@@ -215,7 +216,25 @@ describe("coach repo", () => {
     ]);
     await unlinkStudent(t.db, C, S1, NOW);
     expect((await listStudents(t.db, C)).map((s) => s.userId)).toEqual([S2]);
-    await t.db.update(users).set({ status: "active" }).where(eq(users.id, S3));
+  });
+
+  it("findInvite returns null when the coach account is deleted", async () => {
+    const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
+    await t.db.update(users).set({ status: "deleted" }).where(eq(users.id, C));
+    expect(await findInvite(t.db, inviteCode, S1)).toBeNull();
+  });
+
+  it("concurrent joinCoach for one student does not throw and leaves one active link", async () => {
+    const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
+    const results = await Promise.all([
+      joinCoach(t.db, inviteCode, S1, false, NOW),
+      joinCoach(t.db, inviteCode, S1, false, NOW),
+    ]);
+    expect(results).toContain("linked");
+    expect(results.every((r) => r === "linked" || r === "already_linked")).toBe(
+      true,
+    );
+    expect(await t.db.select().from(coachStudents)).toHaveLength(1);
   });
 
   it("unlinkStudent cancels pending but keeps confirmed bookings", async () => {

@@ -152,16 +152,13 @@ export function unlinkStudent(
   );
 }
 
-export async function findInvite(
-  db: Db,
+type DbOrTx = Db | Tx;
+
+/** The coach an invite code points at, if still a live coach. */
+async function findCoachByCode(
+  db: DbOrTx,
   code: string,
-  studentUserId: string,
-): Promise<{
-  coachUserId: string;
-  coachName: string;
-  currentCoachName: string | null;
-  alreadyLinked: boolean;
-} | null> {
+): Promise<{ coachUserId: string; displayName: string | null } | undefined> {
   const [coach] = await db
     .select({ coachUserId: users.id, displayName: users.displayName })
     .from(coachSettings)
@@ -173,8 +170,10 @@ export async function findInvite(
         ne(users.status, "deleted"),
       ),
     );
-  if (!coach) return null;
+  return coach;
+}
 
+async function findActiveLink(db: DbOrTx, studentUserId: string) {
   const [current] = await db
     .select({
       coachUserId: coachStudents.coachUserId,
@@ -188,6 +187,22 @@ export async function findInvite(
         isNull(coachStudents.unlinkedAt),
       ),
     );
+  return current;
+}
+
+export async function findInvite(
+  db: Db,
+  code: string,
+  studentUserId: string,
+): Promise<{
+  coachUserId: string;
+  coachName: string;
+  currentCoachName: string | null;
+  alreadyLinked: boolean;
+} | null> {
+  const coach = await findCoachByCode(db, code);
+  if (!coach) return null;
+  const current = await findActiveLink(db, studentUserId);
   return {
     coachUserId: coach.coachUserId,
     coachName: coach.displayName ?? FALLBACK_NAME,
@@ -196,59 +211,66 @@ export async function findInvite(
   };
 }
 
-export function joinCoach(
+export type JoinResult =
+  "linked" | "already_linked" | "needs_replace" | "self" | "not_found";
+
+const ONE_ACTIVE_COACH = "coach_students_one_active_coach";
+
+/** Drizzle wraps driver errors; code and constraint live in `cause`. */
+function isOneActiveCoachViolation(err: unknown): boolean {
+  const e = err as {
+    message?: string;
+    cause?: { code?: string; message?: string };
+  };
+  return (
+    e.cause?.code === "23505" &&
+    `${e.message ?? ""} ${e.cause.message ?? ""}`.includes(ONE_ACTIVE_COACH)
+  );
+}
+
+export async function joinCoach(
   db: Db,
   code: string,
   studentUserId: string,
   replace: boolean,
   now: Date,
-): Promise<
-  "linked" | "already_linked" | "needs_replace" | "self" | "not_found"
-> {
-  return db.transaction(async (tx) => {
-    const [coach] = await tx
-      .select({ coachUserId: users.id })
-      .from(coachSettings)
-      .innerJoin(users, eq(users.id, coachSettings.coachUserId))
-      .where(
-        and(
-          eq(coachSettings.inviteCode, code.toUpperCase()),
-          eq(users.role, "coach"),
-          ne(users.status, "deleted"),
-        ),
-      );
-    if (!coach) return "not_found" as const;
-    if (coach.coachUserId === studentUserId) return "self" as const;
+): Promise<JoinResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      const coach = await findCoachByCode(tx, code);
+      if (!coach) return "not_found" as const;
+      if (coach.coachUserId === studentUserId) return "self" as const;
 
-    const [current] = await tx
-      .select({ coachUserId: coachStudents.coachUserId })
-      .from(coachStudents)
-      .where(
-        and(
-          eq(coachStudents.studentUserId, studentUserId),
-          isNull(coachStudents.unlinkedAt),
-        ),
-      );
-    if (current) {
-      if (current.coachUserId === coach.coachUserId) {
-        return "already_linked" as const;
+      const current = await findActiveLink(tx, studentUserId);
+      if (current) {
+        if (current.coachUserId === coach.coachUserId) {
+          return "already_linked" as const;
+        }
+        if (!replace) return "needs_replace" as const;
+        await unlinkInTx(tx, current.coachUserId, studentUserId, now);
       }
-      if (!replace) return "needs_replace" as const;
-      await unlinkInTx(tx, current.coachUserId, studentUserId, now);
-    }
 
-    // A past link with the same coach is revived (the pair is the primary key).
-    await tx
-      .insert(coachStudents)
-      .values({
-        coachUserId: coach.coachUserId,
-        studentUserId,
-        linkedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: [coachStudents.coachUserId, coachStudents.studentUserId],
-        set: { linkedAt: now, unlinkedAt: sql`null` },
-      });
-    return "linked" as const;
-  });
+      // A past link with the same coach is revived (the pair is the primary key).
+      await tx
+        .insert(coachStudents)
+        .values({
+          coachUserId: coach.coachUserId,
+          studentUserId,
+          linkedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [coachStudents.coachUserId, coachStudents.studentUserId],
+          set: { linkedAt: now, unlinkedAt: sql`null` },
+        });
+      return "linked" as const;
+    });
+  } catch (err) {
+    if (!isOneActiveCoachViolation(err)) throw err;
+    // A concurrent join won the race; the failed transaction rolled back.
+    const coach = await findCoachByCode(db, code);
+    const current = await findActiveLink(db, studentUserId);
+    return coach && current?.coachUserId === coach.coachUserId
+      ? "already_linked"
+      : "needs_replace";
+  }
 }
