@@ -2,6 +2,7 @@ import {
   COACH_INVITE_MAX_DAYS,
   type CoachBooking,
   type CoachBookingsResponse,
+  type ScheduleChange,
   SLOT_MINUTES,
   addDays,
   inviteExpiresAt,
@@ -15,7 +16,8 @@ import {
   holdsSlot,
   startMs,
 } from "../coach/availability-repo";
-import { bookings, coachStudents, users } from "../db/schema";
+import { newInviteCode } from "../coach/repo";
+import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
 import {
   expireStalePending,
@@ -26,6 +28,7 @@ import {
 const MINUTE_MS = 60_000;
 const HALF_HOUR_MS = 30 * MINUTE_MS;
 const HISTORY_LIMIT = 30;
+const CHANGES_LIMIT = 20;
 
 export type InviteResult =
   | { ok: true; booking: CoachBooking; coachName: string }
@@ -160,7 +163,7 @@ export async function listCoachBookings(
   // `not (...)` does not drop that row from history too.
   const holds = sql`coalesce(${holdsSlot(now)}, false)`;
   const future = sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`;
-  const [upcoming, history] = await Promise.all([
+  const [upcoming, history, changes] = await Promise.all([
     db
       .select(coachBookingColumns)
       .from(bookings)
@@ -172,11 +175,97 @@ export async function listCoachBookings(
       .where(and(mine, sql`not (${holds} and ${future})`))
       .orderBy(desc(startMs))
       .limit(HISTORY_LIMIT),
+    listScheduleChanges(db, coachUserId, now),
   ]);
   return {
     upcoming: upcoming.map((r) => toCoachBooking(r, now)),
     history: history.map((r) => toCoachBooking(r, now)),
+    changes,
   };
+}
+
+/**
+ * What happened to the coach's schedule after they last looked, newest first.
+ * Every comparison is strictly greater than schedule_seen_at. A pending invite
+ * expires lazily, so `expired` is derived from expires_at, not from updated_at.
+ */
+export async function listScheduleChanges(
+  db: Db,
+  coachUserId: string,
+  now: Date,
+): Promise<ScheduleChange[]> {
+  const [settings] = await db
+    .select({ seen: coachSettings.scheduleSeenAt })
+    .from(coachSettings)
+    .where(eq(coachSettings.coachUserId, coachUserId));
+  if (!settings?.seen) return [];
+  const seen = settings.seen.toISOString();
+  const nowIso = now.toISOString();
+  const rows = (await db.execute(sql`
+    select kind, student_name as "studentName", at, starts_at as "startsAt"
+    from (
+      select 'booked' as kind, student_name, created_at as at,
+             lower(during) as starts_at
+        from bookings
+       where coach_user_id = ${coachUserId} and created_by = 'student'
+         and created_at > ${seen}::timestamptz
+      union all
+      select 'accepted', student_name, responded_at, lower(during)
+        from bookings
+       where coach_user_id = ${coachUserId} and status = 'confirmed'
+         and created_by = 'coach' and responded_at > ${seen}::timestamptz
+      union all
+      select 'declined', student_name, responded_at, lower(during)
+        from bookings
+       where coach_user_id = ${coachUserId} and status = 'declined'
+         and responded_at > ${seen}::timestamptz
+      union all
+      select 'expired', student_name, expires_at, lower(during)
+        from bookings
+       where coach_user_id = ${coachUserId}
+         and status in ('expired', 'pending')
+         and expires_at > ${seen}::timestamptz
+         and expires_at <= ${nowIso}::timestamptz
+      union all
+      select 'student_cancelled', student_name, cancelled_at, lower(during)
+        from bookings
+       where coach_user_id = ${coachUserId} and status = 'cancelled'
+         and cancelled_by = 'student' and cancelled_at > ${seen}::timestamptz
+    ) c
+    order by at desc
+    limit ${CHANGES_LIMIT}`)) as unknown as {
+    rows: {
+      kind: ScheduleChange["kind"];
+      studentName: string;
+      at: Date | string;
+      startsAt: Date | string;
+    }[];
+  };
+  return rows.rows.map((r) => ({
+    kind: r.kind,
+    studentName: r.studentName,
+    startsAt: new Date(r.startsAt).toISOString(),
+    at: new Date(r.at).toISOString(),
+  }));
+}
+
+export async function markScheduleSeen(
+  db: Db,
+  coachUserId: string,
+  now: Date,
+): Promise<void> {
+  await db
+    .insert(coachSettings)
+    .values({
+      coachUserId,
+      inviteCode: newInviteCode(),
+      scheduleSeenAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: coachSettings.coachUserId,
+      set: { scheduleSeenAt: now },
+    });
 }
 
 export type CoachCancelResult =

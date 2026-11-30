@@ -24,7 +24,11 @@ vi.mock("../../coachApi", () => ({
   rotateInviteCode: vi.fn(),
   getCoachStudents: vi.fn(),
   removeStudent: vi.fn(),
-  getCoachBookings: vi.fn(async () => ({ upcoming: [], history: [] })),
+  getCoachBookings: vi.fn(async () => ({
+    upcoming: [],
+    history: [],
+    changes: [],
+  })),
   createInvite: vi.fn(),
   cancelCoachBooking: vi.fn(),
   getRules: vi.fn(async () => ({ rules: [], conflicts: [] })),

@@ -1,0 +1,1 @@
+ALTER TABLE "coach_settings" ADD COLUMN "schedule_seen_at" timestamp with time zone;

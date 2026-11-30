@@ -4,6 +4,8 @@ import {
   cancelByCoach,
   createCoachInvite,
   listCoachBookings,
+  listScheduleChanges,
+  markScheduleSeen,
 } from "../src/bookings/coach-repo";
 import { replaceRules } from "../src/coach/availability-repo";
 import { getOrCreateCoachSettings, joinCoach } from "../src/coach/repo";
@@ -287,5 +289,210 @@ describe("coach bookings repo", () => {
     const [row] = await t.db.select().from(bookings).where(eq(bookings.id, id));
     expect(row).toMatchObject({ status: "pending", cancelledBy: null });
     expect(row!.cancelledAt).toBeNull();
+  });
+  describe("schedule changes", () => {
+    const SEEN = new Date("2026-11-30T00:00:00Z");
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const at = (hours: number) => iso(SEEN.getTime() + hours * 3_600_000);
+
+    async function change(opts: {
+      coach?: string;
+      student?: string;
+      name?: string;
+      start?: string;
+      status: string;
+      createdBy: string;
+      createdAt?: string;
+      respondedAt?: string;
+      cancelledAt?: string;
+      cancelledBy?: string;
+      expiresAt?: string;
+    }) {
+      const start = opts.start ?? IN_3_DAYS;
+      const end = iso(Date.parse(start) + 3600_000);
+      await t.db.execute(sql`
+        insert into bookings
+          (coach_user_id, student_user_id, coach_name, student_name, during,
+           status, created_by, cancelled_by, expires_at, created_at,
+           updated_at, responded_at, cancelled_at)
+        values
+          (${opts.coach ?? C}, ${opts.student ?? S1}, 'Coach',
+           ${opts.name ?? "Student One"},
+           tstzrange(${start}::timestamptz, ${end}::timestamptz, '[)'),
+           ${opts.status}, ${opts.createdBy}, ${opts.cancelledBy ?? null},
+           ${opts.expiresAt ?? null}::timestamptz,
+           ${opts.createdAt ?? at(-48)}::timestamptz,
+           ${opts.createdAt ?? at(-48)}::timestamptz,
+           ${opts.respondedAt ?? null}::timestamptz,
+           ${opts.cancelledAt ?? null}::timestamptz)`);
+    }
+    const seen = (when: Date | null, coach = C) =>
+      t.db
+        .update(coachSettings)
+        .set({ scheduleSeenAt: when })
+        .where(eq(coachSettings.coachUserId, coach));
+
+    it("no schedule_seen_at -> changes is []", async () => {
+      await change({
+        status: "confirmed",
+        createdBy: "student",
+        createdAt: at(1),
+      });
+      expect(await listScheduleChanges(t.db, C, NOW)).toEqual([]);
+      expect((await listCoachBookings(t.db, C, NOW)).changes).toEqual([]);
+    });
+
+    it("no coach_settings row -> []", async () => {
+      await t.db.delete(coachSettings);
+      expect(await listScheduleChanges(t.db, C, NOW)).toEqual([]);
+    });
+
+    it("lists booked/accepted/declined/student_cancelled after seen, newest first", async () => {
+      await seen(SEEN);
+      await change({
+        name: "A",
+        status: "confirmed",
+        createdBy: "student",
+        createdAt: at(1),
+      });
+      await change({
+        name: "B",
+        status: "confirmed",
+        createdBy: "coach",
+        respondedAt: at(2),
+        start: "2026-12-05T11:00:00.000Z",
+      });
+      await change({
+        name: "D",
+        status: "declined",
+        createdBy: "coach",
+        respondedAt: at(3),
+        start: "2026-12-06T11:00:00.000Z",
+      });
+      await change({
+        name: "E",
+        status: "cancelled",
+        createdBy: "student",
+        cancelledBy: "student",
+        createdAt: at(-5),
+        cancelledAt: at(4),
+        start: "2026-12-07T11:00:00.000Z",
+      });
+      expect(await listScheduleChanges(t.db, C, NOW)).toEqual([
+        {
+          kind: "student_cancelled",
+          studentName: "E",
+          startsAt: "2026-12-07T11:00:00.000Z",
+          at: at(4),
+        },
+        {
+          kind: "declined",
+          studentName: "D",
+          startsAt: "2026-12-06T11:00:00.000Z",
+          at: at(3),
+        },
+        {
+          kind: "accepted",
+          studentName: "B",
+          startsAt: "2026-12-05T11:00:00.000Z",
+          at: at(2),
+        },
+        { kind: "booked", studentName: "A", startsAt: IN_3_DAYS, at: at(1) },
+      ]);
+    });
+
+    it("an event exactly at schedule_seen_at is not a change", async () => {
+      await seen(SEEN);
+      await change({
+        status: "confirmed",
+        createdBy: "student",
+        createdAt: SEEN.toISOString(),
+      });
+      await change({
+        status: "declined",
+        createdBy: "coach",
+        respondedAt: SEEN.toISOString(),
+        start: "2026-12-05T11:00:00.000Z",
+      });
+      await change({
+        status: "cancelled",
+        createdBy: "student",
+        cancelledBy: "student",
+        cancelledAt: SEEN.toISOString(),
+        start: "2026-12-06T11:00:00.000Z",
+      });
+      await change({
+        status: "expired",
+        createdBy: "coach",
+        expiresAt: SEEN.toISOString(),
+        start: "2026-12-07T11:00:00.000Z",
+      });
+      expect(await listScheduleChanges(t.db, C, NOW)).toEqual([]);
+    });
+
+    it("a pending that lapsed after seen (still pending in DB) is listed as expired; one not yet lapsed is not", async () => {
+      await seen(SEEN);
+      await change({
+        status: "pending",
+        createdBy: "coach",
+        expiresAt: at(5),
+        // updated_at is creation time, not expiry time.
+      });
+      await change({
+        status: "expired",
+        createdBy: "coach",
+        expiresAt: at(6),
+        start: "2026-12-05T11:00:00.000Z",
+      });
+      await change({
+        status: "pending",
+        createdBy: "coach",
+        expiresAt: "2026-12-02T01:00:00.000Z",
+        start: "2026-12-06T11:00:00.000Z",
+      });
+      const kinds = await listScheduleChanges(t.db, C, NOW);
+      expect(kinds.map((c) => [c.kind, c.at])).toEqual([
+        ["expired", at(6)],
+        ["expired", at(5)],
+      ]);
+    });
+
+    it("only the coach's own bookings", async () => {
+      await seen(SEEN);
+      await change({
+        coach: C2,
+        status: "confirmed",
+        createdBy: "student",
+        createdAt: at(1),
+      });
+      expect(await listScheduleChanges(t.db, C, NOW)).toEqual([]);
+    });
+
+    it("caps at 20", async () => {
+      await seen(SEEN);
+      for (let i = 0; i < 22; i++) {
+        await change({
+          status: "confirmed",
+          createdBy: "student",
+          createdAt: at(i + 1),
+          start: iso(Date.parse("2026-12-05T00:00:00Z") + i * 3_600_000),
+        });
+      }
+      const list = await listScheduleChanges(t.db, C, NOW);
+      expect(list).toHaveLength(20);
+      expect(list[0]!.at).toBe(at(22));
+    });
+
+    it("markScheduleSeen upserts seen_at and does not touch other coaches", async () => {
+      await markScheduleSeen(t.db, C, NOW);
+      await t.db.delete(coachSettings);
+      await markScheduleSeen(t.db, C, NOW);
+      const rows = await t.db.select().from(coachSettings);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ coachUserId: C, scheduleSeenAt: NOW });
+      await markScheduleSeen(t.db, C, new Date(NOW.getTime() + 1000));
+      const [row] = await t.db.select().from(coachSettings);
+      expect(row!.scheduleSeenAt).toEqual(new Date(NOW.getTime() + 1000));
+    });
   });
 });

@@ -7,6 +7,7 @@ import {
   cancelByCoach,
   createCoachInvite,
   listCoachBookings,
+  markScheduleSeen,
 } from "./coach-repo";
 import { sendBookingNotices } from "./notify";
 import { INSTANT_PATTERN, isSlotStart } from "./slot-input";
@@ -47,6 +48,16 @@ export const coachBookingRoutes =
       coachOnly,
       async (req): Promise<CoachBookingsResponse> =>
         listCoachBookings(db, userId(req), now()),
+    );
+
+    // No body schema: the LIFF client sends this without a body.
+    app.post(
+      "/coach/schedule-seen",
+      coachOnly,
+      async (req, reply): Promise<FastifyReply> => {
+        await markScheduleSeen(db, userId(req), now());
+        return reply.code(204).send();
+      },
     );
 
     app.post<{ Body: { studentUserId: string; startsAt: string } }>(

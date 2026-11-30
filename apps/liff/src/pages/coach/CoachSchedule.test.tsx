@@ -62,6 +62,7 @@ describe("CoachSchedule", () => {
     vi.mocked(getCoachBookings).mockResolvedValue({
       upcoming: [confirmed, pending],
       history: [booking("h1", "李四", inDays(-3), "cancelled")],
+      changes: [],
     });
     vi.mocked(getCoachStudents).mockResolvedValue({
       students: [
@@ -103,6 +104,7 @@ describe("CoachSchedule", () => {
     vi.mocked(getCoachBookings).mockResolvedValue({
       upcoming: [],
       history: [],
+      changes: [],
     });
     renderIt();
     expect(await screen.findByText("還沒有排定的課")).toBeInTheDocument();
@@ -204,6 +206,7 @@ describe("CoachSchedule", () => {
         ),
       ],
       history: [],
+      changes: [],
     });
     const select = await openForm();
     fireEvent.change(select, { target: { value: "s1" } });

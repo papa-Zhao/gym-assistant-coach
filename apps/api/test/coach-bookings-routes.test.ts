@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { buildApp } from "../src/app.js";
 import type { AppDeps } from "../src/deps.js";
 import { issueSession } from "../src/auth/session";
@@ -181,6 +181,7 @@ describe("coach bookings routes", () => {
     expect((await call("GET", "/coach/bookings", "c")).json()).toEqual({
       upcoming: [],
       history: [],
+      changes: [],
     });
   });
 
@@ -224,5 +225,50 @@ describe("coach bookings routes", () => {
     const clash = await invite("2026-12-04T11:30:00.000Z", "s2");
     expect(clash.statusCode).toBe(409);
     expect(clash.json()).toEqual({ error: "slot_taken" });
+  });
+  it("POST /coach/schedule-seen sets seen_at (204); GET /coach/bookings includes changes", async () => {
+    await link("c", "s1");
+    const before = await call("GET", "/coach/bookings", "c");
+    expect(before.json().changes).toEqual([]);
+    expect((await call("POST", "/coach/schedule-seen", "c")).statusCode).toBe(
+      204,
+    );
+    const [row] = await db.select().from(coachSettings);
+    expect(row).toMatchObject({ coachUserId: ids.c, scheduleSeenAt: NOW });
+    await db.insert(bookings).values({
+      coachUserId: ids.c,
+      studentUserId: ids.s1,
+      coachName: "Coach",
+      studentName: "Student One",
+      during: sql`tstzrange('2026-12-04T11:00:00Z'::timestamptz, '2026-12-04T12:00:00Z'::timestamptz, '[)')`,
+      status: "confirmed",
+      createdBy: "student",
+      createdAt: new Date("2026-12-01T00:30:00Z"),
+    });
+    expect((await call("GET", "/coach/bookings", "c")).json().changes).toEqual(
+      [],
+    );
+    await db
+      .update(coachSettings)
+      .set({ scheduleSeenAt: new Date("2026-11-30T00:00:00Z") });
+    expect((await call("GET", "/coach/bookings", "c")).json().changes).toEqual([
+      {
+        kind: "booked",
+        studentName: "Student One",
+        startsAt: START,
+        at: "2026-12-01T00:30:00.000Z",
+      },
+    ]);
+  });
+
+  it("POST /coach/schedule-seen: non-coach 403, unauthenticated 401, no write", async () => {
+    const res = await call("POST", "/coach/schedule-seen", "s1");
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: "not_allowed" });
+    expect(
+      (await app.inject({ method: "POST", url: "/coach/schedule-seen" }))
+        .statusCode,
+    ).toBe(401);
+    expect(await db.select().from(coachSettings)).toEqual([]);
   });
 });
