@@ -114,7 +114,7 @@ describe("MealEdit", () => {
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
     );
-    const name = await screen.findByLabelText("品項名稱");
+    const name = await screen.findByLabelText("滷蛋 名稱");
     expect(name).toHaveValue("滷蛋");
     expect(screen.getByText("AI 估計")).toBeInTheDocument();
     fireEvent.change(name, { target: { value: "茶葉蛋" } });
@@ -230,13 +230,13 @@ describe("MealEdit", () => {
   it("rejects a fractional kcal and an empty name", async () => {
     fakeApi(() => meal({ items: [EGG] }));
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
-    await screen.findByLabelText("品項名稱");
+    await screen.findByLabelText("滷蛋 名稱");
     fireEvent.click(screen.getByRole("button", { name: "修改 滷蛋 營養" }));
     type("滷蛋 每顆 熱量", "70.5");
     expect(screen.getByText("熱量要是 0–20000 的整數")).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
     type("滷蛋 每顆 熱量", "70");
-    type("品項名稱", "  ");
+    type("滷蛋 名稱", "  ");
     expect(screen.getByText("請輸入名稱")).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
   });
@@ -265,7 +265,7 @@ describe("MealEdit", () => {
       <MealEdit type="lunch" today={today} onFatal={vi.fn()} onDone={onDone} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "找不到？自己輸入" }));
-    const name = screen.getByLabelText("品項名稱");
+    const name = screen.getByLabelText("新品項 名稱");
     expect(name).toHaveValue("");
     expect(name).toHaveFocus();
     expect(screen.getByText("請輸入名稱")).toBeInTheDocument();

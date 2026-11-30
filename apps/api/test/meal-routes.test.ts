@@ -230,22 +230,23 @@ describe("meal routes", () => {
     });
   });
 
-  it.each<[string, object]>([
-    ["kcal with a decimal", { kcal: 10.5 }],
-    ["blank name", { name: "  " }],
-    ["101-character name", { name: "a".repeat(101) }],
-    ["unknown unit", { unit: "斤" }],
-    ["both id and foodId", { id: ZERO }],
-    ["protein with two decimals", { proteinG: 1.25 }],
-    ["negative kcal", { kcal: -1 }],
-    ["kcal over the limit", { kcal: 20001 }],
-  ])("rejects invalid item: %s", async (_label, extra) => {
+  it.each<[string, object, string]>([
+    ["kcal with a decimal", { kcal: 10.5 }, "invalid_item"],
+    ["blank name", { name: "  " }, "invalid_item"],
+    ["101-character name", { name: "a".repeat(101) }, "invalid_item"],
+    ["unknown unit", { unit: "斤" }, "bad_request"],
+    ["both id and foodId", { id: ZERO }, "bad_request"],
+    ["protein with two decimals", { proteinG: 1.25 }, "invalid_item"],
+    ["negative kcal", { kcal: -1 }, "bad_request"],
+    ["kcal over the limit", { kcal: 20001 }, "bad_request"],
+  ])("rejects invalid item: %s", async (_label, extra, code) => {
     const res = await req("POST", "/meals", hA, {
       eatenOn: DAY,
       mealType: "lunch",
       items: [item(1, extra)],
     });
     expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: code });
   });
 
   it("counts a name by code points", async () => {

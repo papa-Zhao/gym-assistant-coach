@@ -156,7 +156,7 @@ export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
         <input
           className="meal-name-input"
           type="text"
-          aria-label="品項名稱"
+          aria-label={`${label} 名稱`}
           placeholder="品項名稱"
           maxLength={ITEM_LIMITS.nameMax}
           // Only manual lines mount empty and unsaved; focus them once.
