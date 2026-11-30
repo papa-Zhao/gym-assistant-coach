@@ -249,6 +249,7 @@
 
 - 2026-10-22：計畫完成，待使用者確認。
 - 2026-10-23：Task 1–6 實作完成（分支 `pr10-2-rate-limit-monitoring`，尚未 push、尚未開 PR）。全部檢查通過：`npm test --workspaces`、`typecheck`、`eslint`、`prettier`、bot 的 `pytest`／`ruff`、`terraform fmt`／`test`（6 個 run 全過）。部署步驟（`terraform apply`、Anthropic 上限）都還沒做。
+- 已合併：[PR #26](https://github.com/papa-Zhao/gym-assistant-coach/pull/26)，merge commit `cf12b35`（2026-10-23）。[PR #25](https://github.com/papa-Zhao/gym-assistant-coach/pull/25) 為同分支的前一個 PR（merge commit `fecc80f`）。部署步驟是否完成，未記錄。
 
 ## 交接備註
 

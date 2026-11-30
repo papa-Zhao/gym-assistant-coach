@@ -271,6 +271,7 @@
 
 - 2026-10-22：計畫完成，待使用者確認。
 - 2026-10-23：實作完成（Task 1–5），Task 6 的檢查全部通過，待開 PR。尚未 `terraform apply`、尚未手機實測。
+- 已合併：[PR #24](https://github.com/papa-Zhao/gym-assistant-coach/pull/24)，merge commit `2beb9df`（2026-10-23）。`terraform apply` 與手機實測是否完成，未記錄。
 
 ## 交接備註
 
