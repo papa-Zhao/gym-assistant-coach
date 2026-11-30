@@ -384,7 +384,7 @@ git commit -m "feat(liff): coach page (students, invite, settings) and join page
 
 ## 部署
 
-1. 先在 Neon 正式資料庫執行 migration `0015`（Singapore 專案）。Neon 支援 `btree_gist`，migration 會自己執行 `CREATE EXTENSION`。
+1. 先在 Neon 開一個 branch 試跑 migration `0015`，確認 `CREATE EXTENSION btree_gist` 有權限執行。沒問題再到正式資料庫（Singapore 專案 `long-darkness-88670332`）執行。
 2. 再部署 api 和 LIFF。bot 這次沒有變更。
 3. 部署後，手動把三位教練設成教練：
 
@@ -394,14 +394,49 @@ update users set role = 'coach' where id in (…);
 
 ## 狀態
 
-- 計畫（2026-11-30），尚未實作。
+- 已實作（2026-12-01），分支 `pr13-1-coach-binding`，尚未開 PR。每個 task 都經過 subagent 實作和獨立審查。
+- commit 依序如下：
+  - `d66b6db`：資料表與兩條重疊限制。
+  - `8a0ab95`：教練 repo。
+  - `a0f288c`：Task 1 測試的型別修正。
+  - `0e57ed7`：邀請碼查詢不重複，以及同時加入時的處理。
+  - `29b029c`：API 與 `/me` 回傳 role。
+  - `1530b09`：資料匯出與隱私權政策。
+  - `af7723e`：LIFF 教練頁與 `/join`。
+  - `51000ee`：開關樣式、中文文案空格、錯誤訊息位置。
 
 ## 交接備註
 
-（實作完成後填寫）
+- **約課資料表**
+  - 全部在 `0015_coach_booking.sql`。`bookings` 的兩條 `EXCLUDE` constraint（`bookings_coach_no_overlap`、`bookings_student_no_overlap`）是手寫加進 SQL 的。
+  - 測試用的 PGlite 已在 `apps/api/test/db.ts` 載入 `btree_gist`。
+  - Drizzle 會把 PG 錯誤包起來，constraint 名稱要從 `err.cause` 讀。可以參考 `coach-schema.test.ts` 的 `expectConstraint`，或 `coach/repo.ts` 的 `isOneActiveCoachViolation`。
+- **`apps/api/src/coach/repo.ts`**
+  - `unlinkInTx` 統一處理兩件事：填上 `unlinked_at`，以及把雙方之間的 pending 改成 cancelled。
+  - 學員重新加入同一位教練時，舊的那筆 `(coach, student)` 會被復用，用的是 `ON CONFLICT DO UPDATE`；`linked_at` 會更新成新的時間。
+  - 同時兩次加入撞到 unique index（23505）時，會回傳 `already_linked` 或 `needs_replace`。這個分支在 PGlite 測不到，因為 PGlite 只有單一連線。
+- **API**
+  - Fastify 預設的 Ajv 遇到多餘欄位只會默默刪掉，不會報錯。所以 PATCH `/coach/settings` 和 POST `/join/:code` 另外加了 `maxProperties: 1`，多餘欄位會回 400。其他舊路由還是默默刪掉。
+  - CORS 多開了 `PATCH`。
+  - POST `/join/:code` 一定要帶 JSON body；空 body 加上 JSON content-type 會回 400。
+  - `/coach/*` 的權限檢查放在 `preHandler`，在 body 驗證之後才執行。所以一般使用者送了格式錯的 body 會拿到 400，不是 403。
+- **LIFF**
+  - `App` 新增 `liffId` prop，由 `main.tsx` 傳入。
+  - 教練頁的底部分頁列是 `.tab-bar`。開關是 `input[role=switch]`，用 CSS 畫成軌道加圓點。
+  - QR code 用 `qrcode@1.5.4`。
+  - `apps/liff/preview/` 沒有進版控，裡面有 `?page=coach`、`?page=join&code=…` 的假資料。
+- **之後再處理的小問題**（審查時記下的 minor，不影響功能）
+  - 簡單的 CHECK constraint 沒有測試。
+  - 沒有擋空的 `during` 範圍。
+  - `role` 有兩處未檢查的型別轉型。
+  - 匯出的 `coachLinks` 排序沒有次要排序鍵。
+  - QR code 產生失敗、`getMe` 失敗、移除失敗時錯誤訊息的位置，這幾條路徑沒有測試。
+  - 隱私權政策已提到「約課紀錄」，但預約功能要到 13.3 才上線。
 
 ## 下一個 PR 需要知道的事
 
 - PR 13.2（時段）：`availability_rules` 和 `availability_exceptions` 已經建好，不需要再寫 migration。教練頁「設定」分頁裡「即將推出」那一行要換成時段設定。
-- PR 13.3（學員預約）：`/bookings` 頁還不存在。學員目前綁定哪位教練，可以從 `coach_students where unlinked_at is null` 查到。
+- PR 13.3（學員預約）：`/bookings` 頁還不存在。學員目前綁定哪位教練，可以從 `coach_students where unlinked_at is null` 查到。13.3 要把 `bookings` 加進資料匯出。
+- 寫入 `bookings` 時，要記得填 `coach_name` 和 `student_name` 的快照。這兩欄是 not null。
+- PR 11.2（把手）的 migration 改用 `0016`。
 - `bookings` 的兩條 exclusion constraint 只存在 SQL 裡。修改 schema 後執行 `db:generate` 時，要檢查產生的 SQL 有沒有想刪掉它們。
