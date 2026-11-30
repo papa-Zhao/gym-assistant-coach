@@ -29,6 +29,19 @@ export interface DataExport {
     linkedAt: string;
     unlinkedAt: string | null;
   }[];
+  /** Lessons as student or coach, all statuses, oldest first. */
+  bookings: {
+    /** The OTHER party's role: "coach" means the exported user is the student. */
+    role: "coach" | "student";
+    /** The other party's name as recorded when the lesson was made. */
+    otherName: string;
+    startsAt: string;
+    endsAt: string;
+    status: string;
+    createdBy: string;
+    cancelledBy: string | null;
+    createdAt: string;
+  }[];
   /** Coaches only. The invite code is a credential and is left out. */
   coachSettings: { selfBookingEnabled: boolean; updatedAt: string } | null;
 }

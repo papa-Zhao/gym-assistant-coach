@@ -1,5 +1,5 @@
 import { CONSENT_VERSION, type DataExport } from "@gac/shared";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import type { AppDeps } from "../src/deps.js";
@@ -296,6 +296,7 @@ describe("exportUserData", () => {
       "aiPrograms",
       "aiUsage",
       "coachLinks",
+      "bookings",
     ] as const) {
       expect(out[key], key).toEqual([]);
     }
@@ -366,6 +367,59 @@ describe("exportUserData coach data", () => {
         linkedAt: NOW.toISOString(),
         unlinkedAt: later.toISOString(),
       },
+    ]);
+  });
+});
+
+describe("exportUserData bookings", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  it("export lists bookings from both sides with the other party's snapshot name", async () => {
+    const t = await createTestDb();
+    close = t.close;
+    const coach = (await syncUser(t.db, LINE_A, "教練小王")).userId;
+    const student = (await syncUser(t.db, LINE_B, "學員小李")).userId;
+    // Snapshot names differ from the current display names on purpose.
+    await t.db.execute(sql`
+      insert into bookings
+        (coach_user_id, student_user_id, coach_name, student_name, during, status, created_by, cancelled_by, created_at)
+      values
+        (${coach}, ${student}, '舊教練名', '舊學員名',
+         '[2026-12-05 19:00+08,2026-12-05 20:00+08)'::tstzrange, 'confirmed', 'student', null, ${NOW.toISOString()}),
+        (${coach}, ${student}, '舊教練名', '舊學員名',
+         '[2026-12-03 19:00+08,2026-12-03 20:00+08)'::tstzrange, 'cancelled', 'coach', 'student', ${NOW.toISOString()})`);
+
+    const studentOut = await exportUserData(t.db, student, NOW);
+    expect(studentOut.bookings).toEqual([
+      {
+        role: "coach",
+        otherName: "舊教練名",
+        startsAt: "2026-12-03T11:00:00.000Z",
+        endsAt: "2026-12-03T12:00:00.000Z",
+        status: "cancelled",
+        createdBy: "coach",
+        cancelledBy: "student",
+        createdAt: NOW.toISOString(),
+      },
+      {
+        role: "coach",
+        otherName: "舊教練名",
+        startsAt: "2026-12-05T11:00:00.000Z",
+        endsAt: "2026-12-05T12:00:00.000Z",
+        status: "confirmed",
+        createdBy: "student",
+        cancelledBy: null,
+        createdAt: NOW.toISOString(),
+      },
+    ]);
+    const coachOut = await exportUserData(t.db, coach, NOW);
+    expect(coachOut.bookings.map((b) => [b.role, b.otherName])).toEqual([
+      ["student", "舊學員名"],
+      ["student", "舊學員名"],
     ]);
   });
 });

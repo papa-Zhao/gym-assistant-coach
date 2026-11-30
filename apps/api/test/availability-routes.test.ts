@@ -294,6 +294,31 @@ describe("availability routes", () => {
     });
   });
 
+  it("GET /my-coach/availability excludes the student's own booking with a former coach", async () => {
+    await link("c", "s1");
+    await putRules([WED_RULE]);
+    // s1 holds Wed 10:00 Taipei with a different (former) coach.
+    await db.execute(sql`
+      insert into bookings
+        (coach_user_id, student_user_id, coach_name, student_name, during,
+         status, created_by)
+      values (${ids.c2}, ${ids.s1}, 'Coach Two', 'Student One',
+        tstzrange('2026-12-02T02:00:00Z'::timestamptz, '2026-12-02T03:00:00Z'::timestamptz, '[)'),
+        'confirmed', 'coach')`);
+    const res = await call(
+      "GET",
+      `/my-coach/availability?from=2026-12-01&to=2026-12-14`,
+      "s1",
+    );
+    const onWed = (res.json().slots as string[]).filter((s) =>
+      s.startsWith("2026-12-02"),
+    );
+    expect(onWed).toEqual([
+      "2026-12-02T01:00:00.000Z",
+      "2026-12-02T03:00:00.000Z",
+    ]);
+  });
+
   it("returns empty slots and selfBookingEnabled=false when the coach turned it off", async () => {
     await link("c", "s1");
     await putRules([WED_RULE]);

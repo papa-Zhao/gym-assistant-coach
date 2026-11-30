@@ -23,6 +23,7 @@ import {
   getBusy,
   getRules,
   getStudentCoach,
+  getStudentHolding,
   listExceptions,
   replaceRules,
 } from "./availability-repo";
@@ -232,17 +233,17 @@ export const availabilityRoutes =
         };
         if (!coach.selfBookingEnabled) return { coach: summary, slots: [] };
 
-        const [rules, exceptions, busy] = await Promise.all([
+        const fromIso = new Date(taipeiInstant(from, "00:00")).toISOString();
+        const toIso = new Date(taipeiInstant(to, "24:00")).toISOString();
+        const studentUserId = req.coachSessionUserId as string;
+        const [rules, exceptions, coachBusy, ownBusy] = await Promise.all([
           getRules(db, coach.coachUserId),
           listExceptions(db, coach.coachUserId, from),
-          getBusy(
-            db,
-            coach.coachUserId,
-            new Date(taipeiInstant(from, "00:00")).toISOString(),
-            new Date(taipeiInstant(to, "24:00")).toISOString(),
-            now(),
-          ),
+          getBusy(db, coach.coachUserId, fromIso, toIso, now()),
+          // Lessons with a former coach also take the student's time.
+          getStudentHolding(db, studentUserId, fromIso, toIso, now()),
         ]);
+        const busy = [...coachBusy, ...ownBusy];
         return {
           coach: summary,
           slots: computeSlots({

@@ -24,11 +24,11 @@ function hhmm(time: string): string {
   return time.slice(0, 5);
 }
 
-const startMs = sql<number>`(extract(epoch from lower(${bookings.during})) * 1000)::float8`;
-const endMs = sql<number>`(extract(epoch from upper(${bookings.during})) * 1000)::float8`;
+export const startMs = sql<number>`(extract(epoch from lower(${bookings.during})) * 1000)::float8`;
+export const endMs = sql<number>`(extract(epoch from upper(${bookings.during})) * 1000)::float8`;
 
 /** Pending bookings past expires_at no longer hold the slot. */
-function holdsSlot(now: Date) {
+export function holdsSlot(now: Date) {
   return sql`(${bookings.status} = 'confirmed' or (${bookings.status} = 'pending' and ${bookings.expiresAt} > ${now.toISOString()}::timestamptz))`;
 }
 
@@ -236,6 +236,31 @@ export async function getBusy(
     .where(
       and(
         eq(bookings.coachUserId, coachUserId),
+        holdsSlot(now),
+        sql`${bookings.during} && tstzrange(${fromIso}::timestamptz, ${toIso}::timestamptz, '[)')`,
+      ),
+    )
+    .orderBy(startMs);
+  return rows.map((r) => ({
+    start: new Date(r.start).toISOString(),
+    end: new Date(r.end).toISOString(),
+  }));
+}
+
+/** Ranges the student already holds with any coach (confirmed or live pending). */
+export async function getStudentHolding(
+  db: Db,
+  studentUserId: string,
+  fromIso: string,
+  toIso: string,
+  now: Date,
+): Promise<BusyRange[]> {
+  const rows = await db
+    .select({ start: startMs, end: endMs })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.studentUserId, studentUserId),
         holdsSlot(now),
         sql`${bookings.during} && tstzrange(${fromIso}::timestamptz, ${toIso}::timestamptz, '[)')`,
       ),

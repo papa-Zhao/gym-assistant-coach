@@ -19,3 +19,4 @@ export * from "./meals";
 export * from "./ask";
 export * from "./export";
 export * from "./availability";
+export * from "./bookings";
