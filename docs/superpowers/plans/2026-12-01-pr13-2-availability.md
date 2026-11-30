@@ -382,11 +382,37 @@ git commit -m "feat(liff): weekly availability and exception editors for coaches
 
 ## 狀態
 
-- 計畫（2026-12-01），尚未實作。分支 `pr13-2-availability`，從 `pr13-1-coach-binding` 開出。
+- 已實作（2026-12-01），分支 `pr13-2-availability`，從 `pr13-1-coach-binding` 開出，尚未開 PR。
+- 每個 task 都經過 subagent 實作和獨立審查，LIFF 部分另外用預覽檢查過 375px 寬、淺色和深色模式。
+- commit：
+  - `c01b553`、`ce027ee`：shared 的空檔計算。
+  - `5c3a3ef`：時段 repo。
+  - `7f943be`：API。
+  - `2a909de`、`f0147a0`：LIFF 編輯器。
 
 ## 交接備註
 
-（實作完成後填寫）
+- **shared**（`packages/shared/src/availability.ts`）
+  - `addDays` 沿用 `metrics.ts` 原有的版本，沒有另外定義。
+  - `validateRules` 除了計畫列的條件，還會擋以下情況：分鐘數 ≥ 60、時間早於 05:00 或晚於 24:00、`weekday` 不在 0–6。
+  - `computeSlots` 假設傳入的 rules 已經通過 `validateRules`，不會自己去除重複。
+- **api**
+  - `requireCoach` 和 `authenticate` 已從 13.1 的 `coach/routes.ts` 抽到 `coach/guards.ts`，兩組路由共用。
+  - 學員路由讀取使用者 id 時，用的是 `req.coachSessionUserId`。這個名稱沿用自 guards，看起來像教練專用，其實是一般的 session 使用者 id。
+  - `POST /coach/availability/exceptions` 的 body 用 `oneOf` 限定只能是 `{date}` 或 `{date,startTime,endTime}`，多餘欄位會回 400。
+  - 每位教練的例外日目前沒有數量上限。
+  - `replaceRules` 是先刪除再插入，沒有鎖住資料列。同一位教練從兩個分頁同時存檔，結果可能混在一起。
+  - 「衝突的課」只計算 `confirmed`，以及尚未過期的 `pending`；開始時間要晚於現在。
+- **LIFF**
+  - 新增兩個共用檔案：`ConflictsCard.tsx`（衝突提醒卡片）和 `availabilityFormat.ts`（`12/3（四）` 這類日期標籤，以及 UTC 轉台北時間）。13.4 的教練行程頁可以沿用。
+  - 例外日在前端也會檢查結束時間要晚於開始時間，錯誤訊息是「結束時間要晚於開始時間」。
+  - 時段段落用 ref 計數器產生的 id 當 key。
+- **之後再處理的小問題**（審查時記下的 minor）
+  - 教練路由對格式錯誤的請求先回 400、後檢查 403，沿用 13.1 的寫法。
+  - 例外日沒有數量上限。
+  - 有一些邊界情況沒有測試。
+  - CSS 有一條沒作用的 `.week-name` flex 規則，以及重複的 `.week-segments button.text-button`。
+  - 日期如果是手動輸入的，前端沒有檢查範圍，只靠伺服器擋。
 
 ## 下一個 PR 需要知道的事
 
