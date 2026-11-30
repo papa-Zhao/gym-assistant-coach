@@ -394,7 +394,8 @@ update users set role = 'coach' where id in (…);
 
 ## 狀態
 
-- 已實作（2026-12-01），分支 `pr13-1-coach-binding`，尚未開 PR。每個 task 都經過 subagent 實作和獨立審查。
+- 已實作（2026-12-01），分支 `pr13-1-coach-binding`，已開 [PR #37](https://github.com/papa-Zhao/gym-assistant-coach/pull/37)。
+  - 注意：[PR #36](https://github.com/papa-Zhao/gym-assistant-coach/pull/36) 也叫 13.1，也用 migration `0015`。後合併的那個要把 migration 改成 `0016`，並重新產生 snapshot 和 journal。每個 task 都經過 subagent 實作和獨立審查。
 - commit 依序如下：
   - `d66b6db`：資料表與兩條重疊限制。
   - `8a0ab95`：教練 repo。
