@@ -23,7 +23,7 @@ const TIMES = timeOptions().filter((t) => t !== "24:00");
 export function InviteForm({ onSent, onClose, onFatal }: InviteFormProps) {
   const today = taipeiDate(new Date());
   const [students, setStudents] = useState<CoachStudent[] | null>(null);
-  const [rules, setRules] = useState<WeeklyRule[]>([]);
+  const [rules, setRules] = useState<WeeklyRule[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [studentId, setStudentId] = useState("");
   const [date, setDate] = useState(today);
@@ -84,6 +84,7 @@ export function InviteForm({ onSent, onClose, onFatal }: InviteFormProps) {
   const startsAt = `${date}T${time}:00+08:00`;
   const outsideRules =
     dateValid &&
+    rules !== null &&
     !rangeCoveredByRules(
       rules,
       startsAt,

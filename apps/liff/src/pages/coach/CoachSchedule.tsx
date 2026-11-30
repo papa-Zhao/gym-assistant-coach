@@ -77,22 +77,26 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
     reload();
   };
 
+  const loadErrorBlock = loadError && (
+    <>
+      <p className="error-text" role="alert">
+        {loadError}
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          setLoadError(null);
+          reload();
+        }}
+      >
+        重新載入
+      </button>
+    </>
+  );
+
   if (!data)
-    return loadError ? (
-      <section className="card stack">
-        <p className="error-text" role="alert">
-          {loadError}
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            setLoadError(null);
-            reload();
-          }}
-        >
-          重新載入
-        </button>
-      </section>
+    return loadErrorBlock ? (
+      <section className="card stack">{loadErrorBlock}</section>
     ) : (
       <section className="card stack" aria-busy="true" />
     );
@@ -101,7 +105,7 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
     <div className="schedule-page">
       {sent && (
         <p className="status-pill" role="status">
-          已送出邀請給 {sent}
+          已送出邀請給{sent}
         </p>
       )}
       {formOpen && (
@@ -114,6 +118,9 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
             reload();
           }}
         />
+      )}
+      {loadErrorBlock && (
+        <section className="card stack">{loadErrorBlock}</section>
       )}
       {error && (
         <p className="error-text" role="alert">
@@ -159,8 +166,8 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
                         label={pending ? "確認撤回" : "確認取消"}
                         message={
                           pending
-                            ? `撤回給 ${b.studentName} 的邀請？`
-                            : `取消 ${bookingLabel(b.startsAt)} ${b.studentName} 的課？`
+                            ? `撤回給${b.studentName}的邀請？`
+                            : `取消 ${bookingLabel(b.startsAt)} ${b.studentName}的課？`
                         }
                         confirmLabel={pending ? "撤回邀請" : "取消這堂課"}
                         busy={busy}

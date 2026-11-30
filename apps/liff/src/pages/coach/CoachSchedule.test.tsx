@@ -5,7 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { CoachBooking } from "@gac/shared";
+import type { CoachBooking, WeeklyRule } from "@gac/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cancelCoachBooking,
@@ -115,9 +115,7 @@ describe("CoachSchedule", () => {
       await screen.findByRole("button", { name: "19:00 林小美 已確定" }),
     );
     expect(
-      screen.getByText(
-        `取消 ${bookingLabel(confirmed.startsAt)} 林小美 的課？`,
-      ),
+      screen.getByText(`取消 ${bookingLabel(confirmed.startsAt)} 林小美的課？`),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
     await waitFor(() => expect(cancelCoachBooking).toHaveBeenCalledWith("b1"));
@@ -130,7 +128,7 @@ describe("CoachSchedule", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "19:00 王大明 待接受" }),
     );
-    expect(screen.getByText("撤回給 王大明 的邀請？")).toBeInTheDocument();
+    expect(screen.getByText("撤回給王大明的邀請？")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "撤回邀請" }));
     await waitFor(() => expect(cancelCoachBooking).toHaveBeenCalledWith("b2"));
   });
@@ -173,7 +171,7 @@ describe("CoachSchedule", () => {
       expect(createInvite).toHaveBeenCalledWith("s1", `${DATE}T19:30:00+08:00`),
     );
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "已送出邀請給 林小美",
+      "已送出邀請給林小美",
     );
     expect(screen.queryByLabelText("學員")).toBeNull();
     await waitFor(() => expect(getCoachBookings).toHaveBeenCalledTimes(2));
@@ -193,21 +191,58 @@ describe("CoachSchedule", () => {
     await waitFor(() => expect(createInvite).toHaveBeenCalled());
   });
 
-  it("does not warn when inside weekly rules", async () => {
-    vi.mocked(getRules).mockResolvedValue({
+  it("hint waits for rules, hides inside rules, and stays hidden if rules fail", async () => {
+    const HINT = "這個時間不在你的每週時段內，仍可排課";
+    let resolve!: (v: { rules: WeeklyRule[]; conflicts: [] }) => void;
+    vi.mocked(getRules).mockReturnValue(new Promise((r) => (resolve = r)));
+    await openForm();
+    expect(screen.queryByText(HINT)).toBeNull();
+    resolve({
       rules: [
         { weekday: weekdayOf(DATE), startTime: "09:00", endTime: "22:00" },
       ],
       conflicts: [],
     });
+    fireEvent.change(screen.getByLabelText("日期"), {
+      target: { value: DATE },
+    });
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "23:00" },
+    });
+    expect(await screen.findByText(HINT)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("時間"), {
+      target: { value: "19:00" },
+    });
+    await waitFor(() => expect(screen.queryByText(HINT)).toBeNull());
+  });
+
+  it("no hint when rules fail to load", async () => {
+    vi.mocked(getRules).mockRejectedValue(new Error("boom"));
     await openForm();
     fireEvent.change(screen.getByLabelText("日期"), {
       target: { value: DATE },
     });
     await waitFor(() => expect(getRules).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
     expect(
       screen.queryByText("這個時間不在你的每週時段內，仍可排課"),
     ).toBeNull();
+  });
+
+  it("keeps the list and shows a reload alert when a reload fails", async () => {
+    vi.mocked(cancelCoachBooking).mockResolvedValue(undefined);
+    renderIt();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "19:00 林小美 已確定" }),
+    );
+    vi.mocked(getCoachBookings).mockRejectedValueOnce(new Error("boom"));
+    fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "19:00 王大明 待接受" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
   it("409 shows 這個時間你或學員已經有課了, 400 shows range message", async () => {
