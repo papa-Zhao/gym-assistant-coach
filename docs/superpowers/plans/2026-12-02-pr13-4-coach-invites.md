@@ -405,7 +405,7 @@ git commit -m "feat(liff): coach schedule tab with invite form"
 
 ## 狀態
 
-- 已實作（2026-12-02），分支 `pr13-4-coach-invites`，從 `pr13-3-student-booking` 開出，尚未開 PR。
+- 已實作（2026-12-02），分支 `pr13-4-coach-invites`，從 `pr13-3-student-booking` 開出。#40（13.3）已合併，所以 PR 直接以 `main` 為 base。
 - 每個 task 都經過 subagent 實作和獨立審查。LIFF 另外用預覽在 375px 寬、淺色與深色模式下檢查過，並走過排課、取消、接受、失效的流程。
 - commit：
   - `edc7a5f`：migration 和共用型別。
