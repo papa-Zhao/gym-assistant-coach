@@ -237,6 +237,7 @@
 
 - 2026-10-22：計畫完成，待使用者確認。實作要等 PR 10.1、10.2 合併。
 - 2026-10-23：程式與文件部分完成（分支 `pr10-3-launch-readiness`，從 `origin/main` 建立並合併 `origin/pr10-2-rate-limit-monitoring`；尚未 push、尚未開 PR）。Task 1、2、4 完成；Task 3 只寫好腳本、fixture 與步驟，**還沒執行負載測試**；Task 5 的檢查全部通過：`npm test --workspaces`、`typecheck`、`eslint apps packages loadtest`、`prettier --check`、bot 的 `pytest`／`ruff check`／`ruff format --check`。本 PR 要在 PR 10.2（#26）之後合併。
+- 已合併：[PR #27](https://github.com/papa-Zhao/gym-assistant-coach/pull/27)，merge commit `1796622`（2026-10-23）。Task 3 負載測試是否執行，未記錄。
 
 ## 交接備註
 
