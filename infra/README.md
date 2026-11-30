@@ -245,7 +245,7 @@ gcloud scheduler jobs run daily --location=asia-southeast1
 
 1. 確認 API key 所屬的 GCP 專案已開啟計費（付費等級）。免費等級的資料可能被用於改進 Google 產品，不可使用。
 2. 登入 <https://console.cloud.google.com/billing>，選擇帳單帳戶，到 **預算與快訊（Budgets & alerts）**。
-3. 建立預算，範圍限定 **Generative Language API**（Gemini API）的服務，金額建議 **US$20**（約 100 人的量）；通知門檻設 50%、100%、預測 100%，收件人包含自己。
+3. 建立預算，範圍限定 **Generative Language API**（Gemini API）的服務，金額依 [`docs/launch/cost-estimate.md`](../docs/launch/cost-estimate.md)：AI 每人每月約 US$0.82（暫定，推廣價），約每 100 人 US$82；上線檢查清單以 200 人計，設 **US$165**。人數或價格變了（2027-01-01 起恢復標準價）就重算；通知門檻設 50%、100%、預測 100%，收件人包含自己。
 4. 預算只會發警示、不會自動停用 API。收到警示後，到 Google AI Studio 或 Cloud 主控台查看用量，必要時調降或停用 API key。
 5. 每日次數限制在程式內（photo 10、text 20、chat 20），可限制單一使用者的用量。
 6. 超過配額或 Gemini 暫時不可用時，api 會回「AI 暫時忙不過來」，使用者其他功能照常。
