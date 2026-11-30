@@ -241,7 +241,8 @@ describe("perUnit / totalFor", () => {
 - 已開 [PR #36](https://github.com/papa-Zhao/gym-assistant-coach/pull/36)（分支 `pr13-1-meal-quantity`，2026-11-30），尚未合併。
 - 測試：shared 80、api 508、liff 279、bot 233，全部通過；typecheck、eslint、prettier 乾淨；`db:generate` 無 schema 變更。
 - 已驗證：遷移回填（PGlite 舊資料，總量不變）、舊 api 插入形狀（只有 grams）仍可寫入、390 px 淺色／深色瀏覽器檢查。
-- 待辦：prod 唯讀前檢查（Neon Singapore，SQL 在 Task 6）、實體手機看一次。
+- prod 唯讀前檢查（2026-11-30，Neon `long-darkness-88670332`，read only 交易）：`meal_items` 共 31 列，`grams` 超出 0.25–2000 的 0 列（範圍 15–600），名稱超過 100 字的 0 列（最長 30 字）。可以部署。
+- 待辦：實體手機看一次。
 
 ## 交接備註
 
