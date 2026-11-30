@@ -48,7 +48,10 @@ const HHMM_RE = /^(\d{2}):(\d{2})$/;
 function toMinutes(time: HHMM): number | null {
   const m = HHMM_RE.exec(time);
   if (!m) return null;
-  const mins = Number(m[1]) * 60 + Number(m[2]);
+  const hours = Number(m[1]);
+  const minutes = Number(m[2]);
+  if (minutes >= 60) return null;
+  const mins = hours * 60 + minutes;
   return mins <= DAY_MIN ? mins : null;
 }
 
@@ -111,6 +114,7 @@ export function validateRules(rules: WeeklyRule[]): "ok" | "invalid" {
 const overlaps = (aStart: number, aEnd: number, bStart: number, bEnd: number) =>
   aStart < bEnd && bStart < aEnd;
 
+/** `rules` must already pass `validateRules` (no overlap/dedupe is done here). */
 export function computeSlots(input: {
   rules: WeeklyRule[];
   exceptions: AvailabilityException[];

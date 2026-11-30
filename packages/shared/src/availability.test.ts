@@ -68,6 +68,9 @@ describe("validateRules", () => {
     expect(validateRules([rule(1, "04:30", "06:00")])).toBe("invalid");
     expect(validateRules([rule(1, "09:00", "24:30")])).toBe("invalid");
     expect(validateRules([rule(1, "09:00", "09:30")])).toBe("invalid");
+    expect(validateRules([rule(1, "09:60", "11:00")])).toBe("invalid");
+    expect(validateRules([rule(1, "20:00", "22:90")])).toBe("invalid");
+    expect(validateRules([rule(1, "22:00", "24:30")])).toBe("invalid");
     expect(validateRules([rule(7, "09:00", "10:00")])).toBe("invalid");
     expect(
       validateRules([rule(1, "09:00", "11:00"), rule(1, "10:00", "12:00")]),
@@ -206,6 +209,14 @@ describe("rangeCoveredByRules", () => {
         "2026-12-01T04:00:00Z",
       ),
     ).toBe(true); // 10:00-12:00
+  });
+  it("uses the Taipei date for the weekday (UTC Tue 16:30 is Taipei Wed 00:30)", () => {
+    const s = "2026-12-01T16:30:00Z";
+    const e = "2026-12-01T17:30:00Z";
+    expect(rangeCoveredByRules([rule(3, "00:00", "02:00")], s, e)).toBe(true);
+    expect(rangeCoveredByRules([rule(TUE, "00:00", "02:00")], s, e)).toBe(
+      false,
+    );
   });
   it("false outside, across a gap, or on another weekday", () => {
     expect(
