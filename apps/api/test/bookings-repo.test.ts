@@ -181,6 +181,49 @@ describe("bookings repo", () => {
     expect(await t.db.select().from(bookings)).toHaveLength(1);
   });
 
+  it("insertStudentBooking returns slot_taken when the student already holds that time with another coach (student exclusion)", async () => {
+    await rawBooking({ coach: C, student: S1, start: SLOT_19 });
+    const res = await insertStudentBooking(
+      t.db,
+      {
+        coachUserId: C2,
+        studentUserId: S1,
+        coachName: "Coach Two",
+        studentName: "Student One",
+        startsAt: SLOT_19,
+      },
+      NOW,
+    );
+    expect(res).toBe("slot_taken");
+    expect(await t.db.select().from(bookings)).toHaveLength(1);
+  });
+
+  it("listStudentBookings reports stale pending (expired or no expiry) as expired, in history", async () => {
+    await rawBooking({
+      coach: C2,
+      start: "2026-12-03T11:00:00Z",
+      status: "pending",
+      createdBy: "coach",
+      expiresAt: "2026-12-01T01:00:00Z", // == now: expired
+    });
+    await rawBooking({
+      coach: C2,
+      start: "2026-12-04T11:00:00Z",
+      status: "pending",
+      createdBy: "coach",
+      expiresAt: null,
+    });
+    const res = await listStudentBookings(t.db, S1, NOW);
+    expect(res.upcoming).toEqual([]);
+    expect(res.history.map((b) => [b.startsAt, b.status])).toEqual([
+      ["2026-12-04T11:00:00.000Z", "expired"],
+      ["2026-12-03T11:00:00.000Z", "expired"],
+    ]);
+    // read does not write
+    const rows = await t.db.select().from(bookings);
+    expect(rows.every((r) => r.status === "pending")).toBe(true);
+  });
+
   it("sweeps an expired pending so it no longer blocks the slot", async () => {
     await rawBooking({
       coach: C,

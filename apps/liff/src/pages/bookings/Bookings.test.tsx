@@ -329,4 +329,67 @@ describe("Bookings", () => {
     renderPage();
     await waitFor(() => expect(onFatal).toHaveBeenCalled());
   });
+
+  it("clears the 已預約 status when a lesson is cancelled", async () => {
+    vi.mocked(book).mockResolvedValue(lesson("new", 100));
+    vi.mocked(cancelBooking).mockResolvedValue(undefined);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "找空檔" }));
+    fireEvent.click(await screen.findByRole("button", { name: "18:00" }));
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "預約" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("已預約");
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `取消 ${bookingLabel(FAR.startsAt)}`,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
+    await waitFor(() => expect(cancelBooking).toHaveBeenCalledWith("far"));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  });
+
+  it("removes the load-failed banner once a later reload succeeds", async () => {
+    vi.mocked(cancelBooking).mockResolvedValue(undefined);
+    vi.mocked(book).mockResolvedValue(lesson("new", 100));
+    renderPage();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `取消 ${bookingLabel(FAR.startsAt)}`,
+      }),
+    );
+    vi.mocked(getMyBookings).mockRejectedValueOnce(new ApiHttpError(500));
+    fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
+    expect(
+      await screen.findByText("載入失敗，請稍後再試。"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "找空檔" }));
+    fireEvent.click(await screen.findByRole("button", { name: "18:00" }));
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "預約" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("載入失敗，請稍後再試。")).toBeNull(),
+    );
+  });
+
+  it("calls onFatal once when booking fails because the session expired", async () => {
+    vi.mocked(book).mockRejectedValue(new AuthExpiredError());
+    vi.mocked(getMyCoachAvailability)
+      .mockResolvedValueOnce({
+        coach: { name: "王教練", selfBookingEnabled: true },
+        slots: [SLOT],
+      })
+      .mockRejectedValue(new AuthExpiredError());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "找空檔" }));
+    fireEvent.click(await screen.findByRole("button", { name: "18:00" }));
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "預約" }),
+    );
+    await waitFor(() => expect(onFatal).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(onFatal).toHaveBeenCalledTimes(1);
+  });
 });

@@ -43,22 +43,31 @@ const bookingColumns = {
   end: endMs,
 };
 
-function toBooking(r: {
-  id: string;
-  coachName: string;
-  status: string;
-  createdBy: string;
-  cancelledBy: string | null;
-  expiresAt: Date | null;
-  start: number;
-  end: number;
-}): StudentBooking {
+function toBooking(
+  r: {
+    id: string;
+    coachName: string;
+    status: string;
+    createdBy: string;
+    cancelledBy: string | null;
+    expiresAt: Date | null;
+    start: number;
+    end: number;
+  },
+  now?: Date,
+): StudentBooking {
+  // A pending past its expiry (or with no expiry) is reported as expired
+  // without writing; the sweep happens on the next booking insert.
+  const stale =
+    r.status === "pending" &&
+    now !== undefined &&
+    (r.expiresAt === null || r.expiresAt.getTime() <= now.getTime());
   return {
     id: r.id,
     coachName: r.coachName,
     startsAt: new Date(r.start).toISOString(),
     endsAt: new Date(r.end).toISOString(),
-    status: r.status as StudentBooking["status"],
+    status: stale ? "expired" : (r.status as StudentBooking["status"]),
     createdBy: r.createdBy as StudentBooking["createdBy"],
     cancelledBy: r.cancelledBy as StudentBooking["cancelledBy"],
     expiresAt: r.expiresAt === null ? null : r.expiresAt.toISOString(),
@@ -209,21 +218,27 @@ export async function listStudentBookings(
   now: Date,
 ): Promise<MyBookingsResponse> {
   const mine = eq(bookings.studentUserId, studentUserId);
+  // holdsSlot is NULL for a pending row with no expires_at; coalesce so
+  // `not (...)` does not drop that row from history too.
+  const holds = sql`coalesce(${holdsSlot(now)}, false)`;
   const future = sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`;
   const [upcoming, history] = await Promise.all([
     db
       .select(bookingColumns)
       .from(bookings)
-      .where(and(mine, holdsSlot(now), future))
+      .where(and(mine, holds, future))
       .orderBy(startMs),
     db
       .select(bookingColumns)
       .from(bookings)
-      .where(and(mine, sql`not (${holdsSlot(now)} and ${future})`))
+      .where(and(mine, sql`not (${holds} and ${future})`))
       .orderBy(desc(startMs))
       .limit(HISTORY_LIMIT),
   ]);
-  return { upcoming: upcoming.map(toBooking), history: history.map(toBooking) };
+  return {
+    upcoming: upcoming.map((r) => toBooking(r, now)),
+    history: history.map((r) => toBooking(r, now)),
+  };
 }
 
 export async function cancelStudentBooking(

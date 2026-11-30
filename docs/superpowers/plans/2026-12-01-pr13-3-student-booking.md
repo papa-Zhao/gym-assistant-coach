@@ -401,7 +401,7 @@ git commit -m "feat(liff): student bookings page (my lessons, find slots)"
   - `expireStalePending(tx, {coachUserId, studentUserId}, now)` 已經 export，13.4 可以直接用。
     - 每次寫入預約之前，它在同一個 transaction 裡先把該教練或該學員已過期的 `pending` 改成 `expired`（spec §7.2）。
     - 原因：exclusion constraint 不認得 `expires_at`，過期的 `pending` 會繼續佔住時段。
-  - `insertStudentBooking` 遇到 `23P01` 會轉成 `slot_taken`。目前只測到撞上教練的 constraint；學員那條走同一段程式碼。
+  - `insertStudentBooking` 遇到 `23P01` 會轉成 `slot_taken`。教練和學員兩條 constraint 都有測試。
   - 名稱快照的預設值用 `||`，所以空字串也會換成「LINE 使用者」。
 - **`availability-repo.ts`** 已經 export `holdsSlot`、`startMs`、`endMs`、`getStudentHolding`。`/my-coach/availability` 的佔用時段，現在是教練的 `getBusy` 加上學員自己的 `getStudentHolding`。
 - **`bookings/routes.ts`**
@@ -415,11 +415,8 @@ git commit -m "feat(liff): student bookings page (my lessons, find slots)"
   - 分段按鈕 `.segmented` 在 hover、active、focus 時固定原本的顏色，避免手機點過之後在深色模式變成灰底白字。
   - `availabilityFormat.ts` 新增 `timeLabel`。
 - **之後再處理的小問題**（審查時記下的 minor）
-  - 23P01 只測到教練那條 constraint。
-  - 建立預約時，除了 `slot_taken` 以外的失敗原因都直接回 403，應該改成逐一列出每種原因。
-  - 「載入失敗」的提示，之後重新載入成功也不會消失。
-  - 「已預約」的提示會一直留著，直到切換分頁。
-  - 有幾個邊界情況沒有測試：正在上課中的課、快照名稱是空的時匯出的預設值、刪除帳號重複執行時未來的課。
+  - 有兩個邊界情況沒有測試：快照名稱是空的時匯出的預設值、刪除帳號重複執行時未來的課。
+  - 最終審查已修掉：建立預約的失敗原因改成逐一列出（新增原因會編譯失敗）、載入失敗提示分成預約和空檔兩個旗標且各自成功後會清除、取消課程會清掉「已預約」提示、登入過期不會重複呼叫 `onFatal`、正在上課中的課不會被帳號刪除取消的測試、學員 exclusion constraint 的測試。
 
 ## 下一個 PR 需要知道的事
 
@@ -427,3 +424,10 @@ git commit -m "feat(liff): student bookings page (my lessons, find slots)"
   - `/bookings` 的「我的課」要加上「待回覆」區塊，放在最上面，含接受和婉拒按鈕，資料來自 `upcoming` 裡的 `pending`。
   - 教練排課時，要設定 `expires_at = min(建立時間 + 24 小時, 開始時間)`，`created_by = 'coach'`。
 - PR 13.5（通知）：學員取消、帳號刪除取消課程時，要推播給教練。目前程式裡沒有推播。
+- PR 13.4 另外要注意：
+  - 加一個 migration：`CHECK (status <> 'pending' or expires_at is not null)`，而且建立 `pending` 時一律要設 `expires_at`。目前資料庫允許 `pending` 沒有 `expires_at`。
+  - `listStudentBookings` 現在會把過期（或沒有 `expires_at`）的 `pending` 回報成 `expired`，而且只在讀取時推算，不寫資料庫。所以 13.4 的「待回覆」清單只能用 `upcoming`，不要從 `history` 找。
+- PR 13.5 另外要注意：帳號刪除時，`pending` 邀請是透過 `unlinkInTx` 取消，`cancelled_by` 一律是 `'coach'`，即使是學員自己刪帳號也一樣。取消通知不能靠 `cancelled_by` 來判斷是誰取消的。
+- 已知而且接受的風險：
+  - `createStudentBooking` 檢查綁定和自己約課開關的那一步，在寫入 transaction 之外，中間有很小的空窗。
+  - 同時執行的 `expireStalePending` 理論上可能死鎖（40P01），結果會是 500。

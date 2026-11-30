@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { addDays, taipeiDate, type MyBookingsResponse } from "@gac/shared";
+import {
+  BOOKING_WINDOW_DAYS,
+  addDays,
+  taipeiDate,
+  type MyBookingsResponse,
+} from "@gac/shared";
 import { ApiHttpError } from "../../api";
 import {
   book,
@@ -39,15 +44,8 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
   const [data, setData] = useState<Data>({ kind: "loading" });
   const [tab, setTab] = useState<Tab>("lessons");
   const [booked, setBooked] = useState<string | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-
-  const loadFailure = useCallback(
-    (err: unknown) => {
-      if (isAuthExpired(err)) onFatal(err);
-      else setLoadFailed(true);
-    },
-    [onFatal],
-  );
+  const [bookingsFailed, setBookingsFailed] = useState(false);
+  const [availabilityFailed, setAvailabilityFailed] = useState(false);
 
   const patch = useCallback(
     (next: {
@@ -60,21 +58,28 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
   const loadBookings = useCallback(async () => {
     try {
       patch({ bookings: await getMyBookings() });
+      setBookingsFailed(false);
     } catch (err) {
-      loadFailure(err);
+      if (isAuthExpired(err)) onFatal(err);
+      else setBookingsFailed(true);
     }
-  }, [loadFailure, patch]);
+  }, [onFatal, patch]);
 
   const loadAvailability = useCallback(async () => {
     try {
       const from = taipeiDate(new Date());
       patch({
-        availability: await getMyCoachAvailability(from, addDays(from, 13)),
+        availability: await getMyCoachAvailability(
+          from,
+          addDays(from, BOOKING_WINDOW_DAYS - 1),
+        ),
       });
+      setAvailabilityFailed(false);
     } catch (err) {
-      loadFailure(err);
+      if (isAuthExpired(err)) onFatal(err);
+      else setAvailabilityFailed(true);
     }
-  }, [loadFailure, patch]);
+  }, [onFatal, patch]);
 
   useEffect(() => {
     let live = true;
@@ -99,11 +104,10 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
     return <CoachHome liffId={liffId} onFatal={onFatal} />;
 
   const retry = () => {
-    setLoadFailed(false);
     void loadBookings();
     void loadAvailability();
   };
-  const failure = loadFailed && (
+  const failure = (bookingsFailed || availabilityFailed) && (
     <section className="card stack">
       <p className="error-text" role="alert">
         載入失敗，請稍後再試。
@@ -139,6 +143,7 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
 
   const cancel = (id: string) =>
     guard(async () => {
+      setBooked(null);
       let result: "ok" | "too_late" = "ok";
       try {
         await cancelBooking(id);
@@ -159,6 +164,8 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
       try {
         await book(startsAt);
       } catch (err) {
+        // Expired session: guard goes fatal once; skip the reload.
+        if (isAuthExpired(err)) throw err;
         // 409 slot_taken, or e.g. 403 when the coach just turned booking off.
         await loadAvailability();
         if (!isConflict(err)) throw err;

@@ -152,6 +152,17 @@ describe("my-bookings routes", () => {
     expect(list.json().upcoming[0].id).toBe(res.json().id);
   });
 
+  it("GET never returns another student's bookings", async () => {
+    await link("c", "s1");
+    await link("c", "s2");
+    await setRules();
+    expect((await book(SLOT, "s1")).statusCode).toBe(201);
+    await insertBooking("c", "s1", "2026-11-20T03:00:00Z");
+    const other = await call("GET", "/my-bookings", "s2");
+    expect(other.statusCode).toBe(200);
+    expect(other.json()).toEqual({ upcoming: [], history: [] });
+  });
+
   it("POST same slot twice -> second is 409 slot_taken", async () => {
     await link("c", "s1");
     await link("c", "s2");

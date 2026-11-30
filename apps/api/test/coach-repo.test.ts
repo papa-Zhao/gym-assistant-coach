@@ -318,6 +318,20 @@ describe("coach repo", () => {
       expect(b?.cancelledAt).toBeNull();
     });
 
+    it("account deletion does not cancel a confirmed lesson that already started", async () => {
+      // NOW is 08:00 Taipei; this lesson runs 07:30-08:30.
+      await insertBooking(
+        C,
+        S1,
+        "[2026-12-01 07:30+08,2026-12-01 08:30+08)",
+        "confirmed",
+      );
+      await requestAccountDeletion(t.db, S1, NOW);
+      const [b] = await t.db.select().from(bookings);
+      expect(b?.status).toBe("confirmed");
+      expect(b?.cancelledBy).toBeNull();
+    });
+
     it("deleting a coach unlinks all their students; twice is fine", async () => {
       const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
       await joinCoach(t.db, inviteCode, S1, false, NOW);

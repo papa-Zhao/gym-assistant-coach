@@ -76,10 +76,18 @@ export const bookingRoutes =
           now(),
         );
         if (result.ok) return reply.code(201).send(result.booking);
-        if (result.reason === "slot_taken") {
-          return err(reply, 409, "slot_taken");
+        const reason = result.reason;
+        switch (reason) {
+          case "no_coach":
+          case "self_booking_off":
+            return err(reply, 403, "not_allowed");
+          case "slot_taken":
+            return err(reply, 409, "slot_taken");
+          default: {
+            const _exhaustive: never = reason;
+            return _exhaustive;
+          }
         }
-        return err(reply, 403, "not_allowed");
       },
     );
 
