@@ -24,6 +24,11 @@ vi.mock("../../coachApi", () => ({
   rotateInviteCode: vi.fn(),
   getCoachStudents: vi.fn(),
   removeStudent: vi.fn(),
+  getRules: vi.fn(async () => ({ rules: [], conflicts: [] })),
+  saveRules: vi.fn(),
+  getExceptions: vi.fn(async () => ({ exceptions: [] })),
+  addException: vi.fn(),
+  deleteException: vi.fn(),
 }));
 vi.mock("qrcode", () => ({
   default: { toString: vi.fn(async () => "<svg></svg>") },
