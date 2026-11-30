@@ -38,6 +38,9 @@ export interface ApiError {
     | "not_allowed"
     | "not_finished"
     | "too_old"
+    // Student booking (POST/DELETE /my-bookings).
+    | "slot_taken"
+    | "too_late"
     // Meal input errors (see MealInputErrorCode in the api).
     | "invalid_item"
     | "unknown_food"
