@@ -7,7 +7,7 @@ import {
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { unlinkInTx } from "../coach/repo";
-import { coachStudents, consents, users } from "../db/schema";
+import { bookings, coachStudents, consents, users } from "../db/schema";
 
 export type Db = PgDatabase<PgQueryResultHKT>;
 
@@ -71,8 +71,9 @@ export async function requestAccountDeletion(
         lineUserId: sql`'deleted:' || ${users.id}`,
       })
       .where(and(eq(users.id, userId), ne(users.status, "deleted")));
-    // Links end with the account; pending bookings go with them. Confirmed
-    // bookings are left to the booking flow (PR 13.3).
+    // Links end with the account; pending bookings go with them. Future
+    // confirmed bookings are cancelled here too, by the deleted user's side;
+    // past or started ones are left alone.
     const links = await tx
       .select({
         coachUserId: coachStudents.coachUserId,
@@ -90,6 +91,26 @@ export async function requestAccountDeletion(
       );
     for (const l of links) {
       await unlinkInTx(tx, l.coachUserId, l.studentUserId, now);
+    }
+    for (const [side, cancelledBy] of [
+      [bookings.studentUserId, "student"],
+      [bookings.coachUserId, "coach"],
+    ] as const) {
+      await tx
+        .update(bookings)
+        .set({
+          status: "cancelled",
+          cancelledBy,
+          cancelledAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(side, userId),
+            eq(bookings.status, "confirmed"),
+            sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`,
+          ),
+        );
     }
   });
 }

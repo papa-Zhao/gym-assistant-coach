@@ -1,5 +1,5 @@
 import type { DataExport } from "@gac/shared";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { StoredProgramDay } from "../ask/programs";
 import {
   aiConversations,
@@ -7,6 +7,7 @@ import {
   aiPrograms,
   aiUsageDaily,
   bodyMetrics,
+  bookings,
   cardioEntries,
   coachSettings,
   coachStudents,
@@ -73,6 +74,7 @@ export async function exportUserData(
     coachRows,
     studentRows,
     settingsRows,
+    bookingRows,
   ] = await Promise.all([
     db
       .select({ displayName: users.displayName, createdAt: users.createdAt })
@@ -314,6 +316,31 @@ export async function exportUserData(
       })
       .from(coachSettings)
       .where(eq(coachSettings.coachUserId, userId)),
+    // Names are the snapshots stored on the booking, not current profiles.
+    db
+      .select({
+        coachName: bookings.coachName,
+        studentName: bookings.studentName,
+        isStudent: eq(bookings.studentUserId, userId),
+        startsAt: sql<Date>`lower(${bookings.during})`.mapWith(
+          (v) => new Date(v),
+        ),
+        endsAt: sql<Date>`upper(${bookings.during})`.mapWith(
+          (v) => new Date(v),
+        ),
+        status: bookings.status,
+        createdBy: bookings.createdBy,
+        cancelledBy: bookings.cancelledBy,
+        createdAt: bookings.createdAt,
+      })
+      .from(bookings)
+      .where(
+        or(
+          eq(bookings.studentUserId, userId),
+          eq(bookings.coachUserId, userId),
+        ),
+      )
+      .orderBy(asc(sql`lower(${bookings.during})`)),
   ]);
 
   const [user] = account;
@@ -351,6 +378,16 @@ export async function exportUserData(
 
   const [profile] = profileRows;
   const [settings] = settingsRows;
+  const bookingList = bookingRows.map((b) => ({
+    role: b.isStudent ? ("coach" as const) : ("student" as const),
+    otherName: (b.isStudent ? b.coachName : b.studentName) || FALLBACK_NAME,
+    startsAt: b.startsAt.toISOString(),
+    endsAt: b.endsAt.toISOString(),
+    status: b.status,
+    createdBy: b.createdBy,
+    cancelledBy: b.cancelledBy,
+    createdAt: b.createdAt.toISOString(),
+  }));
   const coachLinks = [
     ...coachRows.map((l) => ({ role: "coach" as const, ...l })),
     ...studentRows.map((l) => ({ role: "student" as const, ...l })),
@@ -498,6 +535,7 @@ export async function exportUserData(
     })),
     aiUsage: usageRows,
     coachLinks,
+    bookings: bookingList,
     coachSettings: settings
       ? {
           selfBookingEnabled: settings.selfBookingEnabled,

@@ -274,19 +274,48 @@ describe("coach repo", () => {
         .filter((l) => l.unlinkedAt === null)
         .map((l) => l.studentUserId);
 
-    it("deleting a student unlinks and cancels pending, keeps confirmed", async () => {
+    it("deleting a student unlinks and cancels pending and future confirmed", async () => {
       const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
       await joinCoach(t.db, inviteCode, S1, false, NOW);
       await insertBooking(C, S1, P1, "pending");
       await insertBooking(C, S1, CF, "confirmed");
       await requestAccountDeletion(t.db, S1, NOW);
       expect(await active()).toEqual([]);
-      expect(await statuses()).toEqual(["cancelled", "confirmed"]);
-      const [b] = await t.db
-        .select()
-        .from(bookings)
-        .where(eq(bookings.status, "cancelled"));
-      expect(b?.cancelledBy).toBe("coach");
+      expect(await statuses()).toEqual(["cancelled", "cancelled"]);
+      const rows = await t.db.select().from(bookings);
+      expect(rows.map((b) => b.cancelledBy).sort()).toEqual([
+        "coach",
+        "student",
+      ]);
+    });
+
+    it("account deletion cancels future confirmed bookings as student (cancelled_by student) and as coach (cancelled_by coach)", async () => {
+      await insertBooking(C, S1, P1, "confirmed");
+      await insertBooking(C2, S2, CF, "confirmed");
+      await requestAccountDeletion(t.db, S1, NOW);
+      await requestAccountDeletion(t.db, C2, NOW);
+      const rows = await t.db.select().from(bookings);
+      expect(rows).toHaveLength(2);
+      const byStudent = rows.find((b) => b.studentUserId === S1);
+      const byCoach = rows.find((b) => b.studentUserId === S2);
+      expect(byStudent?.status).toBe("cancelled");
+      expect(byStudent?.cancelledBy).toBe("student");
+      expect(byStudent?.cancelledAt).toEqual(NOW);
+      expect(byStudent?.updatedAt).toEqual(NOW);
+      expect(byCoach?.status).toBe("cancelled");
+      expect(byCoach?.cancelledBy).toBe("coach");
+      expect(byCoach?.cancelledAt).toEqual(NOW);
+    });
+
+    it("account deletion leaves past confirmed bookings untouched and stays idempotent", async () => {
+      const PAST = "[2026-11-30 19:00+08,2026-11-30 20:00+08)";
+      await insertBooking(C, S1, PAST, "confirmed");
+      await requestAccountDeletion(t.db, S1, NOW);
+      await requestAccountDeletion(t.db, S1, new Date(NOW.getTime() + 1000));
+      const [b] = await t.db.select().from(bookings);
+      expect(b?.status).toBe("confirmed");
+      expect(b?.cancelledBy).toBeNull();
+      expect(b?.cancelledAt).toBeNull();
     });
 
     it("deleting a coach unlinks all their students; twice is fine", async () => {
