@@ -11,7 +11,7 @@ describe("FoodSearch", () => {
   it("waits 300 ms, encodes the query, then lists results", async () => {
     const calls = fakeApi(() => ({ foods: [RICE] }));
     const onPick = vi.fn();
-    render(<FoodSearch onPick={onPick} onFatal={vi.fn()} />);
+    render(<FoodSearch onPick={onPick} onManual={vi.fn()} onFatal={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("新增或換成其他食物"), {
       target: { value: "白飯" },
     });
@@ -26,9 +26,21 @@ describe("FoodSearch", () => {
 
   it("shows the data source line", () => {
     fakeApi(() => ({ foods: [] }));
-    render(<FoodSearch onPick={vi.fn()} onFatal={vi.fn()} />);
+    render(
+      <FoodSearch onPick={vi.fn()} onManual={vi.fn()} onFatal={vi.fn()} />,
+    );
     expect(
       screen.getByText("資料來源：衛生福利部食品藥物管理署 食品營養成分資料庫"),
     ).toBeInTheDocument();
+  });
+
+  it("offers manual entry when the food is not listed", () => {
+    fakeApi(() => ({ foods: [] }));
+    const onManual = vi.fn();
+    render(
+      <FoodSearch onPick={vi.fn()} onManual={onManual} onFatal={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "找不到？自己輸入" }));
+    expect(onManual).toHaveBeenCalledTimes(1);
   });
 });

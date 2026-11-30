@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
 import {
-  GRAMS_LIMITS,
   MAX_MEAL_ITEMS,
   MEAL_TYPES,
   MEAL_TYPE_LABELS,
   defaultMealType,
-  isValidGrams,
-  nutritionFor,
-  scaleNutrition,
+  perUnit,
   sumNutrition,
   taipeiHour,
   type Food,
   type Meal,
   type MealDetail,
+  type MealItem,
+  type MealItemInput,
   type MealType,
   type Nutrition,
 } from "@gac/shared";
@@ -21,7 +20,7 @@ import { Skeleton } from "../../components/Skeleton";
 import { ConfirmRow } from "../workout/ConfirmRow";
 import { isAuthExpired } from "../workout/fields";
 import { FoodSearch } from "./FoodSearch";
-import { Icon } from "../../components/Icon";
+import { MealItemCard, lineTotals, type Line } from "./MealItemCard";
 
 interface MealEditProps {
   /** Existing meal to edit; otherwise a new meal for `today`. */
@@ -35,22 +34,6 @@ interface MealEditProps {
   onDone?: () => void;
 }
 
-interface Line {
-  key: string;
-  /** Saved item id (edit mode); absent for newly added foods. */
-  id?: string;
-  foodId?: string | undefined;
-  name: string;
-  /** AI estimate not matched to a TFDA food. */
-  aiEstimated?: boolean;
-  grams: string;
-  /** How to preview nutrition for any grams. */
-  calc: (grams: number) => Nutrition;
-}
-
-const STEP_G = 10;
-const GRAMS_ERROR = `克數要在 ${GRAMS_LIMITS.min}–${GRAMS_LIMITS.max} 之間`;
-const DECIMALS_ERROR = "克數最多小數 1 位";
 const NOT_FOUND = "找不到這一餐";
 
 function dateLabel(date: string): string {
@@ -69,42 +52,79 @@ function isMealType(v: string | null | undefined): v is MealType {
 let nextKey = 0;
 const newKey = () => `line-${(nextKey += 1)}`;
 
-function linesFrom(meal: Meal): Line[] {
-  return meal.items.map((item) => ({
-    key: newKey(),
-    id: item.id,
-    foodId: item.foodId ?? undefined,
-    name: item.name,
-    aiEstimated: item.foodId === null && item.aiConfidence !== null,
-    grams: String(item.grams),
-    calc: (g) => scaleNutrition(item, item.grams, g),
-  }));
-}
+const strings = (n: Nutrition): Line["per"] => ({
+  kcal: String(n.kcal),
+  proteinG: String(n.proteinG),
+  carbG: String(n.carbG),
+  fatG: String(n.fatG),
+});
 
-function lineFromFood(food: Food): Line {
+function lineFromItem(item: MealItem): Line {
+  const totals = {
+    kcal: item.kcal,
+    proteinG: item.proteinG,
+    carbG: item.carbG,
+    fatG: item.fatG,
+  };
   return {
     key: newKey(),
-    foodId: food.id,
-    name: food.name,
-    grams: "100",
-    calc: (g) => nutritionFor(food.per100g, g),
+    id: item.id,
+    aiConfidence: item.aiConfidence,
+    name: item.name,
+    unit: item.unit,
+    quantity: String(item.quantity),
+    per: strings(perUnit(totals, item.quantity, item.unit)),
+    orig: { name: item.name, unit: item.unit, quantity: item.quantity, totals },
+    perEdited: false,
   };
 }
 
-function gramsOf(line: Line): number | null {
-  const n = Number(line.grams);
-  return line.grams.trim() !== "" && isValidGrams(n) ? n : null;
+function lineFromFood(food: Food): Line {
+  const p = food.per100g;
+  return {
+    key: newKey(),
+    foodId: food.id,
+    aiConfidence: null,
+    name: food.name,
+    unit: "g",
+    quantity: "100",
+    per: strings({
+      kcal: p.kcal,
+      proteinG: p.proteinG ?? 0,
+      carbG: p.carbG ?? 0,
+      fatG: p.fatG ?? 0,
+    }),
+    perEdited: false,
+  };
 }
 
-/** In-range values that fail only on precision get the decimals hint. */
-function gramsError(raw: string): string {
-  const n = Number(raw);
-  const inRange =
-    raw.trim() !== "" && n >= GRAMS_LIMITS.min && n <= GRAMS_LIMITS.max;
-  return inRange ? DECIMALS_ERROR : GRAMS_ERROR;
+function manualLine(): Line {
+  return {
+    key: newKey(),
+    aiConfidence: null,
+    name: "",
+    unit: "份",
+    quantity: "1",
+    per: { kcal: "0", proteinG: "0", carbG: "0", fatG: "0" },
+    perEdited: false,
+  };
 }
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
+/** API shape: saved items by id, TFDA foods by foodId, manual items by neither. */
+function itemInput(line: Line, totals: Nutrition): MealItemInput {
+  const ref = line.id
+    ? { id: line.id }
+    : line.foodId
+      ? { foodId: line.foodId }
+      : {};
+  return {
+    ...ref,
+    name: line.name.trim(),
+    quantity: Number(line.quantity),
+    unit: line.unit,
+    ...totals,
+  };
+}
 
 type Load = "loading" | "ready" | "missing" | "failed";
 
@@ -139,7 +159,7 @@ export function MealEdit({
         setDate(meal.eatenOn);
         setMealType(meal.mealType);
         setDraft(meal.status === "draft");
-        setLines(linesFrom(meal));
+        setLines(meal.items.map(lineFromItem));
         setPhotoUrl(meal.photoUrl ?? null);
         setLoad("ready");
       })
@@ -181,34 +201,18 @@ export function MealEdit({
     );
   }
 
-  const patch = (key: string, grams: string) =>
-    setLines((ls) => ls.map((l) => (l.key === key ? { ...l, grams } : l)));
-  const bump = (line: Line, dir: 1 | -1) => {
-    const cur = gramsOf(line);
-    if (cur === null) return;
-    const next = Math.min(
-      GRAMS_LIMITS.max,
-      Math.max(GRAMS_LIMITS.min, round1(cur + dir * STEP_G)),
-    );
-    patch(line.key, String(next));
-  };
-  const add = (food: Food) => {
+  const append = (line: Line) => {
     if (lines.length >= MAX_MEAL_ITEMS) {
       setError(`一餐最多 ${MAX_MEAL_ITEMS} 個品項`);
       return;
     }
     setError(null);
-    setLines((ls) => [...ls, lineFromFood(food)]);
+    setLines((ls) => [...ls, line]);
   };
 
-  const grams = lines.map(gramsOf);
-  const allValid = lines.length > 0 && grams.every((g) => g !== null);
-  const total = sumNutrition(
-    lines.flatMap((l, i) => {
-      const g = grams[i];
-      return g === null || g === undefined ? [] : [l.calc(g)];
-    }),
-  );
+  const totals = lines.map(lineTotals);
+  const allValid = lines.length > 0 && totals.every((t) => t !== null);
+  const total = sumNutrition(totals.filter((t) => t !== null));
 
   const fail = (err: unknown, fallback: string) => {
     if (isAuthExpired(err)) onFatal();
@@ -221,10 +225,7 @@ export function MealEdit({
     if (!allValid || busy) return;
     setBusy(true);
     setError(null);
-    const items = lines.map((l, i) => {
-      const g = grams[i] as number;
-      return l.id ? { id: l.id, grams: g } : { foodId: l.foodId, grams: g };
-    });
+    const items = lines.map((l, i) => itemInput(l, totals[i] as Nutrition));
     try {
       if (editing) {
         await apiFetch<Meal>(`/meals/${encodeURIComponent(id)}`, {
@@ -293,76 +294,24 @@ export function MealEdit({
         {lines.length === 0 && (
           <p className="muted">還沒有品項，先搜尋食物。</p>
         )}
-        {lines.map((line, i) => {
-          const g = grams[i];
-          const n = g === null || g === undefined ? null : line.calc(g);
-          return (
-            <section key={line.key} className="card meal-item">
-              <div className="meal-item-head">
-                <div className="meal-item-title">
-                  <strong className="row-name">
-                    {line.name}
-                    {line.aiEstimated && (
-                      <span className="ai-tag">AI 估計</span>
-                    )}
-                  </strong>
-                  <span className="muted">
-                    {n ? `${n.kcal} kcal · 蛋白質 ${n.proteinG} g` : "—"}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label={`刪除 ${line.name}`}
-                  onClick={() =>
-                    setLines((ls) => ls.filter((l) => l.key !== line.key))
-                  }
-                >
-                  <Icon name="trash" />
-                </button>
-              </div>
-              <div className="meal-item-controls">
-                <button
-                  type="button"
-                  className="step-btn"
-                  aria-label={`${line.name} 減少 ${STEP_G} 克`}
-                  disabled={g === null}
-                  onClick={() => bump(line, -1)}
-                >
-                  <Icon name="minus" />
-                </button>
-                <input
-                  className="grams-input"
-                  type="text"
-                  inputMode="decimal"
-                  aria-label={`${line.name} 克數`}
-                  aria-invalid={g === null}
-                  value={line.grams}
-                  onChange={(e) => patch(line.key, e.target.value)}
-                />
-                <span className="grams-unit" aria-hidden="true">
-                  g
-                </span>
-                <button
-                  type="button"
-                  className="step-btn"
-                  aria-label={`${line.name} 增加 ${STEP_G} 克`}
-                  disabled={g === null}
-                  onClick={() => bump(line, 1)}
-                >
-                  <Icon name="plus" />
-                </button>
-              </div>
-              {g === null && (
-                <p className="error-text field-error" role="alert">
-                  {gramsError(line.grams)}
-                </p>
-              )}
-            </section>
-          );
-        })}
+        {lines.map((line) => (
+          <MealItemCard
+            key={line.key}
+            line={line}
+            onChange={(next) =>
+              setLines((ls) => ls.map((l) => (l.key === line.key ? next : l)))
+            }
+            onRemove={() =>
+              setLines((ls) => ls.filter((l) => l.key !== line.key))
+            }
+          />
+        ))}
       </div>
-      <FoodSearch onPick={add} onFatal={onFatal} />
+      <FoodSearch
+        onPick={(food) => append(lineFromFood(food))}
+        onManual={() => append(manualLine())}
+        onFatal={onFatal}
+      />
       {error && (
         <p className="error-text" role="alert">
           {error}
