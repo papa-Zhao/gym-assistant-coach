@@ -656,6 +656,10 @@ export const bookings = pgTable(
       sql`${t.cancelledBy} is null or ${t.cancelledBy} in ('student', 'coach')`,
     ),
     check("bookings_during_not_empty", sql`not isempty(${t.during})`),
+    check(
+      "bookings_pending_has_expiry",
+      sql`${t.status} <> 'pending' or ${t.expiresAt} is not null`,
+    ),
     index("bookings_coach_idx").on(t.coachUserId),
     index("bookings_student_idx").on(t.studentUserId),
   ],

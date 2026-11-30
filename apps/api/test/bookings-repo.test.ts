@@ -198,7 +198,7 @@ describe("bookings repo", () => {
     expect(await t.db.select().from(bookings)).toHaveLength(1);
   });
 
-  it("listStudentBookings reports stale pending (expired or no expiry) as expired, in history", async () => {
+  it("listStudentBookings reports an expired pending as expired, in history", async () => {
     await rawBooking({
       coach: C2,
       start: "2026-12-03T11:00:00Z",
@@ -206,17 +206,9 @@ describe("bookings repo", () => {
       createdBy: "coach",
       expiresAt: "2026-12-01T01:00:00Z", // == now: expired
     });
-    await rawBooking({
-      coach: C2,
-      start: "2026-12-04T11:00:00Z",
-      status: "pending",
-      createdBy: "coach",
-      expiresAt: null,
-    });
     const res = await listStudentBookings(t.db, S1, NOW);
     expect(res.upcoming).toEqual([]);
     expect(res.history.map((b) => [b.startsAt, b.status])).toEqual([
-      ["2026-12-04T11:00:00.000Z", "expired"],
       ["2026-12-03T11:00:00.000Z", "expired"],
     ]);
     // read does not write

@@ -41,6 +41,8 @@ export interface ApiError {
     // Student booking (POST/DELETE /my-bookings).
     | "slot_taken"
     | "too_late"
+    // Coach invites (POST /my-bookings/:id/accept|decline).
+    | "invite_expired"
     // Meal input errors (see MealInputErrorCode in the api).
     | "invalid_item"
     | "unknown_food"

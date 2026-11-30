@@ -61,9 +61,10 @@ describe("coach repo", () => {
   ) {
     await t.db.execute(sql`
       insert into bookings
-        (coach_user_id, student_user_id, coach_name, student_name, during, status, created_by)
+        (coach_user_id, student_user_id, coach_name, student_name, during, status, created_by, expires_at)
       values
-        (${coach}, ${student}, 'Coach', 'Student', ${during}::tstzrange, ${status}, 'student')`);
+        (${coach}, ${student}, 'Coach', 'Student', ${during}::tstzrange, ${status}, 'student',
+         ${status === "pending" ? "2099-01-01T00:00:00Z" : null}::timestamptz)`);
   }
 
   it("getUserRole returns role or null", async () => {
