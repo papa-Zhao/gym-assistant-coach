@@ -106,6 +106,7 @@ printf %s "$URL" | gcloud secrets versions add database-url --project <project-i
 > **必須使用付費等級**：Gemini API 免費等級的資料可能被用於改進 Google 產品，本專案會送出使用者的餐點照片與對話，**不可使用免費等級**。API key 必須來自已開啟計費的 GCP 專案。
 
 1. 在 Google AI Studio 用**已開啟計費**的 GCP 專案建立 API key（付費等級；免費等級的資料可能被用於改進產品，不可使用）。
+   建議到 Cloud Console → **APIs & Services → Credentials** 編輯這把 key，在 **API restrictions** 選「Restrict key」，只勾 **Generative Language API**，萬一外洩也不能拿去呼叫其他 API。
 2. 只建立 secret 與存取權限（targeted apply）：
 
    ```sh
