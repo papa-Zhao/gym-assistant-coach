@@ -90,6 +90,7 @@ describe("App", () => {
     expect(
       screen.getByRole("heading", { name: "還差一步" }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/服務條款與隱私權政策已更新/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "回到聊天室" }));
     expect(onClose).toHaveBeenCalledOnce();
   });

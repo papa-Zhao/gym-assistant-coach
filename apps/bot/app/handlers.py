@@ -1,4 +1,5 @@
 import logging
+from typing import Literal
 from urllib.parse import parse_qs
 
 import httpx
@@ -49,9 +50,12 @@ def _api_failure_reply(
     return None
 
 
-def _is_consent_postback(data: str) -> bool:
+def _consent_postback(data: str) -> Literal["current", "stale"] | None:
+    """Classify a consent postback; a stale version comes from a card sent before a terms update."""
     fields = parse_qs(data)
-    return fields.get("action") == ["consent"] and fields.get("version") == [CONSENT_VERSION]
+    if fields.get("action") != ["consent"]:
+        return None
+    return "current" if fields.get("version") == [CONSENT_VERSION] else "stale"
 
 
 _MENU_ACTIONS = ("today", "photo", "ask")
@@ -320,16 +324,13 @@ def _handle_event(event: Event, deps: _Deps) -> None:
     action = None
     meal_postback = None
     program_postback = None
+    consent = None
     if isinstance(event, PostbackEvent):
         action = _menu_action(event.postback.data)
         meal_postback = parse_meal_postback(event.postback.data)
         program_postback = parse_program_postback(event.postback.data)
-        if (
-            action is None
-            and meal_postback is None
-            and program_postback is None
-            and not _is_consent_postback(event.postback.data)
-        ):
+        consent = _consent_postback(event.postback.data)
+        if action is None and meal_postback is None and program_postback is None and not consent:
             return
     text = getattr(getattr(event, "message", None), "text", None)
     is_slow_text = isinstance(text, str) and (
@@ -346,6 +347,11 @@ def _handle_event(event: Event, deps: _Deps) -> None:
         _handle_meal_postback(event, meal_postback, user_id, deps)
     elif isinstance(event, PostbackEvent) and program_postback is not None:
         _handle_program_postback(event, program_postback, user_id, deps)
+    elif isinstance(event, PostbackEvent) and consent == "stale":
+        # Never record consent to terms the user did not see; resend the current card.
+        deps.line.reply(
+            event.reply_token, [messages.welcome(deps.settings.public_site_url, updated=True)]
+        )
     elif isinstance(event, PostbackEvent):
         deps.api.consent(user_id, CONSENT_VERSION)
         deps.line.reply(event.reply_token, [messages.consent_done(deps.settings.liff_id)])
