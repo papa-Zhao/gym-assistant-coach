@@ -95,7 +95,7 @@ describe("advisor", () => {
     const req = calls[0]!;
     expect(req.model).toBe(AI_MODEL);
     expect(req.config.maxOutputTokens).toBe(ASK_MAX_TOKENS);
-    expect(req.config.thinkingConfig).toEqual({ thinkingLevel: "MEDIUM" });
+    expect(req.config.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
     expect(req.config.responseJsonSchema).toBe(askSchema(LIBRARY));
     expect(req.config.systemInstruction).toBe(askSystemPrompt(LIBRARY));
     expect(req.config.systemInstruction.startsWith(ASK_SYSTEM_HEAD)).toBe(true);

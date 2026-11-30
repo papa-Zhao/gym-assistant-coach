@@ -177,7 +177,9 @@ export function createAdvisor(
           kind: "chat",
           system,
           schema,
-          effort: "medium",
+          // LOW, not MEDIUM: MEDIUM pushed 9/24 eval questions past the 20 s
+          // deadline; LOW passed 21/24 with no quality loss (2026-12-01 eval).
+          effort: "low",
           maxTokens: ASK_MAX_TOKENS,
           history: history.map((t) => ({ role: t.role, content: t.content })),
           content: `${context}\n\n使用者問題：${question}`,
