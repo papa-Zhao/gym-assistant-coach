@@ -547,6 +547,27 @@ describe("Bookings", () => {
       expect(screen.queryByRole("status")).toBeNull();
     });
 
+    it("keeps the expired message visible after the last invite leaves the list", async () => {
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [INVITE],
+        history: [],
+      });
+      vi.mocked(acceptInvite).mockRejectedValue(new ApiHttpError(409));
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: `接受 ${bookingLabel(INVITE.startsAt)}`,
+        }),
+      );
+      vi.mocked(getMyBookings).mockResolvedValue({
+        upcoming: [],
+        history: [],
+      });
+      await waitFor(() => expect(getMyBookings).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.queryByText(/待回覆・/)).toBeNull());
+      expect(screen.getByText("這個邀請已經失效了")).toBeInTheDocument();
+    });
+
     it("tab count includes pending", async () => {
       vi.mocked(getMyBookings).mockResolvedValue({
         upcoming: [FAR, NEAR, INVITE, INVITE2],

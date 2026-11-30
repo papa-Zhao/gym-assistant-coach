@@ -73,9 +73,11 @@ export function MyLessons({
 
   return (
     <div className="stack">
-      {invites.length > 0 && (
+      {(invites.length > 0 || inviteError) && (
         <section className="invite-block" aria-label="待回覆">
-          <h2 className="invite-title">待回覆・{invites.length}</h2>
+          {invites.length > 0 && (
+            <h2 className="invite-title">待回覆・{invites.length}</h2>
+          )}
           {inviteError && (
             <p className="error-text invite-error" role="alert">
               {inviteError}
