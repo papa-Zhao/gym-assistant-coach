@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import messages
 from app.api_client import ApiClient, ApiError
-from app.commands import InvalidMetric, MetricCommand, parse_metric_command
+from app.commands import BOOKING_KEYWORD, InvalidMetric, MetricCommand, parse_metric_command
 from app.internal import VerifyApiToken, google_verifier, internal_router
 from app.line_replier import LineReplier
 from app.meal_commands import MealPostback, MealText, parse_meal_log, parse_meal_postback
@@ -191,14 +191,19 @@ def _is_ask_question(text: str) -> bool:
         return False
     if parse_meal_log(text) is not None:
         return False
+    if stripped == BOOKING_KEYWORD:
+        return False
     return bool(stripped) and stripped != RESTART_TEXT and len(stripped) <= messages.ASK_MAX_CHARS
 
 
 def _reply_to_text(event: MessageEvent, user_id: str, deps: "_Deps") -> None:
     token = event.reply_token
     text = getattr(event.message, "text", None)
-    command = parse_metric_command(text) if isinstance(text, str) else None
     liff_id = deps.settings.liff_id
+    if isinstance(text, str) and text.strip() == BOOKING_KEYWORD:
+        deps.line.reply(token, [messages.booking_entry(liff_id)])
+        return
+    command = parse_metric_command(text) if isinstance(text, str) else None
     if isinstance(command, MetricCommand):
         recorded = deps.api.record_metric(user_id, command.key, command.value)
         deps.line.reply(token, [messages.metric_recorded(recorded, liff_id)])

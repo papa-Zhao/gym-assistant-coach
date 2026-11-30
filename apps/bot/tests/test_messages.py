@@ -321,3 +321,82 @@ def test_program_messages() -> None:
 
 def test_rate_limited_text() -> None:
     assert messages.rate_limited() == {"type": "text", "text": "訊息太多了，請稍等一分鐘再傳。"}
+
+
+def _notice(**overrides):
+    payload = {
+        "event": "invited",
+        "kind": "invite",
+        "reason": "action",
+        "coachName": "王教練",
+        "studentName": "林小美",
+        "otherName": "王教練",
+        "startsAt": "2026-12-03T11:00:00Z",
+        "endsAt": "2026-12-03T12:00:00Z",
+        "expiresAt": "2026-12-02T11:30:00Z",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _notice_lines(card):
+    body = card["contents"]["body"]["contents"]
+    return [c["text"] for c in body], card["contents"]["footer"]["contents"][-1]["action"]
+
+
+def test_invite_notice_copy_and_uri() -> None:
+    card = messages.booking_notice(_notice(), "1234-abcd")
+    lines, action = _notice_lines(card)
+    assert lines == ["王教練邀請你上課", "12/3（四）19:00–20:00", "12/2 19:30 前回覆，逾時自動失效"]
+    assert action["label"] == "回覆邀請"
+    assert action["uri"] == "https://liff.line.me/1234-abcd/bookings"
+    assert card["contents"]["size"] == "kilo"
+    assert isinstance(_to_sdk(card), FlexMessage)
+
+
+def test_withdrawn_notice_switched_reason() -> None:
+    card = messages.booking_notice(
+        _notice(event="cancelled", kind="withdrawn", reason="switched", expiresAt=None),
+        "1234-abcd",
+    )
+    lines, action = _notice_lines(card)
+    assert lines == ["邀請已撤回", "12/3（四）19:00–20:00", "林小美已改加入其他教練"]
+    assert action["label"] == "看我的課表"
+    assert card["contents"]["body"]["contents"][0]["color"] == messages.DANGER
+
+
+def test_withdrawn_notice_by_coach_action() -> None:
+    card = messages.booking_notice(
+        _notice(event="cancelled", kind="withdrawn", expiresAt=None), "1234-abcd"
+    )
+    assert _notice_lines(card)[0][2] == "王教練撤回了這個邀請"
+
+
+def test_cancelled_notice_deleted_reason() -> None:
+    card = messages.booking_notice(
+        _notice(event="cancelled", kind="cancelled", reason="deleted", expiresAt=None),
+        "1234-abcd",
+    )
+    lines, _ = _notice_lines(card)
+    assert lines == ["課程已取消", "12/3（四）19:00–20:00", "王教練已刪除帳號"]
+
+
+def test_cancelled_notice_by_action() -> None:
+    card = messages.booking_notice(
+        _notice(event="cancelled", kind="cancelled", otherName="林小美", expiresAt=None),
+        "1234-abcd",
+    )
+    assert _notice_lines(card)[0][2] == "由林小美取消"
+
+
+def test_notice_times_are_taipei() -> None:
+    card = messages.booking_notice(_notice(startsAt="2026-12-03T11:00:00Z"), "1234-abcd")
+    assert _notice_lines(card)[0][1].startswith("12/3（四）19:00")
+
+
+def test_booking_entry_links_bookings() -> None:
+    card = messages.booking_entry("1234-abcd")
+    action = card["contents"]["footer"]["contents"][-1]["action"]
+    assert action["label"] == "打開約課頁"
+    assert action["uri"] == "https://liff.line.me/1234-abcd/bookings"
+    assert isinstance(_to_sdk(card), FlexMessage)

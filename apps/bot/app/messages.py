@@ -1,6 +1,7 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.api_client import (
     Advice,
@@ -24,6 +25,7 @@ SURFACE_ALT = "#F1E8DB"
 ACCENT = "#5B6B3A"
 ACCENT_SOFT = "#EEF0E4"
 ON_ACCENT_SOFT = "#3E4A26"
+DANGER = "#A8322D"
 
 Message = dict[str, Any]
 
@@ -927,3 +929,156 @@ def program_already_saved(name: str) -> Message:
 
 def program_expired() -> Message:
     return {"type": "text", "text": "這份課表已過期，請重新問 AI。"}
+
+
+_TAIPEI = ZoneInfo("Asia/Taipei")
+
+
+def _taipei(iso: str) -> datetime:
+    return datetime.fromisoformat(iso).astimezone(_TAIPEI)
+
+
+def _md(t: datetime) -> str:
+    return f"{t.month}/{t.day}"
+
+
+def _hm(t: datetime) -> str:
+    return t.strftime("%H:%M")
+
+
+def _booking_card(
+    alt_text: str,
+    title: str,
+    title_color: str,
+    lines: list[str],
+    label: str,
+    liff_id: str,
+) -> Message:
+    body: list[dict[str, Any]] = [
+        {"type": "text", "text": title, "weight": "bold", "size": "md", "color": title_color},
+        {"type": "text", "text": lines[0], "size": "sm", "color": TEXT, "wrap": True},
+    ]
+    body += [
+        {"type": "text", "text": line, "size": "xs", "color": MUTED, "wrap": True}
+        for line in lines[1:]
+    ]
+    return {
+        "type": "flex",
+        "altText": alt_text,
+        "contents": {
+            "type": "bubble",
+            "size": "kilo",
+            "styles": {
+                "body": {"backgroundColor": SURFACE},
+                "footer": {"backgroundColor": SURFACE},
+            },
+            "body": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": body},
+            "footer": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {"type": "separator", "color": SURFACE_ALT},
+                    {
+                        "type": "button",
+                        "style": "link",
+                        "color": PRIMARY,
+                        "height": "sm",
+                        "action": {
+                            "type": "uri",
+                            "label": label,
+                            "uri": f"https://liff.line.me/{liff_id}/bookings",
+                        },
+                    },
+                ],
+            },
+        },
+    }
+
+
+def booking_notice(payload: dict[str, Any], liff_id: str) -> Message:
+    """Flex card for a booking push. `payload` is the internal JSON (camelCase, ISO times)."""
+    start = _taipei(payload["startsAt"])
+    end = _taipei(payload["endsAt"])
+    time_line = f"{_md(start)}（{_WEEKDAYS[(start.weekday() + 1) % 7]}）{_hm(start)}–{_hm(end)}"
+    kind, reason = payload["kind"], payload["reason"]
+    if kind == "invite":
+        deadline = payload.get("expiresAt")
+        reply_by = "" if deadline is None else f"{_md(_taipei(deadline))} {_hm(_taipei(deadline))} "
+        return _booking_card(
+            "上課邀請",
+            f"{payload['coachName']}邀請你上課",
+            TEXT,
+            [time_line, f"{reply_by}前回覆，逾時自動失效"],
+            "回覆邀請",
+            liff_id,
+        )
+    if kind == "withdrawn":
+        note = (
+            f"{payload['studentName']}已改加入其他教練"
+            if reason == "switched"
+            else f"{payload['coachName']}撤回了這個邀請"
+        )
+        return _booking_card(
+            "邀請已撤回", "邀請已撤回", DANGER, [time_line, note], "看我的課表", liff_id
+        )
+    note = (
+        f"{payload['otherName']}已刪除帳號"
+        if reason == "deleted"
+        else f"由{payload['otherName']}取消"
+    )
+    return _booking_card(
+        "課程已取消", "課程已取消", DANGER, [time_line, note], "看我的課表", liff_id
+    )
+
+
+def booking_entry(liff_id: str) -> Message:
+    return {
+        "type": "flex",
+        "altText": "約課",
+        "contents": {
+            "type": "bubble",
+            "size": "kilo",
+            "styles": {
+                "body": {"backgroundColor": SURFACE},
+                "footer": {"backgroundColor": SURFACE},
+            },
+            "body": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "text",
+                        "text": "約課",
+                        "weight": "bold",
+                        "size": "md",
+                        "color": TEXT,
+                    },
+                    {
+                        "type": "text",
+                        "text": "查看課表、回覆教練的邀請",
+                        "size": "xs",
+                        "color": MUTED,
+                        "wrap": True,
+                    },
+                ],
+            },
+            "footer": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {"type": "separator", "color": SURFACE_ALT},
+                    {
+                        "type": "button",
+                        "style": "link",
+                        "color": PRIMARY,
+                        "height": "sm",
+                        "action": {
+                            "type": "uri",
+                            "label": "打開約課頁",
+                            "uri": f"https://liff.line.me/{liff_id}/bookings",
+                        },
+                    },
+                ],
+            },
+        },
+    }
