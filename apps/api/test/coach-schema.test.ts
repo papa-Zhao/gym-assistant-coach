@@ -152,7 +152,9 @@ describe("coach booking schema", () => {
     await t.db.delete(users).where(eq(users.id, u));
     const rows = await t.db.select().from(bookings);
     expect(rows).toHaveLength(1);
-    expect(rows[0].studentUserId).toBeNull();
-    expect(rows[0].studentName).toBe("Student");
+    const row = rows[0];
+    if (!row) throw new Error("booking row missing");
+    expect(row.studentUserId).toBeNull();
+    expect(row.studentName).toBe("Student");
   });
 });
