@@ -23,7 +23,9 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  smallint,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -32,6 +34,10 @@ import {
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "bytea",
+});
+
+const tstzrange = customType<{ data: string }>({
+  dataType: () => "tstzrange",
 });
 
 export const users = pgTable(
@@ -519,5 +525,131 @@ export const aiMessages = pgTable(
       t.createdAt,
     ),
     index("ai_messages_created_idx").on(t.createdAt),
+  ],
+);
+
+export const coachSettings = pgTable("coach_settings", {
+  coachUserId: uuid("coach_user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  selfBookingEnabled: boolean("self_booking_enabled").notNull().default(true),
+  inviteCode: text("invite_code").notNull().unique(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const coachStudents = pgTable(
+  "coach_students",
+  {
+    coachUserId: uuid("coach_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    studentUserId: uuid("student_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    linkedAt: timestamp("linked_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    unlinkedAt: timestamp("unlinked_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.coachUserId, t.studentUserId] }),
+    uniqueIndex("coach_students_one_active_coach")
+      .on(t.studentUserId)
+      .where(sql`${t.unlinkedAt} is null`),
+    check(
+      "coach_students_not_self",
+      sql`${t.coachUserId} <> ${t.studentUserId}`,
+    ),
+  ],
+);
+
+export const availabilityRules = pgTable(
+  "availability_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachUserId: uuid("coach_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    weekday: smallint("weekday").notNull(),
+    startTime: time("start_time").notNull(),
+    endTime: time("end_time").notNull(),
+  },
+  (t) => [
+    check("availability_rules_weekday_check", sql`${t.weekday} between 0 and 6`),
+    check(
+      "availability_rules_time_order_check",
+      sql`${t.endTime} > ${t.startTime}`,
+    ),
+    index("availability_rules_coach_idx").on(t.coachUserId),
+  ],
+);
+
+export const availabilityExceptions = pgTable(
+  "availability_exceptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachUserId: uuid("coach_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    date: date("date").notNull(),
+    startTime: time("start_time"),
+    endTime: time("end_time"),
+  },
+  (t) => [
+    check(
+      "availability_exceptions_time_check",
+      sql`(${t.startTime} is null and ${t.endTime} is null) or (${t.startTime} is not null and ${t.endTime} is not null and ${t.endTime} > ${t.startTime})`,
+    ),
+    index("availability_exceptions_coach_date_idx").on(t.coachUserId, t.date),
+  ],
+);
+
+/**
+ * NOTE: migration 0015 also adds two EXCLUDE USING gist constraints
+ * (bookings_coach_no_overlap, bookings_student_no_overlap) over
+ * (user, during) where status in ('pending','confirmed'). Drizzle cannot
+ * express them, so they live only in the SQL migration; drizzle-kit will not
+ * drop them on the next generate.
+ */
+export const bookings = pgTable(
+  "bookings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachUserId: uuid("coach_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    studentUserId: uuid("student_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    coachName: text("coach_name").notNull(),
+    studentName: text("student_name").notNull(),
+    during: tstzrange("during").notNull(),
+    status: text("status").notNull(),
+    createdBy: text("created_by").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    cancelledBy: text("cancelled_by"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    respondedAt: timestamp("responded_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "bookings_status_check",
+      sql`${t.status} in ('pending', 'confirmed', 'declined', 'expired', 'cancelled')`,
+    ),
+    check("bookings_created_by_check", sql`${t.createdBy} in ('student', 'coach')`),
+    check(
+      "bookings_cancelled_by_check",
+      sql`${t.cancelledBy} is null or ${t.cancelledBy} in ('student', 'coach')`,
+    ),
+    index("bookings_coach_idx").on(t.coachUserId),
+    index("bookings_student_idx").on(t.studentUserId),
   ],
 );
