@@ -52,8 +52,10 @@ class MetricRecorded:
 @dataclass(frozen=True)
 class MealItem:
     name: str
-    grams: float
+    quantity: float
+    unit: str
     kcal: int
+    grams: float | None = None
 
 
 @dataclass(frozen=True)
@@ -128,6 +130,22 @@ class AskResult:
     advice: Advice | None
 
 
+def _meal_item(data: dict) -> MealItem:
+    grams = data.get("grams")
+    # Old API responses have no quantity/unit: grams was the quantity.
+    if "quantity" in data or "unit" in data:
+        quantity, unit = data["quantity"], data["unit"]
+    else:
+        quantity, unit = grams, "g"
+    return MealItem(
+        name=data["name"],
+        quantity=float(quantity),
+        unit=unit,
+        kcal=round(data["kcal"]),
+        grams=None if grams is None else float(grams),
+    )
+
+
 def _program(data: dict | None) -> Program | None:
     if not data:
         return None
@@ -162,10 +180,7 @@ def _meal(data: dict) -> Meal:
         id=data["id"],
         meal_type=data["mealType"],
         status=data["status"],
-        items=[
-            MealItem(name=i["name"], grams=float(i["grams"]), kcal=round(i["kcal"]))
-            for i in data["items"]
-        ],
+        items=[_meal_item(i) for i in data["items"]],
         total_kcal=round(data["total"]["kcal"]),
         total_protein_g=float(data["total"]["proteinG"]),
     )

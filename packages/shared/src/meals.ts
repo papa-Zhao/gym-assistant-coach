@@ -33,6 +33,32 @@ export const AI_DAILY_LIMITS: Record<AiKind, number> = {
 export const GRAMS_LIMITS = { min: 1, max: 2000 } as const;
 export const MAX_MEAL_ITEMS = 30;
 
+export const MEAL_UNITS = [
+  "份",
+  "個",
+  "顆",
+  "片",
+  "碗",
+  "杯",
+  "盒",
+  "包",
+  "瓶",
+  "條",
+  "塊",
+  "匙",
+  "g",
+  "ml",
+] as const;
+export type MealUnit = (typeof MEAL_UNITS)[number];
+
+/** Accepted quantity per meal item (two decimals allowed). */
+export const QUANTITY_LIMITS = { min: 0.25, max: 2000 } as const;
+export const ITEM_LIMITS = {
+  kcalMax: 20000,
+  macroMax: 2000,
+  nameMax: 100,
+} as const;
+
 export interface Nutrition {
   kcal: number;
   proteinG: number;
@@ -58,7 +84,10 @@ export interface MealItem extends Nutrition {
   id: string;
   foodId: string | null;
   name: string;
-  grams: number;
+  /** Weight in grams when known; null for count-based units. */
+  grams: number | null;
+  quantity: number;
+  unit: MealUnit;
   /** AI estimate confidence 0-1; null for database and manual items. */
   aiConfidence: number | null;
 }
@@ -86,10 +115,17 @@ export interface DayMeals {
   consumed: Nutrition;
 }
 
+/** Nutrition fields are totals for the whole quantity. */
 export interface MealItemInput {
   id?: string;
   foodId?: string;
-  grams: number;
+  name: string;
+  quantity: number;
+  unit: MealUnit;
+  kcal: number;
+  proteinG: number;
+  carbG: number;
+  fatG: number;
 }
 
 export interface MealInput {
@@ -165,4 +201,49 @@ export function isValidGrams(g: number): boolean {
   if (!Number.isFinite(g)) return false;
   if (g < GRAMS_LIMITS.min || g > GRAMS_LIMITS.max) return false;
   return Math.abs(g * 10 - Math.round(g * 10)) < 1e-9;
+}
+
+/** 0.25-2000 with at most two decimals; float-safe. */
+export function isValidQuantity(q: number): boolean {
+  if (!Number.isFinite(q)) return false;
+  if (q < QUANTITY_LIMITS.min || q > QUANTITY_LIMITS.max) return false;
+  return Math.abs(q * 100 - Math.round(q * 100)) < 1e-9;
+}
+
+/** g and ml nutrition is expressed per 100; other units per 1. */
+export function unitBasis(unit: MealUnit): 1 | 100 {
+  return unit === "g" || unit === "ml" ? 100 : 1;
+}
+
+/** Quantity stepper increment in the UI. */
+export function quantityStep(unit: MealUnit): 10 | 0.5 {
+  return unitBasis(unit) === 100 ? 10 : 0.5;
+}
+
+function scaleBy(n: Nutrition, f: number): Nutrition {
+  return {
+    kcal: Math.round(n.kcal * f + EPS),
+    proteinG: round1(n.proteinG * f),
+    carbG: round1(n.carbG * f),
+    fatG: round1(n.fatG * f),
+  };
+}
+
+/** Nutrition per one unit (per 100 for g/ml) from an item's total. */
+export function perUnit(
+  total: Nutrition,
+  quantity: number,
+  unit: MealUnit,
+): Nutrition {
+  if (!(quantity > 0)) throw new Error("quantity must be greater than 0");
+  return scaleBy(total, unitBasis(unit) / quantity);
+}
+
+/** Item total from per-unit nutrition and a quantity. */
+export function totalFor(
+  per: Nutrition,
+  quantity: number,
+  unit: MealUnit,
+): Nutrition {
+  return scaleBy(per, quantity / unitBasis(unit));
 }

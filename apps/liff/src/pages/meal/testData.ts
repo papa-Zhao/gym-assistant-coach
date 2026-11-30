@@ -22,6 +22,8 @@ export function meal(over: Partial<Meal> = {}): Meal {
         foodId: "f-rice",
         name: "白飯",
         grams: 180,
+        quantity: 180,
+        unit: "g",
         kcal: 234,
         proteinG: 4.9,
         carbG: 50.8,

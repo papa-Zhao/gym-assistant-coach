@@ -374,6 +374,11 @@ def _num(value: float | Decimal) -> str:
     return str(one.quantize(Decimal("1"))) if one == one.to_integral_value() else str(one)
 
 
+def _quantity(value: float | Decimal) -> str:
+    two = Decimal(str(value)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    return format(two.normalize(), "f")
+
+
 def _with_trend_quick_reply(text: str, liff_id: str) -> Message:
     return {
         "type": "text",
@@ -502,7 +507,7 @@ def workout_done(summary: WorkoutSummary, template_name: str | None, liff_id: st
 MEAL_LABELS = {"breakfast": "早餐", "lunch": "午餐", "dinner": "晚餐", "snack": "點心"}
 
 
-def _meal_item_row(name: str, grams: float, kcal: int) -> dict[str, Any]:
+def _meal_item_row(name: str, quantity: float, unit: str, kcal: int) -> dict[str, Any]:
     return {
         "type": "box",
         "layout": "horizontal",
@@ -510,7 +515,7 @@ def _meal_item_row(name: str, grams: float, kcal: int) -> dict[str, Any]:
         "contents": [
             {
                 "type": "text",
-                "text": f"{name} {_num(grams)} g",
+                "text": f"{name} {_quantity(quantity)} {unit}",
                 "size": "sm",
                 "color": TEXT,
                 "wrap": True,
@@ -556,7 +561,9 @@ def meal_draft(meal: Meal, liff_id: str) -> Message:
                         "type": "box",
                         "layout": "vertical",
                         "spacing": "sm",
-                        "contents": [_meal_item_row(i.name, i.grams, i.kcal) for i in meal.items],
+                        "contents": [
+                            _meal_item_row(i.name, i.quantity, i.unit, i.kcal) for i in meal.items
+                        ],
                     },
                     {
                         "type": "box",

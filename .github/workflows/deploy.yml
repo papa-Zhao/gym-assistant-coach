@@ -125,7 +125,7 @@ jobs:
 
   deploy-liff:
     name: Deploy liff to Firebase Hosting
-    needs: gate
+    needs: [gate, deploy-api]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

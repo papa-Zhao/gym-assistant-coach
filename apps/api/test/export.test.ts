@@ -121,6 +121,8 @@ async function seed(db: Db, userId: string, tag: string) {
     foodId: must(food).id,
     name: `品項${tag}`,
     grams: "150",
+    quantity: "150",
+    unit: "g",
     kcal: 150,
     proteinG: "10",
     carbG: "20",
@@ -211,7 +213,15 @@ describe("exportUserData", () => {
     expect(out.meals).toEqual([
       expect.objectContaining({
         mealType: "lunch",
-        items: [expect.objectContaining({ name: "品項A", food: "自訂食物A" })],
+        items: [
+          expect.objectContaining({
+            name: "品項A",
+            food: "自訂食物A",
+            quantity: 150,
+            unit: "g",
+            grams: 150,
+          }),
+        ],
       }),
     ]);
     expect(out.customFoods).toEqual([

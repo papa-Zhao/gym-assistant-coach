@@ -1,14 +1,16 @@
-import { nutritionFor } from "@gac/shared";
-import { eq } from "drizzle-orm";
+import { nutritionFor, type MealItem, type MealItemInput } from "@gac/shared";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { foods, mealItems, meals, users } from "../src/db/schema";
 import {
   MealInputError,
   consumedOn,
+  createDraftMeal,
   createMeal,
   dailyConsumed,
   deleteMeal,
   getMeal,
+  itemEdited,
   listDayMeals,
   searchFoods,
   updateMeal,
@@ -71,11 +73,35 @@ describe("meals repo", () => {
     return { db: t.db, userId, otherId, chicken, nullMacro, rice };
   }
 
-  const per100 = (f: { kcalPer100g: string }) => ({
+  type FoodRow = typeof foods.$inferSelect;
+  const per100 = (f: FoodRow) => ({
     kcal: Number(f.kcalPer100g),
-    proteinG: 23.5,
-    carbG: 0,
-    fatG: 2.1,
+    proteinG: f.proteinPer100g === null ? null : Number(f.proteinPer100g),
+    carbG: f.carbPer100g === null ? null : Number(f.carbPer100g),
+    fatG: f.fatPer100g === null ? null : Number(f.fatPer100g),
+  });
+  /** A database food eaten by weight, as the client sends it. */
+  const foodItem = (f: FoodRow, grams: number): MealItemInput => ({
+    foodId: f.id,
+    name: f.name,
+    quantity: grams,
+    unit: "g",
+    ...nutritionFor(per100(f), grams),
+  });
+  /** Resend a saved item by id, optionally overriding fields. */
+  const same = (
+    i: MealItem,
+    over: Partial<MealItemInput> = {},
+  ): MealItemInput => ({
+    id: i.id,
+    name: i.name,
+    quantity: i.quantity,
+    unit: i.unit,
+    kcal: i.kcal,
+    proteinG: i.proteinG,
+    carbG: i.carbG,
+    fatG: i.fatG,
+    ...over,
   });
 
   describe("searchFoods", () => {
@@ -110,7 +136,170 @@ describe("meals repo", () => {
     });
   });
 
+  describe("itemEdited", () => {
+    const old: MealItem = {
+      id: "i",
+      foodId: null,
+      name: "雞腿便當",
+      grams: null,
+      quantity: 1,
+      unit: "份",
+      kcal: 800,
+      proteinG: 30,
+      carbG: 90,
+      fatG: 25,
+      aiConfidence: 0.7,
+    };
+    const input = (over: Partial<MealItemInput> = {}): MealItemInput => ({
+      name: old.name,
+      quantity: old.quantity,
+      unit: old.unit,
+      kcal: old.kcal,
+      proteinG: old.proteinG,
+      carbG: old.carbG,
+      fatG: old.fatG,
+      ...over,
+    });
+    it.each<[string, Partial<MealItemInput>, boolean]>([
+      ["nothing changed", {}, false],
+      ["renamed", { name: "排骨便當" }, true],
+      ["name differs only by spaces", { name: " 雞腿便當 " }, false],
+      ["kcal off by 2", { kcal: 802 }, true],
+      ["kcal off by 1", { kcal: 801 }, false],
+      ["protein off by 0.5", { proteinG: 30.5 }, true],
+      [
+        "only the quantity changed",
+        { quantity: 2, kcal: 1600, proteinG: 60, carbG: 180, fatG: 50 },
+        false,
+      ],
+      ["unit changed", { unit: "碗" }, true],
+      [
+        "1 to 0.5 scaled",
+        { quantity: 0.5, kcal: 400, proteinG: 15, carbG: 45, fatG: 12.5 },
+        false,
+      ],
+      [
+        "1 to 0.25 scaled",
+        { quantity: 0.25, kcal: 200, proteinG: 7.5, carbG: 22.5, fatG: 6.3 },
+        false,
+      ],
+      [
+        "real kcal change at reduced quantity",
+        { quantity: 0.5, kcal: 450, proteinG: 15, carbG: 45, fatG: 12.5 },
+        true,
+      ],
+    ])("%s", (_label, over, expected) => {
+      expect(itemEdited(old, input(over))).toBe(expected);
+    });
+
+    it.each<[string, MealItem, MealItemInput, boolean]>([
+      [
+        "150 g to 10 g scaled",
+        {
+          ...old,
+          name: "雞胸",
+          unit: "g",
+          quantity: 150,
+          kcal: 248,
+          proteinG: 46.1,
+          carbG: 0,
+          fatG: 3.7,
+        },
+        {
+          name: "雞胸",
+          unit: "g",
+          quantity: 10,
+          kcal: 17,
+          proteinG: 3.1,
+          carbG: 0,
+          fatG: 0.2,
+        },
+        false,
+      ],
+      [
+        "2 to 1 scaled",
+        { ...old, quantity: 2, kcal: 1601, proteinG: 61, carbG: 181, fatG: 51 },
+        {
+          name: old.name,
+          unit: "份",
+          quantity: 1,
+          kcal: 800,
+          proteinG: 30.5,
+          carbG: 90.5,
+          fatG: 25.5,
+        },
+        false,
+      ],
+    ])("%s", (_label, o, i, expected) => {
+      expect(itemEdited(o, i)).toBe(expected);
+    });
+  });
+
+  describe("createDraftMeal", () => {
+    it("stores quantity and unit", async () => {
+      const { db, userId } = await setup();
+      const meal = await createDraftMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [
+            {
+              name: "白飯",
+              quantity: 150,
+              unit: "g",
+              grams: 150,
+              kcal: 248,
+              proteinG: 4,
+              carbG: 55,
+              fatG: 0.5,
+              aiConfidence: 0.8,
+            },
+          ],
+        },
+        "text",
+        NOW,
+      );
+      const read = await getMeal(db, userId, meal.id);
+      expect(read?.items[0]).toMatchObject({
+        quantity: 150,
+        unit: "g",
+        grams: 150,
+      });
+    });
+  });
+
   describe("createMeal", () => {
+    it("keeps the pre-0015 insert shape working (grams only)", async () => {
+      const { db, userId, chicken } = await setup();
+      const meal = await createMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [foodItem(chicken, 150)],
+        },
+        "manual",
+        NOW,
+      );
+      // What the old api does during the deploy window: no quantity, no unit.
+      await db.execute(sql`
+        insert into meal_items (meal_id, position, name, grams, kcal, protein_g, carb_g, fat_g)
+        values (${meal.id}, 5, '舊版雞胸', 120.5, 100, 20, 0, 2)
+      `);
+      const [row] = await db
+        .select()
+        .from(mealItems)
+        .where(eq(mealItems.name, "舊版雞胸"));
+      expect(row).toMatchObject({
+        grams: "120.5",
+        quantity: "120.50",
+        unit: "g",
+      });
+    });
+
     it("computes nutrition from the food", async () => {
       const { db, userId, chicken } = await setup();
       const meal = await createMeal(
@@ -119,7 +308,7 @@ describe("meals repo", () => {
         {
           eatenOn: "2026-10-22",
           mealType: "lunch",
-          items: [{ foodId: chicken.id, grams: 150 }],
+          items: [foodItem(chicken, 150)],
         },
         "manual",
         NOW,
@@ -146,13 +335,47 @@ describe("meals repo", () => {
         {
           eatenOn: "2026-10-22",
           mealType: "snack",
-          items: [{ foodId: nullMacro.id, grams: 100 }],
+          items: [foodItem(nullMacro, 100)],
         },
         "manual",
         NOW,
       );
       expect(must(meal.items[0]).proteinG).toBe(0);
       expect(must(meal.items[0]).kcal).toBe(50);
+    });
+
+    it("stores a manual item without a food link or grams", async () => {
+      const { db, userId } = await setup();
+      const meal = await createMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "snack",
+          items: [
+            {
+              name: "  茶葉蛋 ",
+              quantity: 2,
+              unit: "顆",
+              kcal: 140,
+              proteinG: 12.5,
+              carbG: 1,
+              fatG: 9.5,
+            },
+          ],
+        },
+        "manual",
+        NOW,
+      );
+      expect(must(meal.items[0])).toMatchObject({
+        name: "茶葉蛋",
+        foodId: null,
+        grams: null,
+        aiConfidence: null,
+        quantity: 2,
+        unit: "顆",
+        kcal: 140,
+      });
     });
 
     it("rejects empty, too many and unknown food", async () => {
@@ -167,10 +390,7 @@ describe("meals repo", () => {
           userId,
           {
             ...base,
-            items: Array.from({ length: 31 }, () => ({
-              foodId: chicken.id,
-              grams: 10,
-            })),
+            items: Array.from({ length: 31 }, () => foodItem(chicken, 10)),
           },
           "manual",
           NOW,
@@ -183,7 +403,10 @@ describe("meals repo", () => {
           {
             ...base,
             items: [
-              { foodId: "00000000-0000-0000-0000-000000000000", grams: 10 },
+              {
+                ...foodItem(chicken, 10),
+                foodId: "00000000-0000-0000-0000-000000000000",
+              },
             ],
           },
           "manual",
@@ -194,7 +417,10 @@ describe("meals repo", () => {
         createMeal(
           db,
           userId,
-          { ...base, items: [{ id: "x", grams: 10 }] },
+          {
+            ...base,
+            items: [{ ...foodItem(chicken, 10), id: "x" }],
+          },
           "manual",
           NOW,
         ),
@@ -211,10 +437,7 @@ describe("meals repo", () => {
         {
           eatenOn: "2026-10-22",
           mealType: "lunch",
-          items: [
-            { foodId: s.rice.id, grams: 180 },
-            { foodId: s.chicken.id, grams: 100 },
-          ],
+          items: [foodItem(s.rice, 180), foodItem(s.chicken, 100)],
         },
         "manual",
         NOW,
@@ -233,8 +456,14 @@ describe("meals repo", () => {
         {
           mealType: "dinner",
           items: [
-            { id: rice.id, grams: 90 },
-            { id: chicken.id, grams: 100 },
+            same(rice, {
+              quantity: 90,
+              kcal: rice.kcal / 2,
+              proteinG: rice.proteinG / 2,
+              carbG: rice.carbG / 2,
+              fatG: rice.fatG / 2,
+            }),
+            same(chicken),
           ],
         },
         NOW,
@@ -249,6 +478,152 @@ describe("meals repo", () => {
       expect(must(out!.items[1])).toEqual(chicken);
     });
 
+    it("keeps aiConfidence for a quantity-only change, clears it on an edit", async () => {
+      const { db, userId } = await setup();
+      const draft = await createDraftMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [
+            {
+              name: "雞腿便當",
+              quantity: 1,
+              unit: "份",
+              grams: null,
+              kcal: 205,
+              proteinG: 10,
+              carbG: 20,
+              fatG: 8,
+              aiConfidence: 0.7,
+            },
+          ],
+        },
+        "text",
+        NOW,
+      );
+      const item = must(draft.items[0]);
+      const run = async (over: Partial<MealItemInput>) =>
+        must(
+          (await updateMeal(
+            db,
+            userId,
+            draft.id,
+            { mealType: "lunch", items: [same(item, over)] },
+            NOW,
+          ))!.items[0],
+        );
+      expect((await run({})).aiConfidence).toBe(0.7);
+      expect(
+        (
+          await run({
+            quantity: 2,
+            kcal: 410,
+            proteinG: 20,
+            carbG: 40,
+            fatG: 16,
+          })
+        ).aiConfidence,
+      ).toBe(0.7);
+      expect((await run({ name: "雞腿飯" })).aiConfidence).toBeNull();
+    });
+
+    it("scales grams with quantity for count units and follows quantity for g", async () => {
+      const { db, userId } = await setup();
+      const draft = await createDraftMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [
+            {
+              name: "湯",
+              quantity: 1,
+              unit: "碗",
+              grams: 300,
+              kcal: 100,
+              proteinG: 5,
+              carbG: 10,
+              fatG: 2,
+              aiConfidence: 0.5,
+            },
+          ],
+        },
+        "text",
+        NOW,
+      );
+      const item = must(draft.items[0]);
+      const twice = await updateMeal(
+        db,
+        userId,
+        draft.id,
+        {
+          mealType: "lunch",
+          items: [
+            same(item, {
+              quantity: 2,
+              kcal: 200,
+              proteinG: 10,
+              carbG: 20,
+              fatG: 4,
+            }),
+          ],
+        },
+        NOW,
+      );
+      expect(must(twice!.items[0]).grams).toBe(600);
+      const inGrams = await updateMeal(
+        db,
+        userId,
+        draft.id,
+        {
+          mealType: "lunch",
+          items: [same(item, { quantity: 250, unit: "g" })],
+        },
+        NOW,
+      );
+      expect(must(inGrams!.items[0]).grams).toBe(250);
+    });
+
+    it("stores null grams when the unit changes to a non-g unit", async () => {
+      const { db, userId } = await setup();
+      const draft = await createDraftMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [
+            {
+              name: "湯",
+              quantity: 1,
+              unit: "份",
+              grams: 300,
+              kcal: 100,
+              proteinG: 5,
+              carbG: 10,
+              fatG: 2,
+              aiConfidence: 0.5,
+            },
+          ],
+        },
+        "text",
+        NOW,
+      );
+      const item = must(draft.items[0]);
+      expect(item.grams).toBe(300);
+      const out = await updateMeal(
+        db,
+        userId,
+        draft.id,
+        { mealType: "lunch", items: [same(item, { unit: "碗" })] },
+        NOW,
+      );
+      expect(must(out!.items[0])).toMatchObject({ unit: "碗", grams: null });
+    });
+
     it("deletes omitted items and adds new foods", async () => {
       const { db, userId, meal, nullMacro } = await twoItemMeal();
       const out = await updateMeal(
@@ -257,10 +632,7 @@ describe("meals repo", () => {
         meal.id,
         {
           mealType: "lunch",
-          items: [
-            { foodId: nullMacro.id, grams: 200 },
-            { id: must(meal.items[1]).id, grams: 100 },
-          ],
+          items: [foodItem(nullMacro, 200), same(must(meal.items[1]))],
         },
         NOW,
       );
@@ -282,7 +654,7 @@ describe("meals repo", () => {
         meal.id,
         {
           mealType: "lunch",
-          items: [{ id: must(meal.items[0]).id, grams: 180 }],
+          items: [same(must(meal.items[0]))],
         },
         NOW,
       );
@@ -299,7 +671,7 @@ describe("meals repo", () => {
         meal.id,
         {
           mealType: "dinner",
-          items: [{ id: must(meal.items[0]).id, grams: 10 }],
+          items: [same(must(meal.items[0]))],
         },
         NOW,
       );
@@ -315,7 +687,7 @@ describe("meals repo", () => {
         {
           eatenOn: "2026-10-22",
           mealType: "snack",
-          items: [{ foodId: chicken.id, grams: 50 }],
+          items: [foodItem(chicken, 50)],
         },
         "manual",
         NOW,
@@ -327,10 +699,7 @@ describe("meals repo", () => {
           meal.id,
           {
             mealType: "dinner",
-            items: [
-              { id: must(meal.items[0]).id, grams: 10 },
-              { id: must(other.items[0]).id, grams: 10 },
-            ],
+            items: [same(must(meal.items[0])), same(must(other.items[0]))],
           },
           NOW,
         ),
@@ -352,7 +721,7 @@ describe("meals repo", () => {
           {
             eatenOn: "2026-10-22",
             mealType,
-            items: [{ foodId: chicken.id, grams: 100 }],
+            items: [foodItem(chicken, 100)],
           },
           "manual",
           at,
@@ -387,7 +756,7 @@ describe("meals repo", () => {
 
     it("keeps dates apart and scopes to the user", async () => {
       const { db, userId, otherId, chicken } = await setup();
-      const items = [{ foodId: chicken.id, grams: 100 }];
+      const items = [foodItem(chicken, 100)];
       await createMeal(
         db,
         userId,
@@ -412,7 +781,7 @@ describe("meals repo", () => {
         {
           eatenOn: "2026-10-22",
           mealType: "lunch",
-          items: [{ foodId: chicken.id, grams: 100 }],
+          items: [foodItem(chicken, 100)],
         },
         "manual",
         NOW,
@@ -429,7 +798,7 @@ describe("meals repo", () => {
       const input = {
         eatenOn: "2026-10-22",
         mealType: "lunch" as const,
-        items: [{ foodId: chicken.id, grams: 100 }],
+        items: [foodItem(chicken, 100)],
       };
       await createMeal(db, userId, input, "manual", NOW);
       const kept = await createMeal(db, otherId, input, "manual", NOW);
@@ -452,7 +821,7 @@ describe("meals repo", () => {
           {
             eatenOn,
             mealType: "lunch",
-            items: [{ foodId: chicken.id, grams }],
+            items: [foodItem(chicken, grams)],
           },
           "manual",
           NOW,

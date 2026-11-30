@@ -2,8 +2,7 @@ import {
   MAX_MEAL_ITEMS,
   MEAL_PHOTO_RETENTION_DAYS,
   MEAL_TYPES,
-  nutritionFor,
-  scaleNutrition,
+  totalFor,
   sumNutrition,
   type DayMeals,
   type Food,
@@ -11,9 +10,11 @@ import {
   type Meal,
   type MealInput,
   type MealItem,
+  type MealItemInput,
   type MealSource,
   type MealStatus,
   type MealType,
+  type MealUnit,
   type Nutrition,
 } from "@gac/shared";
 import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
@@ -21,7 +22,7 @@ import { foods, mealItems, mealPhotos, meals } from "../db/schema";
 import type { Db } from "../users/repo";
 
 type MealInputErrorCode =
-  "unknown_food" | "unknown_item" | "empty" | "too_many";
+  "unknown_food" | "unknown_item" | "invalid_item" | "empty" | "too_many";
 
 /** Typed failure so routes can map it to 400. */
 export class MealInputError extends Error {
@@ -61,7 +62,9 @@ function toItem(r: ItemRow): MealItem {
     id: r.id,
     foodId: r.foodId,
     name: r.name,
-    grams: Number(r.grams),
+    grams: num(r.grams),
+    quantity: Number(r.quantity),
+    unit: r.unit as MealUnit,
     kcal: r.kcal,
     proteinG: Number(r.proteinG),
     carbG: Number(r.carbG),
@@ -230,9 +233,47 @@ type NewItem = Nutrition & {
   id?: string;
   foodId: string | null;
   name: string;
-  grams: number;
+  quantity: number;
+  unit: MealUnit;
+  grams: number | null;
   aiConfidence?: number | null;
 };
+
+/**
+ * True when the user changed what the item is (name, unit or nutrition)
+ * rather than only how much of it was eaten. Compares in total space: the
+ * old totals scaled by the quantity ratio and rounded like stored totals are
+ * the unedited expectation. Kcal may differ by 1 and macros by 0.1 (rounding
+ * slack). Comparing per-unit values would amplify rounding error by basis/q.
+ */
+export function itemEdited(old: MealItem, input: MealItemInput): boolean {
+  if (old.name.trim() !== input.name.trim()) return true;
+  if (old.unit !== input.unit) return true;
+  // Basis 1 unit: totalFor scales the totals by exactly the quantity ratio.
+  const expected = totalFor(old, input.quantity / old.quantity, "份");
+  const tol = 1e-9;
+  return (
+    Math.abs(expected.kcal - input.kcal) > 1 + tol ||
+    Math.abs(expected.proteinG - input.proteinG) > 0.1 + tol ||
+    Math.abs(expected.carbG - input.carbG) > 0.1 + tol ||
+    Math.abs(expected.fatG - input.fatG) > 0.1 + tol
+  );
+}
+
+/** meal_items.grams is numeric(6,1). */
+const GRAMS_COLUMN_MAX = 99999.9;
+
+/** Grams: the quantity itself for g, else the old weight scaled by quantity. */
+function gramsFor(
+  input: MealItemInput,
+  old: MealItem | undefined,
+): number | null {
+  if (input.unit === "g") return input.quantity;
+  if (!old || old.grams === null || old.unit !== input.unit) return null;
+  const scaled =
+    Math.round((old.grams * input.quantity * 10) / old.quantity) / 10;
+  return scaled > GRAMS_COLUMN_MAX ? null : scaled;
+}
 
 /** Validate input and compute the rows to store. Reads only. */
 async function buildItems(
@@ -244,36 +285,48 @@ async function buildItems(
   if (items.length > MAX_MEAL_ITEMS) throw new MealInputError("too_many");
 
   const foodIds = [
-    ...new Set(items.flatMap((i) => (i.id ? [] : i.foodId ? [i.foodId] : []))),
+    ...new Set(items.flatMap((i) => (i.id || !i.foodId ? [] : [i.foodId]))),
   ];
   const foodRows = foodIds.length
-    ? await tx.select().from(foods).where(inArray(foods.id, foodIds))
+    ? await tx
+        .select({ id: foods.id })
+        .from(foods)
+        .where(inArray(foods.id, foodIds))
     : [];
-  const foodById = new Map(foodRows.map((r) => [r.id, toFood(r)]));
+  const knownFoods = new Set(foodRows.map((r) => r.id));
   const existingById = new Map(existing.map((i) => [i.id, i]));
   const used = new Set<string>();
 
   return items.map((input) => {
+    const base = {
+      name: input.name.trim(),
+      quantity: input.quantity,
+      unit: input.unit,
+      kcal: input.kcal,
+      proteinG: input.proteinG,
+      carbG: input.carbG,
+      fatG: input.fatG,
+    };
     if (input.id) {
       const old = existingById.get(input.id);
       if (!old || used.has(old.id)) throw new MealInputError("unknown_item");
       used.add(old.id);
       return {
+        ...base,
         id: old.id,
         foodId: old.foodId,
-        name: old.name,
-        grams: input.grams,
-        aiConfidence: old.aiConfidence,
-        ...scaleNutrition(old, old.grams, input.grams),
+        grams: gramsFor(input, old),
+        aiConfidence: itemEdited(old, input) ? null : old.aiConfidence,
       };
     }
-    const food = input.foodId ? foodById.get(input.foodId) : undefined;
-    if (!food) throw new MealInputError("unknown_food");
+    if (input.foodId && !knownFoods.has(input.foodId)) {
+      throw new MealInputError("unknown_food");
+    }
     return {
-      foodId: food.id,
-      name: food.name,
-      grams: input.grams,
-      ...nutritionFor(food.per100g, input.grams),
+      ...base,
+      foodId: input.foodId ?? null,
+      grams: gramsFor(input, undefined),
+      aiConfidence: null,
     };
   });
 }
@@ -285,7 +338,9 @@ function itemValues(mealId: string, items: NewItem[]) {
     position,
     foodId: it.foodId,
     name: it.name,
-    grams: String(it.grams),
+    grams: it.grams === null ? null : String(it.grams),
+    quantity: String(it.quantity),
+    unit: it.unit,
     kcal: it.kcal,
     proteinG: String(it.proteinG),
     carbG: String(it.carbG),
@@ -414,7 +469,9 @@ export async function mealPhotoKey(
 
 export interface DraftItem extends Nutrition {
   name: string;
-  grams: number;
+  quantity: number;
+  unit: MealUnit;
+  grams: number | null;
   aiConfidence: number;
 }
 

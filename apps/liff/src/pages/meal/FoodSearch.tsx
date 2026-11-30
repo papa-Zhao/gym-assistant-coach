@@ -6,6 +6,8 @@ import { Skeleton } from "../../components/Skeleton";
 
 interface FoodSearchProps {
   onPick: (food: Food) => void;
+  /** Adds a blank item the user fills in by hand. */
+  onManual: () => void;
   /** Called when the session cannot be recovered. */
   onFatal: () => void;
 }
@@ -16,7 +18,7 @@ const MAX_QUERY = 40;
 const FOOD_SOURCE_LINE =
   "資料來源：衛生福利部食品藥物管理署 食品營養成分資料庫";
 
-export function FoodSearch({ onPick, onFatal }: FoodSearchProps) {
+export function FoodSearch({ onPick, onManual, onFatal }: FoodSearchProps) {
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   // Outcome of the latest finished lookup, tagged with the query it answers.
@@ -74,6 +76,13 @@ export function FoodSearch({ onPick, onFatal }: FoodSearchProps) {
           onChange={(e) => onType(e.target.value)}
         />
       </label>
+      <button
+        type="button"
+        className="text-button manual-add"
+        onClick={onManual}
+      >
+        找不到？自己輸入
+      </button>
       {query !== "" && (
         <div className="card list" aria-label="食物列表">
           {failed ? (

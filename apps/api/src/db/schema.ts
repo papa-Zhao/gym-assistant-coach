@@ -7,6 +7,7 @@ import {
   MEAL_SOURCES,
   MEAL_STATUSES,
   MEAL_TYPES,
+  MEAL_UNITS,
   MUSCLE_GROUPS,
   type WorkoutAiAdvice,
 } from "@gac/shared";
@@ -398,14 +399,26 @@ export const mealItems = pgTable(
       onDelete: "set null",
     }),
     name: text("name").notNull(),
-    grams: numeric("grams", { precision: 6, scale: 1 }).notNull(),
+    grams: numeric("grams", { precision: 6, scale: 1 }),
+    quantity: numeric("quantity", { precision: 7, scale: 2 }).notNull(),
+    unit: text("unit").notNull().default("g"),
     kcal: integer("kcal").notNull(),
     proteinG: numeric("protein_g", { precision: 6, scale: 1 }).notNull(),
     carbG: numeric("carb_g", { precision: 6, scale: 1 }).notNull(),
     fatG: numeric("fat_g", { precision: 6, scale: 1 }).notNull(),
     aiConfidence: numeric("ai_confidence", { precision: 3, scale: 2 }),
   },
-  (t) => [unique("meal_items_meal_position_unique").on(t.mealId, t.position)],
+  (t) => [
+    unique("meal_items_meal_position_unique").on(t.mealId, t.position),
+    check(
+      "meal_items_unit_check",
+      sql.raw(`"unit" in (${MEAL_UNITS.map((u) => `'${u}'`).join(", ")})`),
+    ),
+    check(
+      "meal_items_quantity_check",
+      sql.raw(`"quantity" between 0.25 and 2000`),
+    ),
+  ],
 );
 
 export const mealPhotos = pgTable(

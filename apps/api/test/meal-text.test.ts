@@ -33,6 +33,11 @@ describe("sanitizeItems", () => {
     expect(out.map((i) => i.grams)).toEqual([1, 2000, 150.6]);
   });
 
+  it("maps grams to quantity in g", () => {
+    const out = sanitizeItems([item({ grams: 550 })]);
+    expect(out[0]).toMatchObject({ quantity: 550, unit: "g", grams: 550 });
+  });
+
   it("drops negative or non-finite nutrition and blank names", () => {
     const out = sanitizeItems([
       item({ kcal: -10 }),

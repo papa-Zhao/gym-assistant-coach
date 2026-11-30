@@ -36,7 +36,7 @@ export interface ApiError {
     | "not_finished"
     | "too_old"
     // Meal input errors (see MealInputErrorCode in the api).
-    | "invalid_grams"
+    | "invalid_item"
     | "unknown_food"
     | "unknown_item"
     | "empty"

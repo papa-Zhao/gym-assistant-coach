@@ -36,6 +36,8 @@ describe("meal photos repo", () => {
             {
               name: "飯",
               grams: 100,
+              quantity: 100,
+              unit: "g",
               kcal: 130,
               proteinG: 2,
               carbG: 28,
