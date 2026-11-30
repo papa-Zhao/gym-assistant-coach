@@ -34,6 +34,7 @@ function Root() {
       pathname={location.pathname}
       search={location.search}
       today={taipeiDate(new Date())}
+      liffId={liffId}
       onClose={() => liff.closeWindow()}
     />
   );

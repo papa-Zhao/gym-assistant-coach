@@ -8,6 +8,8 @@ import {
   aiUsageDaily,
   bodyMetrics,
   cardioEntries,
+  coachSettings,
+  coachStudents,
   consents,
   exercises,
   foods,
@@ -23,6 +25,7 @@ import {
 } from "../db/schema";
 import type { Db } from "./repo";
 
+const FALLBACK_NAME = "LINE 使用者";
 const iso = (d: Date | null) => (d === null ? null : d.toISOString());
 const num = (v: string | null) => (v === null ? null : Number(v));
 
@@ -67,6 +70,9 @@ export async function exportUserData(
     messageRows,
     programRows,
     usageRows,
+    coachRows,
+    studentRows,
+    settingsRows,
   ] = await Promise.all([
     db
       .select({ displayName: users.displayName, createdAt: users.createdAt })
@@ -280,6 +286,34 @@ export async function exportUserData(
       .from(aiUsageDaily)
       .where(eq(aiUsageDaily.userId, userId))
       .orderBy(asc(aiUsageDaily.day), asc(aiUsageDaily.kind)),
+    // Links where this user is the student: the other party is the coach.
+    db
+      .select({
+        otherName: users.displayName,
+        linkedAt: coachStudents.linkedAt,
+        unlinkedAt: coachStudents.unlinkedAt,
+      })
+      .from(coachStudents)
+      .innerJoin(users, eq(users.id, coachStudents.coachUserId))
+      .where(eq(coachStudents.studentUserId, userId)),
+    // Links where this user is the coach: the other party is the student.
+    db
+      .select({
+        otherName: users.displayName,
+        linkedAt: coachStudents.linkedAt,
+        unlinkedAt: coachStudents.unlinkedAt,
+      })
+      .from(coachStudents)
+      .innerJoin(users, eq(users.id, coachStudents.studentUserId))
+      .where(eq(coachStudents.coachUserId, userId)),
+    // The invite code is an access credential, so it is not selected.
+    db
+      .select({
+        selfBookingEnabled: coachSettings.selfBookingEnabled,
+        updatedAt: coachSettings.updatedAt,
+      })
+      .from(coachSettings)
+      .where(eq(coachSettings.coachUserId, userId)),
   ]);
 
   const [user] = account;
@@ -316,6 +350,18 @@ export async function exportUserData(
   const messagesByConversation = groupBy(messageRows, (r) => r.conversationId);
 
   const [profile] = profileRows;
+  const [settings] = settingsRows;
+  const coachLinks = [
+    ...coachRows.map((l) => ({ role: "coach" as const, ...l })),
+    ...studentRows.map((l) => ({ role: "student" as const, ...l })),
+  ]
+    .sort((x, y) => x.linkedAt.getTime() - y.linkedAt.getTime())
+    .map((l) => ({
+      role: l.role,
+      otherName: l.otherName ?? FALLBACK_NAME,
+      linkedAt: l.linkedAt.toISOString(),
+      unlinkedAt: iso(l.unlinkedAt),
+    }));
 
   return {
     exportedAt: now.toISOString(),
@@ -451,5 +497,12 @@ export async function exportUserData(
       })),
     })),
     aiUsage: usageRows,
+    coachLinks,
+    coachSettings: settings
+      ? {
+          selfBookingEnabled: settings.selfBookingEnabled,
+          updatedAt: settings.updatedAt.toISOString(),
+        }
+      : null,
   };
 }

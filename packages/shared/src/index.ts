@@ -10,6 +10,7 @@ export interface HealthResponse {
 
 export * from "./tokens";
 export * from "./auth";
+export * from "./coach";
 export * from "./targets";
 export * from "./profile";
 export * from "./metrics";

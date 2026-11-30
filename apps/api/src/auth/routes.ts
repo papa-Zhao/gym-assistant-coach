@@ -92,7 +92,7 @@ export const authRoutes =
             .code(401)
             .send({ error: "unauthorized" } satisfies ApiError);
         }
-        return { displayName: user.displayName ?? "" };
+        return { displayName: user.displayName ?? "", role: user.role };
       },
     );
 

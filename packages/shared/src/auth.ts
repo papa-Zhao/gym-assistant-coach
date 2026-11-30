@@ -15,8 +15,11 @@ export interface LiffAuthResponse {
   displayName: string;
 }
 
+import type { UserRole } from "./coach";
+
 export interface MeResponse {
   displayName: string;
+  role: UserRole;
 }
 
 export interface ApiError {

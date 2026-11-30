@@ -1,4 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { fileURLToPath } from "node:url";
@@ -19,7 +20,7 @@ export async function createTestDb(): Promise<{
   /** Statements sent to the database since the last reset. */
   statements: { count: number; reset: () => void };
 }> {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { btree_gist } });
   const statements = { count: 0, reset: () => (statements.count = 0) };
   // Count every statement (a query, or a transaction's BEGIN/COMMIT, each once).
   const query = client.query.bind(client);

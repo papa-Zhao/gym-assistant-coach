@@ -1,5 +1,13 @@
 type Route =
-  "profile" | "settings" | "records" | "body" | "workouts" | "workout" | "meal";
+  | "profile"
+  | "settings"
+  | "records"
+  | "body"
+  | "workouts"
+  | "workout"
+  | "meal"
+  | "join"
+  | "coach";
 
 const ROUTES: readonly Route[] = [
   "profile",
@@ -9,6 +17,8 @@ const ROUTES: readonly Route[] = [
   "workouts",
   "workout",
   "meal",
+  "join",
+  "coach",
 ];
 
 /**

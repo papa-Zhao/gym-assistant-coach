@@ -6,6 +6,7 @@ import { newDbStats, withDbStats, type DbStats } from "./db/timing.js";
 import type { AppDeps } from "./deps.js";
 import { apiErrorHandler } from "./http.js";
 import { authRoutes } from "./auth/routes.js";
+import { coachRoutes } from "./coach/routes.js";
 import { profileRoutes } from "./profile/routes.js";
 import { metricsRoutes } from "./metrics/routes.js";
 import { exerciseRoutes } from "./workouts/exercise-routes.js";
@@ -68,10 +69,11 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
     // A plain string would always be echoed; match the request origin instead.
     origin: (origin, cb) => cb(null, origin === deps.corsOrigin),
     // The plugin's default omits PUT and DELETE, which the LIFF app needs.
-    methods: ["GET", "HEAD", "POST", "PUT", "DELETE"],
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
   });
   app.register(authRoutes(deps));
   app.register(profileRoutes(deps));
+  app.register(coachRoutes(deps));
   app.register(metricsRoutes(deps));
   app.register(exerciseRoutes(deps));
   app.register(templateRoutes(deps));
