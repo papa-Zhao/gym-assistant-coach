@@ -1,9 +1,10 @@
 import { randomInt } from "node:crypto";
+import type { UserRole } from "@gac/shared";
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
 
-export type UserRole = "user" | "coach" | "admin";
+export type { UserRole };
 
 const INVITE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const INVITE_LENGTH = 10;

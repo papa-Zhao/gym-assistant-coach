@@ -2,6 +2,7 @@ import {
   CONSENT_DOCS,
   CONSENT_VERSION,
   type SyncUserResponse,
+  type UserRole,
 } from "@gac/shared";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -113,12 +114,20 @@ export async function updateDisplayName(
 export async function findById(
   db: Db,
   userId: string,
-): Promise<{ id: string; displayName: string | null } | null> {
+): Promise<{
+  id: string;
+  displayName: string | null;
+  role: UserRole;
+} | null> {
   const [row] = await db
-    .select({ id: users.id, displayName: users.displayName })
+    .select({
+      id: users.id,
+      displayName: users.displayName,
+      role: users.role,
+    })
     .from(users)
     .where(eq(users.id, userId));
-  return row ?? null;
+  return row ? { ...row, role: row.role as UserRole } : null;
 }
 
 /** The LINE user id for an internal user id, or null. */

@@ -76,7 +76,7 @@ describe("auth", () => {
       headers: { authorization: `Bearer ${body.accessToken}` },
     });
     expect(me.statusCode).toBe(200);
-    expect(me.json()).toEqual({ displayName: "Amy" });
+    expect(me.json()).toEqual({ displayName: "Amy", role: "user" });
   });
 
   it("unknown user gets 403 consent_required", async () => {
