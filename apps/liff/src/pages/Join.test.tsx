@@ -109,4 +109,26 @@ describe("Join", () => {
     fireEvent.click(await screen.findByRole("button", { name: "加入" }));
     expect(await screen.findByText("這是你自己的邀請連結")).toBeInTheDocument();
   });
+
+  it("re-previews on a 409 and shows the switch prompt", async () => {
+    vi.mocked(previewJoin)
+      .mockResolvedValueOnce({
+        coachName: "阿傑",
+        currentCoachName: null,
+        alreadyLinked: false,
+      })
+      .mockResolvedValueOnce({
+        coachName: "阿傑",
+        currentCoachName: "小美",
+        alreadyLinked: false,
+      });
+    vi.mocked(join).mockRejectedValueOnce(new ApiHttpError(409));
+    renderJoin();
+    fireEvent.click(await screen.findByRole("button", { name: "加入" }));
+    expect(
+      await screen.findByText("你目前是小美的學員，要改成阿傑嗎？"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(previewJoin).toHaveBeenCalledTimes(2);
+  });
 });

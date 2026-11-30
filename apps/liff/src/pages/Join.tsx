@@ -60,7 +60,15 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
         setView({ kind: "expired" });
       else if (err instanceof ApiHttpError && err.status === 403)
         setView({ kind: "own" });
-      else setError(failureMessage(err, "沒有成功，請稍後再試。"));
+      else if (err instanceof ApiHttpError && err.status === 409) {
+        // Linked to another coach in the meantime: show the switch prompt.
+        try {
+          setView({ kind: "ready", preview: await previewJoin(code) });
+        } catch (previewErr) {
+          if (isAuthExpired(previewErr)) return onFatal(previewErr);
+          setError(failureMessage(previewErr, "沒有成功，請稍後再試。"));
+        }
+      } else setError(failureMessage(err, "沒有成功，請稍後再試。"));
     } finally {
       setBusy(false);
     }

@@ -7,6 +7,7 @@ import {
   removeStudent,
   rotateInviteCode,
 } from "../../coachApi";
+import { ApiHttpError } from "../../api";
 import { Skeleton } from "../../components/Skeleton";
 import { isAuthExpired } from "../workout/fields";
 import { CoachSettings } from "./CoachSettings";
@@ -121,7 +122,13 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
               }
               onRemove={(userId) =>
                 guard(async () => {
-                  await removeStudent(userId);
+                  try {
+                    await removeStudent(userId);
+                  } catch (err) {
+                    // 404: already unlinked elsewhere; the row should go anyway.
+                    if (!(err instanceof ApiHttpError && err.status === 404))
+                      throw err;
+                  }
                   setData((d) =>
                     d.kind === "ready"
                       ? {

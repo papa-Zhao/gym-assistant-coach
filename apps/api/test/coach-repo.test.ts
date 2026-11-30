@@ -17,7 +17,7 @@ import {
   coachStudents,
   users,
 } from "../src/db/schema";
-import { syncUser } from "../src/users/repo";
+import { requestAccountDeletion, syncUser } from "../src/users/repo";
 import { createTestDb } from "./db";
 
 const NOW = new Date("2026-12-01T00:00:00Z");
@@ -262,5 +262,56 @@ describe("coach repo", () => {
 
   it("unlinkStudent returns false when there is no active link", async () => {
     expect(await unlinkStudent(t.db, C, S1, NOW)).toBe(false);
+  });
+
+  describe("account deletion", () => {
+    const P1 = "[2026-12-03 19:00+08,2026-12-03 20:00+08)";
+    const CF = "[2026-12-04 19:00+08,2026-12-04 20:00+08)";
+    const statuses = async () =>
+      (await t.db.select().from(bookings)).map((b) => b.status).sort();
+    const active = async () =>
+      (await t.db.select().from(coachStudents))
+        .filter((l) => l.unlinkedAt === null)
+        .map((l) => l.studentUserId);
+
+    it("deleting a student unlinks and cancels pending, keeps confirmed", async () => {
+      const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
+      await joinCoach(t.db, inviteCode, S1, false, NOW);
+      await insertBooking(C, S1, P1, "pending");
+      await insertBooking(C, S1, CF, "confirmed");
+      await requestAccountDeletion(t.db, S1, NOW);
+      expect(await active()).toEqual([]);
+      expect(await statuses()).toEqual(["cancelled", "confirmed"]);
+      const [b] = await t.db
+        .select()
+        .from(bookings)
+        .where(eq(bookings.status, "cancelled"));
+      expect(b?.cancelledBy).toBe("coach");
+    });
+
+    it("deleting a coach unlinks all their students; twice is fine", async () => {
+      const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
+      await joinCoach(t.db, inviteCode, S1, false, NOW);
+      await joinCoach(t.db, inviteCode, S2, false, NOW);
+      await insertBooking(C, S2, P1, "pending");
+      await requestAccountDeletion(t.db, C, NOW);
+      await requestAccountDeletion(t.db, C, new Date(NOW.getTime() + 1000));
+      expect(await active()).toEqual([]);
+      expect(await statuses()).toEqual(["cancelled"]);
+      const links = await t.db.select().from(coachStudents);
+      expect(links.every((l) => l.unlinkedAt?.getTime() === NOW.getTime())).toBe(
+        true,
+      );
+    });
+
+    it("currentCoachName ignores a deleted coach", async () => {
+      const a = await getOrCreateCoachSettings(t.db, C, NOW);
+      const b = await getOrCreateCoachSettings(t.db, C2, NOW);
+      await joinCoach(t.db, a.inviteCode, S1, false, NOW);
+      await t.db.update(users).set({ status: "deleted" }).where(eq(users.id, C));
+      expect(
+        (await findInvite(t.db, b.inviteCode, S1))?.currentCoachName,
+      ).toBeNull();
+    });
   });
 });

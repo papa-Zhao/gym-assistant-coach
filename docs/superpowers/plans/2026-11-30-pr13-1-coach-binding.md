@@ -415,6 +415,10 @@ update users set role = 'coach' where id in (…);
   - `unlinkInTx` 統一處理兩件事：填上 `unlinked_at`，以及把雙方之間的 pending 改成 cancelled。
   - 學員重新加入同一位教練時，舊的那筆 `(coach, student)` 會被復用，用的是 `ON CONFLICT DO UPDATE`；`linked_at` 會更新成新的時間。
   - 同時兩次加入撞到 unique index（23505）時，會回傳 `already_linked` 或 `needs_replace`。這個分支在 PGlite 測不到，因為 PGlite 只有單一連線。
+- **帳號刪除與空時段**
+  - `requestAccountDeletion` 現在在同一個 transaction 裡，把該使用者（不論是教練或學員）所有有效的綁定填上 `unlinked_at`，並用 `unlinkInTx` 取消雙方之間的 pending 預約（`cancelled_by = 'coach'`）。confirmed 預約不動，可重複呼叫。
+  - `findActiveLink` 會略過教練帳號已刪除的綁定，所以 `currentCoachName` 不會顯示已刪除的教練。
+  - `bookings` 新增 CHECK `bookings_during_not_empty`（`NOT isempty("during")`），已併入尚未上線的 `0015`，沒有另開 `0016`。
 - **API**
   - Fastify 預設的 Ajv 遇到多餘欄位只會默默刪掉，不會報錯。所以 PATCH `/coach/settings` 和 POST `/join/:code` 另外加了 `maxProperties: 1`，多餘欄位會回 400。其他舊路由還是默默刪掉。
   - CORS 多開了 `PATCH`。
@@ -427,7 +431,6 @@ update users set role = 'coach' where id in (…);
   - `apps/liff/preview/` 沒有進版控，裡面有 `?page=coach`、`?page=join&code=…` 的假資料。
 - **之後再處理的小問題**（審查時記下的 minor，不影響功能）
   - 簡單的 CHECK constraint 沒有測試。
-  - 沒有擋空的 `during` 範圍。
   - `role` 有兩處未檢查的型別轉型。
   - 匯出的 `coachLinks` 排序沒有次要排序鍵。
   - QR code 產生失敗、`getMe` 失敗、移除失敗時錯誤訊息的位置，這幾條路徑沒有測試。
@@ -440,3 +443,4 @@ update users set role = 'coach' where id in (…);
 - 寫入 `bookings` 時，要記得填 `coach_name` 和 `student_name` 的快照。這兩欄是 not null。
 - PR 11.2（把手）的 migration 改用 `0016`。
 - `bookings` 的兩條 exclusion constraint 只存在 SQL 裡。修改 schema 後執行 `db:generate` 時，要檢查產生的 SQL 有沒有想刪掉它們。
+- PR 13.3 必須在帳號刪除時取消該使用者 confirmed 的預約（`requestAccountDeletion` 目前只處理 pending）；PR 13.5 要通知另一方。

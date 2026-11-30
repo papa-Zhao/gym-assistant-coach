@@ -14,6 +14,7 @@ import {
   rotateInviteCode,
   setSelfBooking,
 } from "../../coachApi";
+import { ApiHttpError } from "../../api";
 import { CoachHome } from "./CoachHome";
 
 vi.mock("../../coachApi", () => ({
@@ -98,6 +99,18 @@ describe("CoachHome", () => {
     expect(
       screen.getByText("還沒有學員，把上面的連結傳給學員吧"),
     ).toBeInTheDocument();
+  });
+
+  it("treats a 404 on remove as already gone", async () => {
+    vi.mocked(removeStudent).mockRejectedValue(new ApiHttpError(404));
+    renderHome();
+    expect(await screen.findByText("小明")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "移除" }));
+    fireEvent.click(
+      within(screen.getByRole("group")).getByRole("button", { name: "移除" }),
+    );
+    await waitFor(() => expect(screen.queryByText("小明")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("copies the invite link", async () => {

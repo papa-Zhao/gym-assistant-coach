@@ -73,3 +73,5 @@ ALTER TABLE "bookings" ADD CONSTRAINT "bookings_coach_no_overlap"
 ALTER TABLE "bookings" ADD CONSTRAINT "bookings_student_no_overlap"
   EXCLUDE USING gist ("student_user_id" WITH =, "during" WITH &&)
   WHERE ("status" IN ('pending', 'confirmed'));
+--> statement-breakpoint
+ALTER TABLE "bookings" ADD CONSTRAINT "bookings_during_not_empty" CHECK (not isempty("bookings"."during"));

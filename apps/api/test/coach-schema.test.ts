@@ -157,4 +157,16 @@ describe("coach booking schema", () => {
     expect(row.studentUserId).toBeNull();
     expect(row.studentName).toBe("Student");
   });
+
+  it("rejects an empty booking range", async () => {
+    for (const during of [
+      "empty",
+      "[2026-12-03 19:00+08,2026-12-03 19:00+08)",
+    ]) {
+      await expectConstraint(
+        insertBooking({ coach: C, student: S1, during, status: "pending" }),
+        "bookings_during_not_empty",
+      );
+    }
+  });
 });

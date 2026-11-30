@@ -4,9 +4,10 @@ import {
   type SyncUserResponse,
   type UserRole,
 } from "@gac/shared";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { consents, users } from "../db/schema";
+import { unlinkInTx } from "../coach/repo";
+import { coachStudents, consents, users } from "../db/schema";
 
 export type Db = PgDatabase<PgQueryResultHKT>;
 
@@ -59,16 +60,38 @@ export async function requestAccountDeletion(
   userId: string,
   now: Date,
 ): Promise<void> {
-  // Rewriting the LINE id detaches the account at once: a later message from
-  // the same LINE user creates a fresh account instead of reviving this one.
-  await db
-    .update(users)
-    .set({
-      status: "deleted",
-      deletedAt: now,
-      lineUserId: sql`'deleted:' || ${users.id}`,
-    })
-    .where(and(eq(users.id, userId), ne(users.status, "deleted")));
+  await db.transaction(async (tx) => {
+    // Rewriting the LINE id detaches the account at once: a later message from
+    // the same LINE user creates a fresh account instead of reviving this one.
+    await tx
+      .update(users)
+      .set({
+        status: "deleted",
+        deletedAt: now,
+        lineUserId: sql`'deleted:' || ${users.id}`,
+      })
+      .where(and(eq(users.id, userId), ne(users.status, "deleted")));
+    // Links end with the account; pending bookings go with them. Confirmed
+    // bookings are left to the booking flow (PR 13.3).
+    const links = await tx
+      .select({
+        coachUserId: coachStudents.coachUserId,
+        studentUserId: coachStudents.studentUserId,
+      })
+      .from(coachStudents)
+      .where(
+        and(
+          isNull(coachStudents.unlinkedAt),
+          or(
+            eq(coachStudents.coachUserId, userId),
+            eq(coachStudents.studentUserId, userId),
+          ),
+        ),
+      );
+    for (const l of links) {
+      await unlinkInTx(tx, l.coachUserId, l.studentUserId, now);
+    }
+  });
 }
 
 export async function findByLineUserId(

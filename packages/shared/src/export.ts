@@ -23,6 +23,7 @@ export interface DataExport {
   aiUsage: { day: string; kind: string; count: number }[];
   /** Links as student or coach, past ones included. */
   coachLinks: {
+    /** The OTHER party's role: "coach" means the exported user is the student. */
     role: "coach" | "student";
     otherName: string;
     linkedAt: string;

@@ -103,10 +103,10 @@ export async function listStudents(
   }));
 }
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Ends the active link and cancels pending bookings between the pair. */
-async function unlinkInTx(
+export async function unlinkInTx(
   tx: Tx,
   coachUserId: string,
   studentUserId: string,
@@ -186,6 +186,7 @@ async function findActiveLink(db: DbOrTx, studentUserId: string) {
       and(
         eq(coachStudents.studentUserId, studentUserId),
         isNull(coachStudents.unlinkedAt),
+        ne(users.status, "deleted"),
       ),
     );
   return current;
