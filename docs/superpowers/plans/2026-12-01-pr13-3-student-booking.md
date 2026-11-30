@@ -386,7 +386,7 @@ git commit -m "feat(liff): student bookings page (my lessons, find slots)"
 
 ## 狀態
 
-- 已實作（2026-12-02），分支 `pr13-3-student-booking`，從 `main`（`9b86a9c`）開出，尚未開 PR。
+- 已實作（2026-12-02），分支 `pr13-3-student-booking`，從 `main`（`9b86a9c`）開出，已開 [PR #40](https://github.com/papa-Zhao/gym-assistant-coach/pull/40)。
 - 每個 task 都經過 subagent 實作和獨立審查。LIFF 另外用預覽檢查過：375px 寬、淺色和深色模式，以及預約、時段被約走、取消三個流程。
 - commit：
   - `1ab96a2`、`6d43196`：預約 repo。
