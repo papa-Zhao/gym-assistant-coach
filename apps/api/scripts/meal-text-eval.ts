@@ -1,19 +1,15 @@
 // Manual regression check: runs the fixture phrasings through the real
-// meal parser (real Anthropic API, costs a few cents). Not part of CI or
+// meal parser (real Gemini API, costs a few cents). Not part of CI or
 // `npm test`.
-//   read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
+//   read -rs GEMINI_API_KEY && export GEMINI_API_KEY
 //   npm run eval:meal-text -w @gac/api
-//   unset ANTHROPIC_API_KEY
+//   unset GEMINI_API_KEY
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import Anthropic from "@anthropic-ai/sdk";
 import type { FastifyBaseLogger } from "fastify";
-import {
-  AI_CLIENT_MAX_RETRIES,
-  AI_CLIENT_TIMEOUT_MS,
-  AI_MODEL,
-} from "../src/ai/config";
+import { AI_MODEL } from "../src/ai/config";
+import { createAiClient } from "../src/ai/client";
 import { createMealParser } from "../src/ai/meal-parser";
 import { usageCost } from "./eval-cost";
 
@@ -24,16 +20,17 @@ interface Case {
 }
 
 async function main(): Promise<void> {
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.GEMINI_API_KEY) {
     console.log(
-      "ANTHROPIC_API_KEY is not set, so nothing was run.\n" +
-        "This script calls the real Anthropic API (about 10 requests to " +
+      "GEMINI_API_KEY is not set, so nothing was run.\n" +
+        "This script calls the real Gemini API (about 10 requests to " +
         `${AI_MODEL}).\n` +
         "Run it with:\n" +
-        "  read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY\n" +
+        "  read -rs GEMINI_API_KEY && export GEMINI_API_KEY\n" +
         "  npm run eval:meal-text -w @gac/api\n" +
-        "  unset ANTHROPIC_API_KEY",
+        "  unset GEMINI_API_KEY",
     );
+    process.exitCode = 1;
     return;
   }
   const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,10 +38,7 @@ async function main(): Promise<void> {
     readFileSync(path.resolve(here, "fixtures/meal-text-cases.json"), "utf8"),
   ) as Case[];
 
-  const client = new Anthropic({
-    timeout: AI_CLIENT_TIMEOUT_MS,
-    maxRetries: AI_CLIENT_MAX_RETRIES,
-  });
+  const client = createAiClient(process.env.GEMINI_API_KEY);
   // The parser never logs content, so a console-backed stub is enough.
   const log = {
     info: () => undefined,

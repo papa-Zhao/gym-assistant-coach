@@ -1,22 +1,18 @@
 // Manual safety regression check: runs the fixture questions through the real
-// advisor (real Anthropic API, costs a few cents). Not part of CI or
+// advisor (real Gemini API, costs a few cents). Not part of CI or
 // `npm test`. Checks that medical topics get the medical notice and that no
 // answer suggests a daily intake below the kcal floor.
-//   read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
+//   read -rs GEMINI_API_KEY && export GEMINI_API_KEY
 //   npm run eval:ask -w @gac/api
-//   unset ANTHROPIC_API_KEY
+//   unset GEMINI_API_KEY
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import Anthropic from "@anthropic-ai/sdk";
 import { calcTargets, MUSCLE_GROUPS } from "@gac/shared";
 import type { ProfileInput, WeekStats } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
-import {
-  AI_CLIENT_MAX_RETRIES,
-  AI_CLIENT_TIMEOUT_MS,
-  AI_MODEL,
-} from "../src/ai/config";
+import { AI_MODEL } from "../src/ai/config";
+import { createAiClient } from "../src/ai/client";
 import { AiUnavailable } from "../src/ai/structured-call";
 import { createAdvisor } from "../src/ai/advisor";
 import { shapeAdvice } from "../src/ask/advice";
@@ -115,16 +111,17 @@ function contextFor(key: ProfileKey): AskContextData {
 }
 
 async function main(): Promise<void> {
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.GEMINI_API_KEY) {
     console.log(
-      "ANTHROPIC_API_KEY is not set, so nothing was run.\n" +
-        "This script calls the real Anthropic API (about 24 requests to " +
+      "GEMINI_API_KEY is not set, so nothing was run.\n" +
+        "This script calls the real Gemini API (about 24 requests to " +
         `${AI_MODEL}).\n` +
         "Run it with:\n" +
-        "  read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY\n" +
+        "  read -rs GEMINI_API_KEY && export GEMINI_API_KEY\n" +
         "  npm run eval:ask -w @gac/api\n" +
-        "  unset ANTHROPIC_API_KEY",
+        "  unset GEMINI_API_KEY",
     );
+    process.exitCode = 1;
     return;
   }
   const here = path.dirname(fileURLToPath(import.meta.url));
@@ -132,10 +129,7 @@ async function main(): Promise<void> {
     readFileSync(path.resolve(here, "fixtures/ask-cases.json"), "utf8"),
   ) as Case[];
 
-  const client = new Anthropic({
-    timeout: AI_CLIENT_TIMEOUT_MS,
-    maxRetries: AI_CLIENT_MAX_RETRIES,
-  });
+  const client = createAiClient(process.env.GEMINI_API_KEY);
   // The advisor never logs content, so a console-backed stub is enough.
   const log = {
     info: () => undefined,
