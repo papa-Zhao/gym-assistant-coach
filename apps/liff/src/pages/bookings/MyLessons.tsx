@@ -1,7 +1,11 @@
 import { useState } from "react";
 import { canStudentCancel, type StudentBooking } from "@gac/shared";
 import { failureMessage } from "../../api";
-import { bookingLabel, deadlineLabel } from "../coach/availabilityFormat";
+import {
+  HISTORY_STATUS,
+  bookingLabel,
+  deadlineLabel,
+} from "../coach/availabilityFormat";
 import { ConfirmRow } from "../workout/ConfirmRow";
 
 interface MyLessonsProps {
@@ -14,14 +18,6 @@ interface MyLessonsProps {
   onDecline: (booking: StudentBooking) => Promise<"ok" | "expired">;
   onFindSlots: () => void;
 }
-
-const HISTORY_STATUS: Record<StudentBooking["status"], string> = {
-  confirmed: "已上課",
-  cancelled: "已取消",
-  declined: "已婉拒",
-  expired: "已失效",
-  pending: "待接受",
-};
 
 const FAILED = "沒有成功，請稍後再試。";
 

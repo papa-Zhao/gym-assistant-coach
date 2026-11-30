@@ -1,4 +1,4 @@
-import { taipeiDate, weekdayOf } from "@gac/shared";
+import { taipeiDate, weekdayOf, type BookingStatus } from "@gac/shared";
 
 const WEEKDAY_CHARS = "日一二三四五六";
 
@@ -25,3 +25,12 @@ export function deadlineLabel(instant: string): string {
 export function bookingLabel(startsAt: string): string {
   return `${dateLabel(taipeiDate(new Date(startsAt)))}${timeLabel(startsAt)}`;
 }
+
+/** Status text for a past lesson, shared by the student and coach history. */
+export const HISTORY_STATUS: Record<BookingStatus, string> = {
+  confirmed: "已上課",
+  cancelled: "已取消",
+  declined: "已婉拒",
+  expired: "已失效",
+  pending: "待接受",
+};

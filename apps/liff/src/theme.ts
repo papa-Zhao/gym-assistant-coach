@@ -963,6 +963,46 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
 .history-details { padding: var(--space-2) 0; }
 .history-details summary { min-height: ${minTouchTarget}px; display: flex; align-items: center; padding: 0 var(--space-4); font-weight: 700; cursor: pointer; }
 .history-row { color: var(--color-text-muted); }
+.schedule-page { display: flex; flex-direction: column; gap: var(--space-4); }
+main.with-tab-bar:has(.schedule-fab) { padding-bottom: calc(72px + 52px + var(--space-8) + env(safe-area-inset-bottom, 16px)); }
+.schedule-day { display: flex; flex-direction: column; gap: var(--space-2); }
+.schedule-day h2 { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-caption); font-weight: 700; }
+.schedule-list { list-style: none; margin: 0; padding: 0; }
+.schedule-item + .schedule-item::before { content: ""; display: block; height: 1px; margin: 0 var(--space-4); background: var(--color-border); }
+.schedule-row, .schedule-row:hover, .schedule-row:active, .schedule-row:focus {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: ${minTouchTarget}px;
+  padding: var(--space-2) var(--space-4);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-weight: 400;
+  text-align: left;
+}
+.schedule-time { flex: 0 0 52px; font-weight: 700; }
+.schedule-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.schedule-badge { flex: none; padding: 2px 10px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 700; }
+.schedule-badge.confirmed { background: var(--color-accent-soft); color: var(--color-on-accent-soft); }
+.schedule-badge.pending { border: 1px dashed var(--color-primary); background: transparent; color: var(--color-primary-strong); }
+.schedule-item .confirm-row { margin: 0 var(--space-4) var(--space-3); }
+.schedule-fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(72px + 16px + env(safe-area-inset-bottom, 16px));
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 12px rgba(43, 36, 32, 0.18);
+}
+.schedule-fab svg { width: 18px; height: 18px; }
 .slot-day { display: flex; flex-direction: column; gap: var(--space-2); }
 .slot-day h2 { margin: 0; font-size: var(--font-size-body); }
 .slot-day + .slot-day { margin-top: var(--space-3); }
