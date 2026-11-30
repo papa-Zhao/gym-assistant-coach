@@ -70,7 +70,9 @@ read -rs URL
 printf %s "$URL" | gcloud secrets versions add database-url --project <project-id> --data-file=-
 ```
 
-### Anthropic API key（`anthropic-api-key`）
+### Anthropic API key（`anthropic-api-key`，legacy）
+
+> **Legacy**：PR 13.2 起 AI 改用 Gemini，新程式不再讀 `ANTHROPIC_API_KEY`。此 secret 與 Cloud Run 變數暫時保留，清理 PR 會移除，本節屆時一併刪除。
 
 **【使用者自行操作】** `api` 啟動時需要 `ANTHROPIC_API_KEY`（以 `latest` 掛載 `anthropic-api-key`），secret 沒有版本時 revision 無法啟動。完整 `terraform apply` 會同時更新 api 的 Cloud Run template，所以必須先只建立 secret、寫入金鑰，之後才做完整 apply。順序：
 
@@ -96,6 +98,36 @@ printf %s "$URL" | gcloud secrets versions add database-url --project <project-i
 
 4. 到 Anthropic console 設定每月用量上限。
 5. 合併使用它的 PR。
+
+### Gemini API key（`gemini-api-key`）
+
+**【使用者自行操作】** PR 13.2 起 `api` 以 `GEMINI_API_KEY`（以 `latest` 掛載 `gemini-api-key`）呼叫 Gemini。secret 沒有版本時 revision 無法啟動，所以必須依下列順序進行。
+
+> **必須使用付費等級**：Gemini API 免費等級的資料可能被用於改進 Google 產品，本專案會送出使用者的餐點照片與對話，**不可使用免費等級**。API key 必須來自已開啟計費的 GCP 專案。
+
+1. 在 Google AI Studio 用**已開啟計費**的 GCP 專案建立 API key（付費等級；免費等級的資料可能被用於改進產品，不可使用）。
+2. 只建立 secret 與存取權限（targeted apply）：
+
+   ```sh
+   terraform -chdir=infra apply \
+     -target=google_secret_manager_secret.gemini_api_key \
+     -target=google_secret_manager_secret_iam_member.api_gemini_api_key
+   ```
+
+3. 寫入金鑰。腳本會用 `read -rs` 提示輸入（不顯示、不進 shell 歷史），並經 stdin 傳給 Secret Manager：
+
+   ```sh
+   infra/scripts/set-gemini-key.sh <project-id>
+   ```
+
+4. 完整 apply（Cloud Run 這時會同時有 `GEMINI_API_KEY` 與 `ANTHROPIC_API_KEY` 兩個變數）：
+
+   ```sh
+   terraform -chdir=infra apply
+   ```
+
+5. 之後才合併 PR 13.2，讓 deploy 跑。
+6. 在 Cloud Billing 設預算警示（見第 11 節）。
 
 ## 5. GitHub secret
 
@@ -204,15 +236,17 @@ gcloud scheduler jobs run daily --location=asia-southeast1
    - bot 的 webhook 處理失敗也回 200，所以 bot 的問題主要看 ERROR log。
    - 問題解決後警示會自動關閉（最晚 30 分鐘）。
 
-## 11. Anthropic 用量上限
+## 11. Gemini 用量與預算警示
 
 **【使用者自行操作】**
 
-1. 登入 <https://console.anthropic.com>，到 **Settings → Limits**。
-2. 在每月花費上限（spend limit）設 **US$20**（估算每個活躍使用者約 US$0.2/月，約 100 人的量）。若專案用的是獨立 workspace，也可以在 **Settings → Workspaces →（該 workspace）→ Limits** 設同樣的上限。
-3. 若有用量通知（email notification）選項，設在 US$10。
-4. 超過上限時 Anthropic 會拒絕請求。api 會回「AI 暫時忙不過來」，使用者其他功能照常。要恢復，就調高上限或等下個月。
-5. 實際選單名稱以 Console 畫面為準。設定完在 PR 留言回報「已設定」。
+1. 確認 API key 所屬的 GCP 專案已開啟計費（付費等級）。免費等級的資料可能被用於改進 Google 產品，不可使用。
+2. 登入 <https://console.cloud.google.com/billing>，選擇帳單帳戶，到 **預算與快訊（Budgets & alerts）**。
+3. 建立預算，範圍限定 **Generative Language API**（Gemini API）的服務，金額建議 **US$20**（約 100 人的量）；通知門檻設 50%、100%、預測 100%，收件人包含自己。
+4. 預算只會發警示、不會自動停用 API。收到警示後，到 Google AI Studio 或 Cloud 主控台查看用量，必要時調降或停用 API key。
+5. 每日次數限制在程式內（photo 10、text 20、chat 20），可限制單一使用者的用量。
+6. 超過配額或 Gemini 暫時不可用時，api 會回「AI 暫時忙不過來」，使用者其他功能照常。
+7. 實際選單名稱以 Console 畫面為準。設定完在 PR 留言回報「已設定」。
 
 ## 疑難排解
 
