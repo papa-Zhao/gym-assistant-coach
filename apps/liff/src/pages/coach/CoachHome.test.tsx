@@ -1,0 +1,172 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  getCoachSettings,
+  getCoachStudents,
+  getMe,
+  removeStudent,
+  rotateInviteCode,
+  setSelfBooking,
+} from "../../coachApi";
+import { CoachHome } from "./CoachHome";
+
+vi.mock("../../coachApi", () => ({
+  getMe: vi.fn(),
+  getCoachSettings: vi.fn(),
+  setSelfBooking: vi.fn(),
+  rotateInviteCode: vi.fn(),
+  getCoachStudents: vi.fn(),
+  removeStudent: vi.fn(),
+}));
+vi.mock("qrcode", () => ({
+  default: { toString: vi.fn(async () => "<svg></svg>") },
+}));
+
+const LINK = "https://liff.line.me/LIFF123/join?code=CODE1";
+
+describe("CoachHome", () => {
+  const onFatal = vi.fn();
+
+  beforeEach(() => {
+    for (const fn of [
+      getMe,
+      getCoachSettings,
+      setSelfBooking,
+      rotateInviteCode,
+      getCoachStudents,
+      removeStudent,
+    ])
+      vi.mocked(fn).mockReset();
+    onFatal.mockReset();
+    vi.mocked(getMe).mockResolvedValue({ displayName: "教練", role: "coach" });
+    vi.mocked(getCoachSettings).mockResolvedValue({
+      selfBookingEnabled: true,
+      inviteCode: "CODE1",
+    });
+    vi.mocked(getCoachStudents).mockResolvedValue({
+      students: [
+        { userId: "u1", displayName: "小明", linkedAt: "2026-11-05T02:00:00Z" },
+      ],
+    });
+  });
+
+  const renderHome = () =>
+    render(<CoachHome liffId="LIFF123" onFatal={onFatal} />);
+
+  it("shows the coach-only message for role user and does not call coach endpoints", async () => {
+    vi.mocked(getMe).mockResolvedValue({ displayName: "x", role: "user" });
+    renderHome();
+    expect(
+      await screen.findByText("這個頁面只有教練能使用"),
+    ).toBeInTheDocument();
+    expect(getCoachSettings).not.toHaveBeenCalled();
+    expect(getCoachStudents).not.toHaveBeenCalled();
+  });
+
+  it("defaults to the students tab and switches tabs", async () => {
+    renderHome();
+    const tab = await screen.findByRole("button", { name: "學員" });
+    expect(tab).toHaveAttribute("aria-current", "page");
+    fireEvent.click(screen.getByRole("button", { name: "行程" }));
+    expect(screen.getByText("排課與行程即將推出")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "行程" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("lists students and removes one after confirmation", async () => {
+    vi.mocked(removeStudent).mockResolvedValue(undefined);
+    renderHome();
+    expect(await screen.findByText("小明")).toBeInTheDocument();
+    expect(screen.getByText("加入於 11/5")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "移除" }));
+    expect(
+      screen.getByText("移除後他的待接受邀請會一併取消"),
+    ).toBeInTheDocument();
+    expect(removeStudent).not.toHaveBeenCalled();
+    const group = screen.getByRole("group");
+    fireEvent.click(within(group).getByRole("button", { name: "移除" }));
+    await waitFor(() => expect(removeStudent).toHaveBeenCalledWith("u1"));
+    await waitFor(() => expect(screen.queryByText("小明")).toBeNull());
+    expect(
+      screen.getByText("還沒有學員，把上面的連結傳給學員吧"),
+    ).toBeInTheDocument();
+  });
+
+  it("copies the invite link", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    renderHome();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "複製邀請連結" }),
+    );
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(LINK));
+    expect(await screen.findByText("已複製")).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "邀請連結 QR code" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the link text when copying fails", async () => {
+    Object.assign(navigator, {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error("no")) },
+    });
+    renderHome();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "複製邀請連結" }),
+    );
+    expect(await screen.findByText(LINK)).toBeInTheDocument();
+  });
+
+  it("rotates the invite link after confirmation", async () => {
+    vi.mocked(rotateInviteCode).mockResolvedValue({
+      selfBookingEnabled: true,
+      inviteCode: "CODE2",
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    renderHome();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "重新產生連結" }),
+    );
+    expect(
+      screen.getByText("舊的連結會失效，已加入的學員不受影響"),
+    ).toBeInTheDocument();
+    expect(rotateInviteCode).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "確定" }));
+    await waitFor(() => expect(rotateInviteCode).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(
+        screen.queryByText("舊的連結會失效，已加入的學員不受影響"),
+      ).toBeNull(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "複製邀請連結" }));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        "https://liff.line.me/LIFF123/join?code=CODE2",
+      ),
+    );
+  });
+
+  it("toggles self booking via setSelfBooking(false)", async () => {
+    vi.mocked(setSelfBooking).mockResolvedValue({
+      selfBookingEnabled: false,
+      inviteCode: "CODE1",
+    });
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "設定" }));
+    const sw = screen.getByRole("switch", { name: "學員可自行預約" });
+    expect(sw).toBeChecked();
+    expect(screen.getByText("關閉後，學員只能由你排課")).toBeInTheDocument();
+    fireEvent.click(sw);
+    await waitFor(() => expect(setSelfBooking).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(sw).not.toBeChecked());
+  });
+});

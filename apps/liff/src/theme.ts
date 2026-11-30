@@ -803,5 +803,48 @@ a.back-link + h1 { margin-top: 0; }
 .discard-zone .confirm-row { align-self: stretch; }
 .discard-zone button.discard-button { min-height: ${minTouchTarget}px; margin: 0; }
 .draft-badge { margin-right: var(--space-1); }
+
+/* Coach pages */
+main.with-tab-bar { padding-bottom: calc(72px + var(--space-6) + env(safe-area-inset-bottom, 16px)); }
+.tab-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  padding-bottom: env(safe-area-inset-bottom, 16px);
+}
+.tab-bar button {
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+.tab-bar button[aria-current="page"] { color: var(--color-primary); font-weight: 700; }
+.invite-card { align-items: stretch; }
+.qr {
+  align-self: center;
+  box-sizing: border-box;
+  width: 160px;
+  height: 160px;
+  padding: var(--space-2);
+  background: #fff;
+  border-radius: var(--radius-sm);
+}
+.invite-link { overflow-wrap: anywhere; user-select: all; }
+.student-row { gap: var(--space-3); }
+.student-row + .student-row, .list .confirm-row + .student-row, .student-row + .confirm-row {
+  border-top: 1px solid var(--color-border);
+}
+.list .confirm-row { padding: var(--space-3) 0; }
+button.text-danger { background: transparent; color: var(--color-danger); padding: 0 var(--space-2); font-weight: 400; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: ${minTouchTarget}px; }
+.switch-row input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--color-primary); }
 `;
 }

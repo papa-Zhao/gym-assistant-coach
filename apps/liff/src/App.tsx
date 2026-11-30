@@ -6,7 +6,9 @@ import { Splash } from "./components/Splash";
 import { BodyMetrics } from "./pages/BodyMetrics";
 import { Profile } from "./pages/Profile";
 import { Records } from "./pages/Records";
+import { Join } from "./pages/Join";
 import { Settings } from "./pages/Settings";
+import { CoachHome } from "./pages/coach/CoachHome";
 import { MealEdit } from "./pages/meal/MealEdit";
 import { WorkoutHistory } from "./pages/WorkoutHistory";
 import { WorkoutHome } from "./pages/workout/WorkoutHome";
@@ -18,6 +20,8 @@ interface AppProps {
   search?: string;
   /** Taipei calendar date (`YYYY-MM-DD`) used for age and target maths. */
   today: string;
+  /** LIFF id, used to build invite links. */
+  liffId?: string;
   onClose: () => void;
 }
 
@@ -26,6 +30,7 @@ export function App({
   pathname,
   search = "",
   today,
+  liffId = "",
   onClose,
 }: AppProps) {
   // `failure` holds the error a page gave up on (null until then).
@@ -70,6 +75,16 @@ export function App({
         }
         case "workout":
           return <WorkoutHome onFatal={onFatal} onClose={onClose} />;
+        case "join":
+          return (
+            <Join
+              code={new URLSearchParams(search).get("code")}
+              onClose={onClose}
+              onFatal={onFatal}
+            />
+          );
+        case "coach":
+          return <CoachHome liffId={liffId} onFatal={onFatal} />;
       }
       break;
     case "consent_required":
