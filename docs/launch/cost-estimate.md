@@ -20,7 +20,7 @@
 
 | 項目 | 價格 | 來源 |
 |---|---|---|
-| Google `gemini-3.8-flash`（Gemini API 付費等級，**推廣價至 2026-12-31**） | input US$0.75／MTok；output US$3.75／MTok（thinking tokens 算 output）。隱含快取的折扣價未查證，下面保守用 input 價計算 | PR 13.2 計畫（`docs/superpowers/plans/2026-11-30-pr13-2-gemini.md`），2026-11-30 |
+| Google `gemini-3.8-flash`（Gemini API 付費等級，**推廣價至 2026-12-31**） | input US$0.75／MTok；output US$3.75／MTok（thinking tokens 算 output）。隱含快取的折扣價未查證，下面保守用 input 價計算 | <https://ai.google.dev/gemini-api/docs/pricing>（轉址到 <https://aistudio.google.com/docs/pricing>），2026-12-01 查證；頁面寫 2027-01-01 起標準價 input US$1.50、output US$7.50／MTok |
 | Cloud Run（`asia-southeast1`，request-based） | **未確認**：Singapore 應是 Tier 2，US$0.0000336／vCPU-秒、US$0.0000035／GiB-秒、US$0.40／百萬請求；每月免費額度以 Tier 1 金額計（180,000 vCPU-秒、360,000 GiB-秒、200 萬請求），換成 Tier 2 約 128,571 vCPU-秒、257,142 GiB-秒 | <https://cloud.google.com/run/pricing>（官方頁抓不到全文，數字來自搜尋摘要與快取頁） |
 | Neon Free | 每個專案 1 GB 儲存、每月 100 CU-小時；閒置 5 分鐘自動暫停；**CU-小時用完時運算會暫停到下個計費週期** | <https://neon.com/pricing>、<https://neon.com/docs/introduction/plans> |
 | Neon Launch | US$0.106／CU-小時、US$0.35／GB-月，沒有月費下限 | 同上 |
