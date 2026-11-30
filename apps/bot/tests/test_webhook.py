@@ -48,7 +48,7 @@ MEAL = Meal(
     id=MEAL_ID,
     meal_type="lunch",
     status="draft",
-    items=[MealItem("雞腿便當", 600.0, 850)],
+    items=[MealItem("雞腿便當", 600.0, "g", 850)],
     total_kcal=850,
     total_protein_g=35.0,
 )

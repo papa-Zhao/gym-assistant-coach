@@ -262,6 +262,30 @@ def test_log_meal_text_request_and_parse(monkeypatch: pytest.MonkeyPatch) -> Non
     assert client.log_meal_text(USER, "lunch", "x").meal is None
 
 
+def _meal_with_item(**overrides: Any) -> dict[str, Any]:
+    item = {**MEAL_JSON["items"][0], **overrides}
+    return {**MEAL_JSON, "items": [item]}
+
+
+def test_meal_item_with_quantity_unit_and_null_grams_parses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    meal = _meal_with_item(name="茶葉蛋", quantity=2, unit="顆", grams=None)
+    client, _ = _http_client(monkeypatch, {"outcome": "draft", "meal": meal})
+    result = client.log_meal_text(USER, "lunch", "茶葉蛋")
+    assert result.meal is not None
+    item = result.meal.items[0]
+    assert (item.quantity, item.unit, item.grams) == (2.0, "顆", None)
+
+
+def test_meal_item_from_old_api_falls_back_to_grams(monkeypatch: pytest.MonkeyPatch) -> None:
+    client, _ = _http_client(monkeypatch, {"outcome": "draft", "meal": MEAL_JSON})
+    result = client.log_meal_text(USER, "lunch", "雞腿便當")
+    assert result.meal is not None
+    item = result.meal.items[0]
+    assert (item.quantity, item.unit, item.grams) == (600.0, "g", 600.0)
+
+
 def test_log_meal_photo_request_and_parse(monkeypatch: pytest.MonkeyPatch) -> None:
     client, sent = _http_client(monkeypatch, {"outcome": "draft", "meal": MEAL_JSON})
     result = client.log_meal_photo(USER, b"\xff\xd8raw")

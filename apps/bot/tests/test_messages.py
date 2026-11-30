@@ -27,7 +27,7 @@ def _meal(n_items: int = 2, status: str = "draft") -> Meal:
         id="m-1",
         meal_type="lunch",
         status=status,
-        items=[MealItem(f"食物{i}", 100.0 + i, 200 + i) for i in range(n_items)],
+        items=[MealItem(f"食物{i}", 100.0 + i, "g", 200 + i) for i in range(n_items)],
         total_kcal=500,
         total_protein_g=31.5,
     )
@@ -68,6 +68,19 @@ def test_meal_confirmed_texts() -> None:
     assert no_target["text"] == "已記錄！今日已攝取 900 kcal"
     assert "還剩" not in no_target["text"]
     assert no_target["quickReply"]["items"][0]["action"]["label"] == "看今日總覽"
+
+
+def _row_texts(item: MealItem) -> str:
+    meal = Meal("m-1", "lunch", "draft", [item], 100, 1.0)
+    return json.dumps(messages.meal_draft(meal, "1234-abcd"), ensure_ascii=False)
+
+
+def test_meal_item_without_grams_renders_quantity_and_unit() -> None:
+    assert "茶葉蛋 2 顆" in _row_texts(MealItem("茶葉蛋", 2, "顆", 150, None))
+
+
+def test_gram_item_renders_g() -> None:
+    assert "白飯 150 g" in _row_texts(MealItem("白飯", 150, "g", 200, 150))
 
 
 def test_meal_type_menu_has_four_quick_replies() -> None:
