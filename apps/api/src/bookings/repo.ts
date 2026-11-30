@@ -253,6 +253,24 @@ export async function listStudentBookings(
   };
 }
 
+export async function getStudentBooking(
+  db: Db,
+  studentUserId: string,
+  bookingId: string,
+  now: Date,
+): Promise<StudentBooking | null> {
+  const [row] = await db
+    .select(bookingColumns)
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.id, bookingId),
+        eq(bookings.studentUserId, studentUserId),
+      ),
+    );
+  return row ? toBooking(row, now) : null;
+}
+
 export async function cancelStudentBooking(
   db: Db,
   studentUserId: string,

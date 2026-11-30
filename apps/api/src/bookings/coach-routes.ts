@@ -1,0 +1,96 @@
+import type { CoachBooking, CoachBookingsResponse } from "@gac/shared";
+import type { FastifyPluginAsync, FastifyReply } from "fastify";
+import { coachGuards, err } from "../coach/guards";
+import type { AppDeps } from "../deps.js";
+import { apiErrorHandler } from "../http.js";
+import {
+  cancelByCoach,
+  createCoachInvite,
+  listCoachBookings,
+} from "./coach-repo";
+import { INSTANT_PATTERN, isSlotStart } from "./slot-input";
+
+// Fastify's Ajv strips extra properties; maxProperties rejects them first.
+const inviteSchema = {
+  body: {
+    type: "object",
+    required: ["studentUserId", "startsAt"],
+    maxProperties: 2,
+    additionalProperties: false,
+    properties: {
+      studentUserId: { type: "string", format: "uuid" },
+      startsAt: { type: "string", maxLength: 40, pattern: INSTANT_PATTERN },
+    },
+  },
+} as const;
+
+const idSchema = {
+  params: {
+    type: "object",
+    required: ["id"],
+    properties: { id: { type: "string", format: "uuid" } },
+  },
+} as const;
+
+export const coachBookingRoutes =
+  (deps: AppDeps): FastifyPluginAsync =>
+  async (app) => {
+    const { db, now } = deps;
+    app.setErrorHandler(apiErrorHandler);
+    const { coachOnly } = coachGuards(deps);
+    const userId = (req: { coachSessionUserId?: string }) =>
+      req.coachSessionUserId as string;
+
+    app.get(
+      "/coach/bookings",
+      coachOnly,
+      async (req): Promise<CoachBookingsResponse> =>
+        listCoachBookings(db, userId(req), now()),
+    );
+
+    app.post<{ Body: { studentUserId: string; startsAt: string } }>(
+      "/coach/bookings",
+      { ...coachOnly, schema: inviteSchema },
+      async (req, reply): Promise<CoachBooking | FastifyReply> => {
+        if (!isSlotStart(req.body.startsAt)) {
+          return err(reply, 400, "bad_request");
+        }
+        const result = await createCoachInvite(
+          db,
+          userId(req),
+          req.body.studentUserId,
+          req.body.startsAt,
+          now(),
+        );
+        if (result.ok) return reply.code(201).send(result.booking);
+        const reason = result.reason;
+        switch (reason) {
+          case "not_student":
+            return err(reply, 404, "not_found");
+          case "out_of_range":
+            return err(reply, 400, "bad_request");
+          case "slot_taken":
+            return err(reply, 409, "slot_taken");
+          default: {
+            const _exhaustive: never = reason;
+            return _exhaustive;
+          }
+        }
+      },
+    );
+
+    app.delete<{ Params: { id: string } }>(
+      "/coach/bookings/:id",
+      { ...coachOnly, schema: idSchema },
+      async (req, reply) => {
+        const result = await cancelByCoach(
+          db,
+          userId(req),
+          req.params.id,
+          now(),
+        );
+        if (result === "not_found") return err(reply, 404, "not_found");
+        return reply.code(204).send();
+      },
+    );
+  };

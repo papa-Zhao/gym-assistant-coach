@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   cancelStudentBooking,
   createStudentBooking,
+  getStudentBooking,
   insertStudentBooking,
   listStudentBookings,
   respondToInvite,
@@ -411,6 +412,28 @@ describe("bookings repo", () => {
       ),
     ).toBe(false);
   });
+  describe("getStudentBooking", () => {
+    it("returns own booking, null for another student's or unknown id", async () => {
+      await rawBooking({ start: "2026-12-04T11:00:00.000Z" });
+      const [b] = await t.db.select().from(bookings);
+      expect(await getStudentBooking(t.db, S1, b!.id, NOW)).toMatchObject({
+        id: b!.id,
+        coachName: "Coach",
+        status: "confirmed",
+        startsAt: "2026-12-04T11:00:00.000Z",
+      });
+      expect(await getStudentBooking(t.db, S2, b!.id, NOW)).toBeNull();
+      expect(
+        await getStudentBooking(
+          t.db,
+          S1,
+          "00000000-0000-4000-8000-000000000000",
+          NOW,
+        ),
+      ).toBeNull();
+    });
+  });
+
   describe("respondToInvite", () => {
     const START = "2026-12-04T11:00:00.000Z";
 
