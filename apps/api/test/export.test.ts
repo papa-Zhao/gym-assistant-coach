@@ -16,10 +16,16 @@ import {
   mealPhotos,
   meals,
   templateItems,
+  users,
   workoutSessions,
   workoutSets,
   workoutTemplates,
 } from "../src/db/schema";
+import {
+  getOrCreateCoachSettings,
+  joinCoach,
+  unlinkStudent,
+} from "../src/coach/repo";
 import { exportUserData } from "../src/users/export";
 import { recordConsent, syncUser, type Db } from "../src/users/repo";
 import {
@@ -277,6 +283,7 @@ describe("exportUserData", () => {
     const out = await exportUserData(t.db, userId, NOW);
     expect(out.profile).toBeNull();
     expect(out.account.displayName).toBeNull();
+    expect(out.coachSettings).toBeNull();
     for (const key of [
       "consents",
       "bodyMetrics",
@@ -288,9 +295,78 @@ describe("exportUserData", () => {
       "aiConversations",
       "aiPrograms",
       "aiUsage",
+      "coachLinks",
     ] as const) {
       expect(out[key], key).toEqual([]);
     }
+  });
+});
+
+describe("exportUserData coach data", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  it("exports coach links from both sides without the invite code", async () => {
+    const t = await createTestDb();
+    close = t.close;
+    const coach = (await syncUser(t.db, LINE_A, "教練小王")).userId;
+    const student = (await syncUser(t.db, LINE_B, "學員小李")).userId;
+    await t.db.update(users).set({ role: "coach" }).where(eq(users.id, coach));
+    const { inviteCode } = await getOrCreateCoachSettings(t.db, coach, NOW);
+    await joinCoach(t.db, inviteCode, student, false, NOW);
+
+    const studentOut = await exportUserData(t.db, student, NOW);
+    expect(studentOut.coachLinks).toEqual([
+      {
+        role: "coach",
+        otherName: "教練小王",
+        linkedAt: NOW.toISOString(),
+        unlinkedAt: null,
+      },
+    ]);
+    expect(studentOut.coachSettings).toBeNull();
+
+    const coachOut = await exportUserData(t.db, coach, NOW);
+    expect(coachOut.coachLinks).toEqual([
+      {
+        role: "student",
+        otherName: "學員小李",
+        linkedAt: NOW.toISOString(),
+        unlinkedAt: null,
+      },
+    ]);
+    expect(coachOut.coachSettings).toEqual({
+      selfBookingEnabled: true,
+      updatedAt: NOW.toISOString(),
+    });
+    expect(JSON.stringify(coachOut)).not.toContain(inviteCode);
+    expect(JSON.stringify(coachOut)).not.toContain("inviteCode");
+    expect(JSON.stringify(studentOut)).not.toContain(inviteCode);
+  });
+
+  it("keeps unlinked links with their unlinkedAt", async () => {
+    const t = await createTestDb();
+    close = t.close;
+    const coach = (await syncUser(t.db, LINE_A, "教練小王")).userId;
+    const student = (await syncUser(t.db, LINE_B, null)).userId;
+    await t.db.update(users).set({ role: "coach" }).where(eq(users.id, coach));
+    const { inviteCode } = await getOrCreateCoachSettings(t.db, coach, NOW);
+    await joinCoach(t.db, inviteCode, student, false, NOW);
+    const later = new Date("2026-10-23T04:00:00Z");
+    await unlinkStudent(t.db, coach, student, later);
+
+    const out = await exportUserData(t.db, coach, NOW);
+    expect(out.coachLinks).toEqual([
+      {
+        role: "student",
+        otherName: "LINE 使用者",
+        linkedAt: NOW.toISOString(),
+        unlinkedAt: later.toISOString(),
+      },
+    ]);
   });
 });
 

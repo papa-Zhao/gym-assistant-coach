@@ -21,4 +21,13 @@ export interface DataExport {
   aiConversations: Record<string, unknown>[];
   aiPrograms: Record<string, unknown>[];
   aiUsage: { day: string; kind: string; count: number }[];
+  /** Links as student or coach, past ones included. */
+  coachLinks: {
+    role: "coach" | "student";
+    otherName: string;
+    linkedAt: string;
+    unlinkedAt: string | null;
+  }[];
+  /** Coaches only. The invite code is a credential and is left out. */
+  coachSettings: { selfBookingEnabled: boolean; updatedAt: string } | null;
 }
