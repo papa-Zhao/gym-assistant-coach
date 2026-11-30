@@ -386,11 +386,40 @@ git commit -m "feat(liff): student bookings page (my lessons, find slots)"
 
 ## 狀態
 
-- 計畫（2026-12-01），尚未實作。分支 `pr13-3-student-booking`，從 `main`（`9b86a9c`）開出。
+- 已實作（2026-12-02），分支 `pr13-3-student-booking`，從 `main`（`9b86a9c`）開出，尚未開 PR。
+- 每個 task 都經過 subagent 實作和獨立審查。LIFF 另外用預覽檢查過：375px 寬、淺色和深色模式，以及預約、時段被約走、取消三個流程。
+- commit：
+  - `1ab96a2`、`6d43196`：預約 repo。
+  - `1006ecf`：API。
+  - `72e025b`：帳號刪除與資料匯出。
+  - `823fd64`、`15f2ace`：LIFF。
 
 ## 交接備註
 
-（實作完成後填寫）
+- **`apps/api/src/bookings/repo.ts`**
+  - `createStudentBooking` 自己會檢查 14 天上限，條件是 `date > addDays(taipeiDate(now), 13)` 就回 `slot_taken`，因為 `computeSlots` 不負責這個上限。
+  - `expireStalePending(tx, {coachUserId, studentUserId}, now)` 已經 export，13.4 可以直接用。
+    - 每次寫入預約之前，它在同一個 transaction 裡先把該教練或該學員已過期的 `pending` 改成 `expired`（spec §7.2）。
+    - 原因：exclusion constraint 不認得 `expires_at`，過期的 `pending` 會繼續佔住時段。
+  - `insertStudentBooking` 遇到 `23P01` 會轉成 `slot_taken`。目前只測到撞上教練的 constraint；學員那條走同一段程式碼。
+  - 名稱快照的預設值用 `||`，所以空字串也會換成「LINE 使用者」。
+- **`availability-repo.ts`** 已經 export `holdsSlot`、`startMs`、`endMs`、`getStudentHolding`。`/my-coach/availability` 的佔用時段，現在是教練的 `getBusy` 加上學員自己的 `getStudentHolding`。
+- **`bookings/routes.ts`**
+  - `startsAt` 用嚴格的 ISO（含時區）pattern 驗證。原因是 Ajv 會把數字 `12345` 轉成字串 `"12345"`，`Date.parse` 會把它當成西元 12345 年，結果回 500。
+  - 驗證完格式後，再檢查分鐘數是 00 或 30、秒數是 0。
+- **帳號刪除**：`requestAccountDeletion` 用兩條 update 取消未來 `confirmed` 的課，學員那一邊寫 `cancelled_by = 'student'`，教練那一邊寫 `cancelled_by = 'coach'`。13.1 的刪除測試已經改成新的行為。
+- **LIFF**
+  - `Bookings.tsx` 負責拿資料和處理 API 錯誤，`MyLessons`、`FindSlots` 只負責顯示。
+  - 409 的意思依請求不同：POST 是 `slot_taken`，DELETE 是 `too_late`。
+  - 其他錯誤會重新載入資料。只有登入過期才呼叫 `onFatal`；其他載入失敗，畫面上顯示「重新載入」。
+  - 分段按鈕 `.segmented` 在 hover、active、focus 時固定原本的顏色，避免手機點過之後在深色模式變成灰底白字。
+  - `availabilityFormat.ts` 新增 `timeLabel`。
+- **之後再處理的小問題**（審查時記下的 minor）
+  - 23P01 只測到教練那條 constraint。
+  - 建立預約時，除了 `slot_taken` 以外的失敗原因都直接回 403，應該改成逐一列出每種原因。
+  - 「載入失敗」的提示，之後重新載入成功也不會消失。
+  - 「已預約」的提示會一直留著，直到切換分頁。
+  - 有幾個邊界情況沒有測試：正在上課中的課、快照名稱是空的時匯出的預設值、刪除帳號重複執行時未來的課。
 
 ## 下一個 PR 需要知道的事
 
