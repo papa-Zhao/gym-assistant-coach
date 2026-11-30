@@ -2,8 +2,7 @@ import {
   MAX_MEAL_ITEMS,
   MEAL_PHOTO_RETENTION_DAYS,
   MEAL_TYPES,
-  nutritionFor,
-  scaleNutrition,
+  perUnit,
   sumNutrition,
   type DayMeals,
   type Food,
@@ -11,6 +10,7 @@ import {
   type Meal,
   type MealInput,
   type MealItem,
+  type MealItemInput,
   type MealSource,
   type MealStatus,
   type MealType,
@@ -22,7 +22,7 @@ import { foods, mealItems, mealPhotos, meals } from "../db/schema";
 import type { Db } from "../users/repo";
 
 type MealInputErrorCode =
-  "unknown_food" | "unknown_item" | "empty" | "too_many";
+  "unknown_food" | "unknown_item" | "invalid_item" | "empty" | "too_many";
 
 /** Typed failure so routes can map it to 400. */
 export class MealInputError extends Error {
@@ -239,6 +239,34 @@ type NewItem = Nutrition & {
   aiConfidence?: number | null;
 };
 
+/**
+ * True when the user changed what the item is (name, unit or per-unit
+ * nutrition) rather than only how much of it was eaten. Per-unit values are
+ * rounded, so small drift from a changed quantity does not count.
+ */
+export function itemEdited(old: MealItem, input: MealItemInput): boolean {
+  if (old.name.trim() !== input.name.trim()) return true;
+  if (old.unit !== input.unit) return true;
+  const a = perUnit(old, old.quantity, old.unit);
+  const b = perUnit(input, input.quantity, input.unit);
+  return (
+    Math.abs(a.kcal - b.kcal) > 1 ||
+    Math.abs(a.proteinG - b.proteinG) > 0.1 ||
+    Math.abs(a.carbG - b.carbG) > 0.1 ||
+    Math.abs(a.fatG - b.fatG) > 0.1
+  );
+}
+
+/** Grams: the quantity itself for g, else the old weight scaled by quantity. */
+function gramsFor(
+  input: MealItemInput,
+  old: MealItem | undefined,
+): number | null {
+  if (input.unit === "g") return input.quantity;
+  if (!old || old.grams === null) return null;
+  return Math.round((old.grams * input.quantity * 10) / old.quantity) / 10;
+}
+
 /** Validate input and compute the rows to store. Reads only. */
 async function buildItems(
   tx: Db,
@@ -249,36 +277,48 @@ async function buildItems(
   if (items.length > MAX_MEAL_ITEMS) throw new MealInputError("too_many");
 
   const foodIds = [
-    ...new Set(items.flatMap((i) => (i.id ? [] : i.foodId ? [i.foodId] : []))),
+    ...new Set(items.flatMap((i) => (i.id || !i.foodId ? [] : [i.foodId]))),
   ];
   const foodRows = foodIds.length
-    ? await tx.select().from(foods).where(inArray(foods.id, foodIds))
+    ? await tx
+        .select({ id: foods.id })
+        .from(foods)
+        .where(inArray(foods.id, foodIds))
     : [];
-  const foodById = new Map(foodRows.map((r) => [r.id, toFood(r)]));
+  const knownFoods = new Set(foodRows.map((r) => r.id));
   const existingById = new Map(existing.map((i) => [i.id, i]));
   const used = new Set<string>();
 
   return items.map((input) => {
+    const base = {
+      name: input.name.trim(),
+      quantity: input.quantity,
+      unit: input.unit,
+      kcal: input.kcal,
+      proteinG: input.proteinG,
+      carbG: input.carbG,
+      fatG: input.fatG,
+    };
     if (input.id) {
       const old = existingById.get(input.id);
       if (!old || used.has(old.id)) throw new MealInputError("unknown_item");
       used.add(old.id);
       return {
+        ...base,
         id: old.id,
         foodId: old.foodId,
-        name: old.name,
-        grams: input.grams,
-        aiConfidence: old.aiConfidence,
-        ...scaleNutrition(old, old.grams, input.grams),
+        grams: gramsFor(input, old),
+        aiConfidence: itemEdited(old, input) ? null : old.aiConfidence,
       };
     }
-    const food = input.foodId ? foodById.get(input.foodId) : undefined;
-    if (!food) throw new MealInputError("unknown_food");
+    if (input.foodId && !knownFoods.has(input.foodId)) {
+      throw new MealInputError("unknown_food");
+    }
     return {
-      foodId: food.id,
-      name: food.name,
-      grams: input.grams,
-      ...nutritionFor(food.per100g, input.grams),
+      ...base,
+      foodId: input.foodId ?? null,
+      grams: gramsFor(input, undefined),
+      aiConfidence: null,
     };
   });
 }

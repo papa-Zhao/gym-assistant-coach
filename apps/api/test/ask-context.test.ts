@@ -192,7 +192,18 @@ describe("loadAskContext", () => {
         {
           eatenOn,
           mealType: "lunch",
-          items: [{ foodId: food.id, grams: 100 }],
+          items: [
+            {
+              foodId: food.id,
+              name: food.name,
+              quantity: 100,
+              unit: "g",
+              kcal: 120,
+              proteinG: 23.5,
+              carbG: 0,
+              fatG: 2.1,
+            },
+          ],
         },
         "manual",
         now,

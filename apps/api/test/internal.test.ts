@@ -252,7 +252,18 @@ describe("/internal/users", () => {
       {
         eatenOn: "2026-10-19",
         mealType: "lunch",
-        items: [{ foodId: food.id, grams: 200 }],
+        items: [
+          {
+            foodId: food.id,
+            name: food.name,
+            quantity: 200,
+            unit: "g",
+            kcal: 240,
+            proteinG: 10,
+            carbG: 20,
+            fatG: 5,
+          },
+        ],
       },
       "manual",
       new Date(nowIso),
@@ -276,7 +287,18 @@ describe("/internal/users", () => {
         {
           eatenOn,
           mealType: "dinner",
-          items: [{ foodId: food.id, grams: 200 }],
+          items: [
+            {
+              foodId: food.id,
+              name: food.name,
+              quantity: 200,
+              unit: "g",
+              kcal: 240,
+              proteinG: 10,
+              carbG: 20,
+              fatG: 5,
+            },
+          ],
         },
         "manual",
         new Date(nowIso),

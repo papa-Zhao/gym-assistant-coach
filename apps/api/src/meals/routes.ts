@@ -1,14 +1,17 @@
 import {
-  GRAMS_LIMITS,
+  ITEM_LIMITS,
   MAX_MEAL_ITEMS,
   MEAL_TYPES,
-  isValidGrams,
+  MEAL_UNITS,
+  QUANTITY_LIMITS,
+  isValidQuantity,
   taipeiDate,
   type ApiError,
   type DayMeals,
   type Food,
   type MealDetail,
   type MealInput,
+  type MealItemInput,
 } from "@gac/shared";
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { apiErrorHandler } from "../http.js";
@@ -30,8 +33,14 @@ import {
 const uuid = { type: "string", format: "uuid" } as const;
 const mealType = { enum: [...MEAL_TYPES] } as const;
 
-// Exactly one of id (keep an existing item) or foodId (add a new one).
-// Fine decimals are checked in the handler: Ajv multipleOf is float-unsafe.
+// id (keep an existing item) and foodId (database item) are optional but never
+// together; neither means a manual item. Fine decimals are checked in the
+// handler: Ajv multipleOf is float-unsafe.
+const macro = {
+  type: "number",
+  minimum: 0,
+  maximum: ITEM_LIMITS.macroMax,
+} as const;
 const itemsSchema = {
   type: "array",
   minItems: 1,
@@ -39,17 +48,23 @@ const itemsSchema = {
   items: {
     type: "object",
     additionalProperties: false,
-    required: ["grams"],
+    required: ["name", "quantity", "unit", "kcal", "proteinG", "carbG", "fatG"],
     properties: {
       id: uuid,
       foodId: uuid,
-      grams: {
+      name: { type: "string" },
+      quantity: {
         type: "number",
-        minimum: GRAMS_LIMITS.min,
-        maximum: GRAMS_LIMITS.max,
+        minimum: QUANTITY_LIMITS.min,
+        maximum: QUANTITY_LIMITS.max,
       },
+      unit: { enum: [...MEAL_UNITS] },
+      kcal: { type: "number", minimum: 0, maximum: ITEM_LIMITS.kcalMax },
+      proteinG: macro,
+      carbG: macro,
+      fatG: macro,
     },
-    oneOf: [{ required: ["id"] }, { required: ["foodId"] }],
+    not: { required: ["id", "foodId"] },
   },
 } as const;
 
@@ -98,8 +113,24 @@ const updateSchema = {
 const notFound = (reply: FastifyReply) =>
   reply.code(404).send({ error: "not_found" } satisfies ApiError);
 
-const invalidGrams = (reply: FastifyReply) =>
-  reply.code(400).send({ error: "invalid_grams" } satisfies ApiError);
+const invalidItem = (reply: FastifyReply) =>
+  reply.code(400).send({ error: "invalid_item" } satisfies ApiError);
+
+const oneDecimal = (n: number) => Math.abs(n * 10 - Math.round(n * 10)) < 1e-9;
+
+/** Checks the schema cannot express: fine decimals and the trimmed name. */
+function validItem(i: MealItemInput): boolean {
+  const nameLength = Array.from(i.name.trim()).length;
+  return (
+    isValidQuantity(i.quantity) &&
+    Number.isInteger(i.kcal) &&
+    oneDecimal(i.proteinG) &&
+    oneDecimal(i.carbG) &&
+    oneDecimal(i.fatG) &&
+    nameLength >= 1 &&
+    nameLength <= ITEM_LIMITS.nameMax
+  );
+}
 
 /** Maps a typed MealInputError to 400 { error: code }; rethrows the rest. */
 function sendInputError(reply: FastifyReply, err: unknown) {
@@ -107,16 +138,22 @@ function sendInputError(reply: FastifyReply, err: unknown) {
   return reply.code(400).send({ error: err.code } satisfies ApiError);
 }
 
+const NUMERIC_FIELDS = ["quantity", "kcal", "proteinG", "carbG", "fatG"];
+
 /**
- * Ajv coerces "150" to 150 before the schema runs, so reject string grams on
+ * Ajv coerces "150" to 150 before the schema runs, so reject string numbers on
  * the raw body first.
  */
-async function requireNumericGrams(req: FastifyRequest, reply: FastifyReply) {
+async function requireNumericItems(req: FastifyRequest, reply: FastifyReply) {
   const items = (req.body as { items?: unknown } | null)?.items;
   if (!Array.isArray(items)) return;
   for (const item of items) {
-    const grams = (item as { grams?: unknown } | null)?.grams;
-    if (grams !== undefined && typeof grams !== "number") {
+    const rec = (item ?? {}) as Record<string, unknown>;
+    if (
+      NUMERIC_FIELDS.some(
+        (k) => rec[k] !== undefined && typeof rec[k] !== "number",
+      )
+    ) {
       return reply.code(400).send({ error: "bad_request" } satisfies ApiError);
     }
   }
@@ -128,7 +165,7 @@ export const mealRoutes =
     const { db, sessionSecret, now, photoStore } = deps;
     app.setErrorHandler(apiErrorHandler);
     const auth = { onRequest: workoutAuth(db, sessionSecret) };
-    const write = { ...auth, preValidation: requireNumericGrams };
+    const write = { ...auth, preValidation: requireNumericItems };
     const uid = (req: { workoutUserId?: string }) =>
       req.workoutUserId as string;
 
@@ -188,8 +225,8 @@ export const mealRoutes =
       "/meals",
       { ...write, schema: createSchema },
       async (req, reply) => {
-        if (!req.body.items.every((i) => isValidGrams(i.grams))) {
-          return invalidGrams(reply);
+        if (!req.body.items.every(validItem)) {
+          return invalidItem(reply);
         }
         try {
           const meal = await createMeal(
@@ -210,8 +247,8 @@ export const mealRoutes =
       "/meals/:id",
       { ...write, schema: updateSchema },
       async (req, reply) => {
-        if (!req.body.items.every((i) => isValidGrams(i.grams))) {
-          return invalidGrams(reply);
+        if (!req.body.items.every(validItem)) {
+          return invalidItem(reply);
         }
         try {
           const meal = await updateMeal(
