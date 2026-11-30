@@ -110,6 +110,7 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
       )}
       {formOpen && (
         <InviteForm
+          upcoming={data.upcoming}
           onFatal={onFatal}
           onClose={() => setFormOpen(false)}
           onSent={(name) => {

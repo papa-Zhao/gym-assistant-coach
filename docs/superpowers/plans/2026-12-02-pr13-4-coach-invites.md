@@ -438,10 +438,12 @@ git commit -m "feat(liff): coach schedule tab with invite form"
   - 教練行程頁重新載入失敗時，保留原本的清單，上方另外顯示錯誤和「重新載入」。
   - 每一列、每個按鈕的無障礙名稱都會帶上日期時間或學員名字，彼此可以分辨。
   - 名字前後不加空格。
+- **最終審查後的修正**
+  - `cancelByCoach` 的條件改用 `coalesce(holdsSlot(now), false)`，已過期但尚未清除的邀請不能再撤回（回 `not_found`，資料列不變）。
+  - `createCoachInvite` 檢查綁定時用 `FOR SHARE` 鎖住 `coach_students` 那一列，同時進行的解除綁定會等邀請寫完。
+  - 排課表單新增「這個時間你已經有其他課了」的提示：教練自己的即將到來的課和選的 60 分鐘重疊時顯示，只是提示，不擋送出，最後仍以伺服器的 409 為準。
+  - 補上「婉拒別的學員的邀請 → 404，資料列不變」的路由測試。
 - **之後再處理的小問題**（審查時記下的 minor）
-  - 教練可以撤回已過期但尚未清除的邀請，結果會被記成 `cancelled`。
-  - 「婉拒別的學員的邀請」這個情況沒有測試。
-  - 綁定檢查沒有上鎖，和 13.3 一樣是接受的風險。
   - accept、decline 之後讀取回傳資料的那一步不在同一個 transaction 裡。
   - 只剩錯誤訊息時，「待回覆」區塊沒有標題。
   - 分頁列高度 72px 在 CSS 裡寫死了好幾次。
@@ -456,3 +458,8 @@ git commit -m "feat(liff): coach schedule tab with invite form"
     - 學員取消課程時，推給教練。
   - 帳號刪除時取消的課也要推播，但 `cancelled_by` 不可靠，詳見 13.3 的交接說明。
   - 教練行程頁的「上次查看後的變化」和 `schedule_seen_at` 也在 13.5 做。
+  - `reportedStatus` 只在回傳時把過期的 `pending` 當成 `expired`，不會寫回資料庫。所以「上次查看後的變化」如果用 `updated_at > schedule_seen_at` 判斷，會漏掉被延遲判定為過期的邀請。可以對過期未清除的 `pending` 改用 `greatest(updated_at, expires_at)`，或讀取時先清除。
+  - `unlinkInTx`（`apps/api/src/coach/repo.ts`）會取消這對教練、學員之間所有的 `pending`，包含已經過期的；而且學員換教練時也會把 `cancelled_by` 設成 `'coach'`。推播前要先篩 `expires_at > now`，也不要用 `cancelled_by` 推斷收件人。
+  - `cancelByCoach` 只回傳字串，`createCoachInvite` 也沒有回傳學員的 LINE user id。13.5 組推播訊息需要 `.returning(...)` 的資料：學員 id、雙方名字、`startsAt`、原本的狀態。
+  - 已知且是刻意的設計：教練送邀請時收到 409，會讓教練知道這位學員那個時段在別的教練那裡有課。
+  - 延後處理：撤回和接受之間的競爭。學員先接受後，教練才按下確認撤回，會把已確定的課取消。

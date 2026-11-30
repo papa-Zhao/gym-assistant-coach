@@ -5,6 +5,7 @@ import {
   rangeCoveredByRules,
   taipeiDate,
   timeOptions,
+  type CoachBooking,
   type CoachStudent,
   type WeeklyRule,
 } from "@gac/shared";
@@ -13,6 +14,7 @@ import { createInvite, getCoachStudents, getRules } from "../../coachApi";
 import { isAuthExpired } from "../workout/fields";
 
 interface InviteFormProps {
+  upcoming: CoachBooking[];
   onSent: (studentName: string) => void;
   onClose: () => void;
   onFatal: (err?: unknown) => void;
@@ -20,7 +22,12 @@ interface InviteFormProps {
 
 const TIMES = timeOptions().filter((t) => t !== "24:00");
 
-export function InviteForm({ onSent, onClose, onFatal }: InviteFormProps) {
+export function InviteForm({
+  upcoming,
+  onSent,
+  onClose,
+  onFatal,
+}: InviteFormProps) {
   const today = taipeiDate(new Date());
   const [students, setStudents] = useState<CoachStudent[] | null>(null);
   const [rules, setRules] = useState<WeeklyRule[] | null>(null);
@@ -91,6 +98,17 @@ export function InviteForm({ onSent, onClose, onFatal }: InviteFormProps) {
       new Date(Date.parse(startsAt) + 3_600_000).toISOString(),
     );
 
+  // Warning only: the server's 409 stays authoritative (it also knows the
+  // student's other lessons, which the coach cannot see).
+  const slotStart = Date.parse(startsAt);
+  const overlapsOwn =
+    dateValid &&
+    upcoming.some(
+      (b) =>
+        Date.parse(b.startsAt) < slotStart + 3_600_000 &&
+        Date.parse(b.endsAt) > slotStart,
+    );
+
   const submit = async () => {
     setBusy(true);
     setError(null);
@@ -151,6 +169,7 @@ export function InviteForm({ onSent, onClose, onFatal }: InviteFormProps) {
       {outsideRules && (
         <p className="muted">這個時間不在你的每週時段內，仍可排課</p>
       )}
+      {overlapsOwn && <p className="muted">這個時間你已經有其他課了</p>}
       {error && (
         <p className="error-text" role="alert">
           {error}

@@ -191,6 +191,41 @@ describe("CoachSchedule", () => {
     await waitFor(() => expect(createInvite).toHaveBeenCalled());
   });
 
+  it("warns (never blocks) when the slot overlaps one of the coach's own lessons", async () => {
+    const WARN = "這個時間你已經有其他課了";
+    vi.mocked(createInvite).mockResolvedValue(confirmed);
+    vi.mocked(getCoachBookings).mockResolvedValue({
+      upcoming: [
+        booking(
+          "b9",
+          "趙",
+          new Date(`${DATE}T19:00:00+08:00`).toISOString(),
+          "confirmed",
+        ),
+      ],
+      history: [],
+    });
+    const select = await openForm();
+    fireEvent.change(select, { target: { value: "s1" } });
+    fireEvent.change(screen.getByLabelText("日期"), {
+      target: { value: DATE },
+    });
+    const setTime = (v: string) =>
+      fireEvent.change(screen.getByLabelText("時間"), { target: { value: v } });
+    setTime("18:00");
+    expect(screen.queryByText(WARN)).toBeNull();
+    setTime("18:30");
+    expect(screen.getByText(WARN)).toBeInTheDocument();
+    setTime("19:30");
+    expect(screen.getByText(WARN)).toBeInTheDocument();
+    setTime("20:00");
+    expect(screen.queryByText(WARN)).toBeNull();
+    setTime("19:00");
+    expect(screen.getByText(WARN)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "送出邀請" }));
+    await waitFor(() => expect(createInvite).toHaveBeenCalled());
+  });
+
   it("hint waits for rules, hides inside rules, and stays hidden if rules fail", async () => {
     const HINT = "這個時間不在你的每週時段內，仍可排課";
     let resolve!: (v: { rules: WeeklyRule[]; conflicts: [] }) => void;
