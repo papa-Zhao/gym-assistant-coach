@@ -35,7 +35,7 @@ function cardioLine(c: CardioEntry): string {
     c.distanceKm !== undefined && `${c.distanceKm} km`,
     c.inclinePct !== undefined && `坡度 ${c.inclinePct}%`,
     c.speedKmh !== undefined && `${c.speedKmh} km/h`,
-    c.level !== undefined && `等級 ${c.level}`,
+    c.level !== undefined && `阻力 ${c.level}`,
   ]
     .filter(Boolean)
     .join("・");

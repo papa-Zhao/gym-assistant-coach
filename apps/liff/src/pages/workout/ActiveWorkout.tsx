@@ -10,6 +10,7 @@ import {
   EQUIPMENT_CATEGORY_LABELS,
   type ActiveSession,
   type CardioEntry,
+  type Equipment,
   type Exercise,
   type FinishSummary as FinishSummaryData,
   type SessionItem,
@@ -699,8 +700,26 @@ const CARDIO_FIELDS: {
   { key: "distanceKm", label: "距離（km，選填）", required: false },
   { key: "inclinePct", label: "坡度（%，選填）", required: false },
   { key: "speedKmh", label: "速度（km/h，選填）", required: false },
-  { key: "level", label: "等級（選填）", required: false },
+  { key: "level", label: "阻力段數（選填）", required: false },
 ];
+
+// Only the fields the machine actually shows: a treadmill has no resistance
+// level, a bike has no incline, so asking for them just confuses people.
+const CARDIO_FIELDS_BY_EQUIPMENT: Partial<Record<Equipment, FieldName[]>> = {
+  treadmill: ["durationMin", "distanceKm", "speedKmh", "inclinePct"],
+  stationary_bike: ["durationMin", "distanceKm", "level"],
+  elliptical: ["durationMin", "distanceKm", "level"],
+  rower: ["durationMin", "distanceKm", "level"],
+  stair_climber: ["durationMin", "level"],
+  none: ["durationMin", "distanceKm"],
+};
+
+export function cardioFieldsFor(equipment: Equipment) {
+  const keys = CARDIO_FIELDS_BY_EQUIPMENT[equipment];
+  return keys
+    ? CARDIO_FIELDS.filter((f) => keys.includes(f.key))
+    : CARDIO_FIELDS;
+}
 
 function CardioSection({
   item,
@@ -711,12 +730,13 @@ function CardioSection({
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const nextEntry = nextIndex(item.cardio.map((c) => c.entryIndex));
+  const fields = cardioFieldsFor(item.exercise.equipment);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const body: Record<string, number> = {};
     const next: Record<string, string> = {};
-    for (const f of CARDIO_FIELDS) {
+    for (const f of fields) {
       const parsed = parseField(values[f.key] ?? "", SPEC[f.key], f.required);
       if (!parsed.ok) next[f.key] = parsed.message;
       else if (parsed.value !== undefined) body[f.key] = parsed.value;
@@ -744,7 +764,7 @@ function CardioSection({
               c.distanceKm !== undefined && `${c.distanceKm} km`,
               c.inclinePct !== undefined && `坡度 ${c.inclinePct}%`,
               c.speedKmh !== undefined && `${c.speedKmh} km/h`,
-              c.level !== undefined && `等級 ${c.level}`,
+              c.level !== undefined && `阻力 ${c.level}`,
             ]
               .filter(Boolean)
               .join("・")}
@@ -765,7 +785,7 @@ function CardioSection({
         </div>
       ))}
       <form className="stack" onSubmit={(e) => void submit(e)}>
-        {CARDIO_FIELDS.map((f) => (
+        {fields.map((f) => (
           <label className="field" key={f.key}>
             {f.label}
             <input
@@ -779,6 +799,11 @@ function CardioSection({
             <Err message={errors[f.key]} />
           </label>
         ))}
+        {fields.some((f) => f.key === "level") && (
+          <p className="muted set-hint">
+            阻力段數：器材面板上的 Level 數字（1–30），越大越吃力；沒有就留空。
+          </p>
+        )}
         <button type="submit" disabled={busy}>
           完成這筆
         </button>

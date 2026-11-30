@@ -30,7 +30,7 @@ function cardioText(c: CardioEntry): string {
   if (c.distanceKm !== undefined) parts.push(`${c.distanceKm} km`);
   if (c.speedKmh !== undefined) parts.push(`時速 ${c.speedKmh} km`);
   if (c.inclinePct !== undefined) parts.push(`坡度 ${c.inclinePct}%`);
-  if (c.level !== undefined) parts.push(`強度 ${c.level}`);
+  if (c.level !== undefined) parts.push(`阻力段數 ${c.level}`);
   return parts.join("、");
 }
 

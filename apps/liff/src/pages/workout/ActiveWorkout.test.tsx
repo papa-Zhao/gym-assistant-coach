@@ -238,6 +238,30 @@ describe("ActiveWorkout", () => {
     });
   });
 
+  it("treadmill hides resistance level; bike shows it with a hint", () => {
+    const { unmount } = setup(
+      session([
+        { ...strengthItem({ exercise: TREADMILL }), cardio: [] } as never,
+      ]),
+    );
+    expect(screen.queryByLabelText(/阻力段數/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/器材面板上的 Level/)).not.toBeInTheDocument();
+    unmount();
+
+    const bike = {
+      ...TREADMILL,
+      id: "ex-bike",
+      equipment: "stationary_bike" as const,
+    };
+    setup(
+      session([{ ...strengthItem({ exercise: bike }), cardio: [] } as never]),
+    );
+    expect(screen.getByLabelText(/阻力段數/)).toBeInTheDocument();
+    expect(screen.getByText(/器材面板上的 Level/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/坡度/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/速度/)).not.toBeInTheDocument();
+  });
+
   it("finishing needs a confirm and then posts finish", async () => {
     const { calls, onFinished } = setup(
       session([strengthItem()]),
