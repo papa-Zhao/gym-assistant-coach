@@ -1,0 +1,200 @@
+import {
+  COACH_INVITE_MAX_DAYS,
+  type CoachBooking,
+  type CoachBookingsResponse,
+  SLOT_MINUTES,
+  addDays,
+  inviteExpiresAt,
+  taipeiDate,
+} from "@gac/shared";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import {
+  endMs,
+  getBusy,
+  getStudentHolding,
+  holdsSlot,
+  startMs,
+} from "../coach/availability-repo";
+import { bookings, coachStudents, users } from "../db/schema";
+import type { Db } from "../users/repo";
+import {
+  expireStalePending,
+  isExclusionViolation,
+  reportedStatus,
+} from "./repo";
+
+const MINUTE_MS = 60_000;
+const HALF_HOUR_MS = 30 * MINUTE_MS;
+const HISTORY_LIMIT = 30;
+
+export type InviteResult =
+  | { ok: true; booking: CoachBooking }
+  | { ok: false; reason: "not_student" | "out_of_range" | "slot_taken" };
+
+const coachBookingColumns = {
+  id: bookings.id,
+  studentUserId: bookings.studentUserId,
+  studentName: bookings.studentName,
+  status: bookings.status,
+  createdBy: bookings.createdBy,
+  cancelledBy: bookings.cancelledBy,
+  expiresAt: bookings.expiresAt,
+  start: startMs,
+  end: endMs,
+};
+
+function toCoachBooking(
+  r: {
+    id: string;
+    studentUserId: string | null;
+    studentName: string;
+    status: string;
+    createdBy: string;
+    cancelledBy: string | null;
+    expiresAt: Date | null;
+    start: number;
+    end: number;
+  },
+  now?: Date,
+): CoachBooking {
+  return {
+    id: r.id,
+    studentUserId: r.studentUserId,
+    studentName: r.studentName,
+    startsAt: new Date(r.start).toISOString(),
+    endsAt: new Date(r.end).toISOString(),
+    status: reportedStatus(r.status, r.expiresAt, now),
+    createdBy: r.createdBy as CoachBooking["createdBy"],
+    cancelledBy: r.cancelledBy as CoachBooking["cancelledBy"],
+    expiresAt: r.expiresAt === null ? null : r.expiresAt.toISOString(),
+  };
+}
+
+function inRange(start: number, now: Date): boolean {
+  return (
+    !Number.isNaN(start) &&
+    start > now.getTime() &&
+    start % HALF_HOUR_MS === 0 &&
+    taipeiDate(new Date(start)) <=
+      addDays(taipeiDate(now), COACH_INVITE_MAX_DAYS)
+  );
+}
+
+export async function createCoachInvite(
+  db: Db,
+  coachUserId: string,
+  studentUserId: string,
+  startsAt: string,
+  now: Date,
+): Promise<InviteResult> {
+  const start = Date.parse(startsAt);
+  try {
+    return await db.transaction(async (tx): Promise<InviteResult> => {
+      const [student] = await tx
+        .select({ displayName: users.displayName })
+        .from(coachStudents)
+        .innerJoin(users, eq(users.id, coachStudents.studentUserId))
+        .where(
+          and(
+            eq(coachStudents.coachUserId, coachUserId),
+            eq(coachStudents.studentUserId, studentUserId),
+            isNull(coachStudents.unlinkedAt),
+          ),
+        );
+      if (!student) return { ok: false, reason: "not_student" };
+      if (!inRange(start, now)) return { ok: false, reason: "out_of_range" };
+      const startIso = new Date(start).toISOString();
+      const endIso = new Date(start + SLOT_MINUTES * MINUTE_MS).toISOString();
+
+      await expireStalePending(tx, { coachUserId, studentUserId }, now);
+      const [coachBusy, studentBusy] = await Promise.all([
+        getBusy(tx, coachUserId, startIso, endIso, now),
+        getStudentHolding(tx, studentUserId, startIso, endIso, now),
+      ]);
+      if (coachBusy.length > 0 || studentBusy.length > 0) {
+        return { ok: false, reason: "slot_taken" };
+      }
+
+      const [coach] = await tx
+        .select({ displayName: users.displayName })
+        .from(users)
+        .where(eq(users.id, coachUserId));
+      const [row] = await tx
+        .insert(bookings)
+        .values({
+          coachUserId,
+          studentUserId,
+          coachName: coach?.displayName || "LINE 使用者",
+          studentName: student.displayName || "LINE 使用者",
+          during: sql`tstzrange(${startIso}::timestamptz, ${endIso}::timestamptz, '[)')`,
+          status: "pending",
+          createdBy: "coach",
+          expiresAt: new Date(inviteExpiresAt(now, startIso)),
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning(coachBookingColumns);
+      if (!row) throw new Error("createCoachInvite: no row returned");
+      return { ok: true, booking: toCoachBooking(row) };
+    });
+  } catch (err) {
+    if (isExclusionViolation(err)) return { ok: false, reason: "slot_taken" };
+    throw err;
+  }
+}
+
+export async function listCoachBookings(
+  db: Db,
+  coachUserId: string,
+  now: Date,
+): Promise<CoachBookingsResponse> {
+  const mine = eq(bookings.coachUserId, coachUserId);
+  // holdsSlot is NULL for a pending row with no expires_at; coalesce so
+  // `not (...)` does not drop that row from history too.
+  const holds = sql`coalesce(${holdsSlot(now)}, false)`;
+  const future = sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`;
+  const [upcoming, history] = await Promise.all([
+    db
+      .select(coachBookingColumns)
+      .from(bookings)
+      .where(and(mine, holds, future))
+      .orderBy(startMs),
+    db
+      .select(coachBookingColumns)
+      .from(bookings)
+      .where(and(mine, sql`not (${holds} and ${future})`))
+      .orderBy(desc(startMs))
+      .limit(HISTORY_LIMIT),
+  ]);
+  return {
+    upcoming: upcoming.map((r) => toCoachBooking(r, now)),
+    history: history.map((r) => toCoachBooking(r, now)),
+  };
+}
+
+/** Withdraws a pending invite or cancels a confirmed lesson that has not started. */
+export async function cancelByCoach(
+  db: Db,
+  coachUserId: string,
+  bookingId: string,
+  now: Date,
+): Promise<"cancelled" | "not_found"> {
+  const updated = await db
+    .update(bookings)
+    .set({
+      status: "cancelled",
+      cancelledBy: "coach",
+      cancelledAt: now,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(bookings.id, bookingId),
+        eq(bookings.coachUserId, coachUserId),
+        sql`${bookings.status} in ('pending', 'confirmed')`,
+        sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ id: bookings.id });
+  return updated.length > 0 ? "cancelled" : "not_found";
+}

@@ -6,6 +6,7 @@ import {
   createStudentBooking,
   insertStudentBooking,
   listStudentBookings,
+  respondToInvite,
 } from "../src/bookings/repo";
 import { replaceRules } from "../src/coach/availability-repo";
 import {
@@ -409,5 +410,84 @@ describe("bookings repo", () => {
         NOW,
       ),
     ).toBe(false);
+  });
+  describe("respondToInvite", () => {
+    const START = "2026-12-04T11:00:00.000Z";
+
+    it("accept → confirmed with responded_at; decline → declined", async () => {
+      await rawBooking({
+        start: START,
+        status: "pending",
+        createdBy: "coach",
+        expiresAt: "2026-12-02T01:00:00.000Z",
+      });
+      const [b] = await t.db.select().from(bookings);
+      expect(await respondToInvite(t.db, S1, b!.id, "accept", NOW)).toBe(
+        "confirmed",
+      );
+      const [after] = await t.db.select().from(bookings);
+      expect(after).toMatchObject({ status: "confirmed" });
+      expect(after!.respondedAt).toEqual(NOW);
+      expect(after!.updatedAt).toEqual(NOW);
+
+      await t.db.delete(bookings);
+      await rawBooking({
+        start: START,
+        status: "pending",
+        createdBy: "coach",
+        expiresAt: "2026-12-02T01:00:00.000Z",
+      });
+      const [d] = await t.db.select().from(bookings);
+      expect(await respondToInvite(t.db, S1, d!.id, "decline", NOW)).toBe(
+        "declined",
+      );
+      const [declined] = await t.db.select().from(bookings);
+      expect(declined).toMatchObject({ status: "declined" });
+      expect(declined!.respondedAt).toEqual(NOW);
+    });
+
+    it("at expires_at == now → invite_expired and row becomes expired", async () => {
+      await rawBooking({
+        start: START,
+        status: "pending",
+        createdBy: "coach",
+        expiresAt: NOW.toISOString(),
+      });
+      const [b] = await t.db.select().from(bookings);
+      expect(await respondToInvite(t.db, S1, b!.id, "accept", NOW)).toBe(
+        "invite_expired",
+      );
+      const [after] = await t.db.select().from(bookings);
+      expect(after!.status).toBe("expired");
+    });
+
+    it("someone else's / confirmed / declined booking → not_found", async () => {
+      const pendingOpts = {
+        start: START,
+        status: "pending",
+        createdBy: "coach",
+        expiresAt: "2026-12-02T01:00:00.000Z",
+      };
+      await rawBooking(pendingOpts);
+      const [mine] = await t.db.select().from(bookings);
+      expect(await respondToInvite(t.db, S2, mine!.id, "accept", NOW)).toBe(
+        "not_found",
+      );
+      expect(
+        await respondToInvite(
+          t.db,
+          S1,
+          "00000000-0000-0000-0000-000000000000",
+          "accept",
+          NOW,
+        ),
+      ).toBe("not_found");
+      for (const status of ["confirmed", "declined"]) {
+        await t.db.update(bookings).set({ status });
+        expect(await respondToInvite(t.db, S1, mine!.id, "accept", NOW)).toBe(
+          "not_found",
+        );
+      }
+    });
   });
 });

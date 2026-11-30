@@ -224,7 +224,7 @@ export async function deleteException(
 }
 
 export async function getBusy(
-  db: Db,
+  db: DbOrTx,
   coachUserId: string,
   fromIso: string,
   toIso: string,
@@ -249,7 +249,7 @@ export async function getBusy(
 
 /** Ranges the student already holds with any coach (confirmed or live pending). */
 export async function getStudentHolding(
-  db: Db,
+  db: DbOrTx,
   studentUserId: string,
   fromIso: string,
   toIso: string,
