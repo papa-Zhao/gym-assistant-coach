@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   defaultMealType,
   isValidGrams,
+  isValidQuantity,
+  MEAL_UNITS,
+  perUnit,
+  quantityStep,
+  totalFor,
+  unitBasis,
   nutritionFor,
   scaleNutrition,
   sumNutrition,
@@ -78,5 +84,43 @@ describe("isValidGrams", () => {
   });
   it.each([0, -1, 2000.1, 0.5, NaN, 150.55])("%s is invalid", (g) => {
     expect(isValidGrams(g)).toBe(false);
+  });
+});
+
+describe("isValidQuantity", () => {
+  it.each([0.25, 0.5, 2, 2000, 1.25])("%s is valid", (q) =>
+    expect(isValidQuantity(q)).toBe(true),
+  );
+  it.each([0, 0.2, 2000.5, 1.255, NaN])("%s is invalid", (q) =>
+    expect(isValidQuantity(q)).toBe(false),
+  );
+});
+
+describe("perUnit / totalFor", () => {
+  it("per egg", () =>
+    expect(
+      perUnit({ kcal: 150, proteinG: 14, carbG: 2, fatG: 10 }, 2, "顆"),
+    ).toEqual({ kcal: 75, proteinG: 7, carbG: 1, fatG: 5 }));
+  it("g uses per 100 g", () =>
+    expect(
+      perUnit({ kcal: 248, proteinG: 46.5, carbG: 0, fatG: 5.4 }, 150, "g"),
+    ).toEqual({ kcal: 165, proteinG: 31, carbG: 0, fatG: 3.6 }));
+  it("half portion", () =>
+    expect(
+      totalFor({ kcal: 280, proteinG: 5, carbG: 62, fatG: 0.5 }, 0.5, "碗"),
+    ).toEqual({ kcal: 140, proteinG: 2.5, carbG: 31, fatG: 0.3 }));
+  it("unitBasis", () => {
+    expect(unitBasis("ml")).toBe(100);
+    expect(unitBasis("份")).toBe(1);
+  });
+  it("quantityStep", () => {
+    expect(quantityStep("g")).toBe(10);
+    expect(quantityStep("ml")).toBe(10);
+    expect(quantityStep("碗")).toBe(0.5);
+  });
+  it("unit order", () => {
+    expect(MEAL_UNITS.join(" ")).toBe(
+      "份 個 顆 片 碗 杯 盒 包 瓶 條 塊 匙 g ml",
+    );
   });
 });
