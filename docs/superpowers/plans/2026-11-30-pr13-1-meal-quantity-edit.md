@@ -234,21 +234,39 @@ describe("perUnit / totalFor", () => {
   `select count(*) filter (where grams < 0.25 or grams > 2000) as out_of_range, count(*) filter (where char_length(name) > 100) as long_names from meal_items;`
   兩者都是 0 才部署；不是 0 就在遷移裡先修正並更新本計畫。
 - [ ] 瀏覽器窗格 390 px：開 AI 草稿（淺色）改名、改熱量、改份數、加手動品項、儲存；開舊的 g 品項（深色）確認每 100 g 顯示正確。
-- [ ] 部署順序寫進交接備註：**先部署 bot**（容忍新舊兩種回應），再部署 api（遷移隨 api 執行）。
+- [ ] 部署順序寫進交接備註：CI `migrate` job 先跑，再 `deploy-api`；`deploy-liff` 等 `deploy-api`；`deploy-bot` 可任意順序（兩種回應都吃）。遷移在新 api 上線前執行，舊 api 靠 unit 預設 `'g'` 與 trigger 仍可寫入。
 
 ## 狀態
 
-- 計畫，尚未實作（2026-11-30）。分支預計 `pr13-1-meal-quantity`，從 `main` 開。
-- 本計畫與兩份 spec 尚未 commit：建立分支後第一個 commit 放 `docs/superpowers/specs/2026-11-30-*.md` 與本檔。
+- 實作完成（2026-11-30），分支 `pr13-1-meal-quantity`，尚未開 PR。
+- 測試：shared 80、api 508、liff 279、bot 233，全部通過；typecheck、eslint、prettier 乾淨；`db:generate` 無 schema 變更。
+- 已驗證：遷移回填（PGlite 舊資料，總量不變）、舊 api 插入形狀（只有 grams）仍可寫入、390 px 淺色／深色瀏覽器檢查。
+- 待辦：prod 唯讀前檢查（Neon Singapore，SQL 在 Task 6）、實體手機看一次。
 
 ## 交接備註
 
-- （實作時補）
+- 偏離計畫的決定：
+  - `itemEdited` 改成比對總量（舊總量 × 份數比例，kcal ±1、營養素 ±0.1），不是每單位。
+  - LIFF 未改每單位欄位時，總量 = 原始總量 × 份數比例。
+  - bot 份數用新的 `_quantity`（保留 2 位小數），不用 `_num`。
+  - `gramsFor` 超過 99999.9 或換單位時存 null。
+  - ApiError `invalid_grams` 改名 `invalid_item`。
+- 部署：migration 先跑；`unit` 預設 `'g'` 加上 trigger（`meal_items_quantity_from_grams`）讓舊 api 在部署空窗仍可寫入。`deploy-liff` 改成等 `deploy-api`；bot 可任意順序（兩種回應都吃）。
+- 回滾：0015 之後只回滾 api image，會讓 grams 為 null 的品項在舊程式讀成 0 g；要回滾請還原 Neon 備份。
+- 已知小問題（延後）：
+  - `lineFromFood` 未四捨五入 `per100g.kcal`。
+  - 總量超限沿用 `KCAL_ERROR` 文字。
+  - 手動品項一出現就顯示「請輸入名稱」。
+  - 還原欄位後 AI 標籤仍隱藏。
+  - bot `_meal_item` 對只有單一鍵或 null 的回應會丟例外。
+  - client 與 server 在 ≤1 kcal 修改時 AI 標籤可能不一致。
 
 ## 下一個 PR 需要知道的事
 
 - PR 13.2（全部 AI 改 Gemini）不依賴本 PR 的資料模型，可以和 13.1 平行，但 13.3 依賴兩者。
 - 草稿品項目前由 `sanitizeItem` 轉成 `unit "g"`；PR 13.3 改成 AI 直接輸出 `quantity` / `unit` / 每單位營養，記得把這段臨時轉換刪掉。
-- `itemEdited(old, input)` 在 `apps/api/src/meals/repo.ts`；PR 13.4 判斷「要不要記成我的食物」直接用它。
+- `itemEdited(old, input)` 在 `apps/api/src/meals/repo.ts`；PR 13.4 判斷「要不要記成我的食物」直接用它。注意它是總量比對，不是每單位。
 - 已有評測腳本 `apps/api/scripts/meal-photo-eval.ts`（`npm run eval:meal-photo`，照片放本機資料夾、`cases.json` 給 kcal 範圍）。PR 13.3 擴充它，不要另寫一支。
-- migration 編號：本 PR 用掉的號碼寫在這裡（實作時補）。
+- migration 編號：本 PR 用 0015；PR 11.2 要改號（0016 以後）。
+- PR 13.2 要刪掉 0015 的 trigger 與 function（`meal_items_quantity_from_grams`）並移除 `unit` 預設（schema 與新 migration）。
+- PR 13.4 之前要讓 `lineFromFood` 四捨五入 kcal（若新增自訂食物）。
