@@ -100,7 +100,10 @@ export async function callStructured<T>(
       kind: spec.kind,
       ...spec.logExtra,
       ms: Date.now() - started,
-      ...(status === undefined ? {} : { status }),
+      // Only the error class name: the message may echo request content.
+      ...(err instanceof ApiError
+        ? { status }
+        : { errName: err instanceof Error ? err.name : typeof err }),
     };
     // Network errors and timeouts (non-ApiError), 429 and 5xx are expected.
     if (status === undefined || status === 429 || status >= 500)

@@ -258,7 +258,9 @@ describe("callStructured", () => {
       event: "ai_call",
       provider: "gemini",
       kind: "test",
+      errName: "TypeError",
     });
+    expect(JSON.stringify(logs[0]!.args[0])).not.toContain("fetch failed");
   });
 
   it("logs ApiError 429/5xx as warn and others as error", async () => {
@@ -281,6 +283,7 @@ describe("callStructured", () => {
         provider: "gemini",
         status,
       });
+      expect(logs[0]!.args[0]).not.toHaveProperty("errName");
     }
   });
 });
