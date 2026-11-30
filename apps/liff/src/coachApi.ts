@@ -90,3 +90,7 @@ export const cancelCoachBooking = (id: string) =>
   apiFetch<void>(`/coach/bookings/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+
+/** Marks the schedule as viewed, so the next load only reports newer changes. */
+export const markScheduleSeen = () =>
+  apiFetch<void>("/coach/schedule-seen", { method: "POST" });

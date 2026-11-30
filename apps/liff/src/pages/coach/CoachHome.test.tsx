@@ -31,6 +31,7 @@ vi.mock("../../coachApi", () => ({
   })),
   createInvite: vi.fn(),
   cancelCoachBooking: vi.fn(),
+  markScheduleSeen: vi.fn(async () => undefined),
   getRules: vi.fn(async () => ({ rules: [], conflicts: [] })),
   saveRules: vi.fn(),
   getExceptions: vi.fn(async () => ({ exceptions: [] })),

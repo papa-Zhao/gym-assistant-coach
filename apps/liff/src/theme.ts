@@ -945,6 +945,18 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
   color: var(--color-on-accent-soft);
   font-weight: 700;
 }
+.changes-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border: 0;
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+}
+.changes-card h2 { margin: 0; color: var(--color-primary-strong); font-size: 13px; font-weight: 700; }
+.changes-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.changes-card li { overflow-wrap: anywhere; line-height: 1.5; }
+.changes-card strong { font-weight: 700; }
 .section-label { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-caption); font-weight: 700; }
 .lesson-list { list-style: none; margin: 0; padding: 0; }
 .lesson-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-3) var(--space-4); }

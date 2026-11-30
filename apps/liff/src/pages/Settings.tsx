@@ -112,6 +112,11 @@ export function Settings({ today, onClose }: SettingsProps) {
           <span className="row-name">每日目標</span>
           <Icon name="chevronRight" className="row-chevron" />
         </a>
+        <a className="row" href="/bookings">
+          <RowIcon name="timer" />
+          <span className="row-name">約課</span>
+          <Icon name="chevronRight" className="row-chevron" />
+        </a>
       </section>
       <section className="card list">
         <h2>更多</h2>
