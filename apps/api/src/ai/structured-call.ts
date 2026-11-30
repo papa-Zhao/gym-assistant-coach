@@ -1,94 +1,131 @@
-import Anthropic from "@anthropic-ai/sdk";
+import {
+  ApiError,
+  FinishReason,
+  ThinkingLevel,
+  type Content,
+  type GenerateContentResponse,
+  type Part,
+} from "@google/genai";
 import type { FastifyBaseLogger } from "fastify";
+import type { AiClient } from "./client";
 import { AI_MODEL } from "./config";
 import type { AiTokenUsage } from "./usage";
 
 /** Thrown on network errors, timeouts, 429, 5xx and any other API error. */
 export class AiUnavailable extends Error {}
 
-type StructuredResult<T> =
+export type StructuredResult<T> =
   | { kind: "ok"; value: T; usage: AiTokenUsage }
-  | { kind: "invalid"; usage: AiTokenUsage } // max_tokens, non-JSON, parser returned null
+  | { kind: "invalid"; usage: AiTokenUsage } // MAX_TOKENS, no text, non-JSON, parser returned null
   | { kind: "refused"; usage: AiTokenUsage };
+
+export type AiPart =
+  { type: "text"; text: string } | { type: "image"; jpeg: Buffer };
 
 export interface StructuredSpec {
   kind: string;
   system: string;
   schema: object;
-  content: Anthropic.MessageParam["content"];
+  content: string | AiPart[];
   maxTokens: number;
   /** Defaults to "low". */
   effort?: "low" | "medium";
   /** Placed before the current user message; defaults to none. */
-  history?: Anthropic.MessageParam[];
+  history?: { role: "user" | "assistant"; content: string }[];
   /** Extra log fields; never content. */
   logExtra?: Record<string, number>;
 }
 
+const REFUSAL_REASONS: ReadonlySet<string> = new Set([
+  FinishReason.SAFETY,
+  FinishReason.PROHIBITED_CONTENT,
+  FinishReason.BLOCKLIST,
+  FinishReason.SPII,
+  FinishReason.IMAGE_SAFETY,
+  FinishReason.RECITATION,
+]);
+
+function toParts(content: StructuredSpec["content"]): Part[] {
+  if (typeof content === "string") return [{ text: content }];
+  return content.map((part) =>
+    part.type === "text"
+      ? { text: part.text }
+      : {
+          inlineData: {
+            mimeType: "image/jpeg",
+            data: part.jpeg.toString("base64"),
+          },
+        },
+  );
+}
+
+function toContents(spec: StructuredSpec): Content[] {
+  return [
+    ...(spec.history ?? []).map((turn) => ({
+      role: turn.role === "assistant" ? "model" : "user",
+      parts: [{ text: turn.content }],
+    })),
+    { role: "user", parts: toParts(spec.content) },
+  ];
+}
+
 export async function callStructured<T>(
-  client: Pick<Anthropic, "messages">,
+  client: AiClient,
   log: FastifyBaseLogger,
   spec: StructuredSpec,
   parse: (data: unknown) => T | null,
 ): Promise<StructuredResult<T>> {
   const started = Date.now();
-  let message: Anthropic.Message;
+  let response: GenerateContentResponse;
   try {
-    message = await client.messages.create({
+    response = await client.models.generateContent({
       model: AI_MODEL,
-      max_tokens: spec.maxTokens,
-      system: [
-        {
-          type: "text",
-          text: spec.system,
-          cache_control: { type: "ephemeral" },
-        },
-      ],
-      messages: [
-        ...(spec.history ?? []),
-        { role: "user", content: spec.content },
-      ],
-      output_config: {
-        effort: spec.effort ?? "low",
-        format: {
-          type: "json_schema",
-          schema: spec.schema as Record<string, unknown>,
+      contents: toContents(spec),
+      config: {
+        systemInstruction: spec.system,
+        responseMimeType: "application/json",
+        responseJsonSchema: spec.schema,
+        maxOutputTokens: spec.maxTokens,
+        thinkingConfig: {
+          thinkingLevel:
+            spec.effort === "medium" ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
         },
       },
     });
   } catch (err) {
-    const ms = Date.now() - started;
-    if (err instanceof Anthropic.APIError) {
-      const expected =
-        err instanceof Anthropic.APIConnectionError ||
-        err instanceof Anthropic.RateLimitError ||
-        err instanceof Anthropic.InternalServerError;
-      const fields = {
-        event: "ai_call",
-        kind: spec.kind,
-        ...spec.logExtra,
-        ms,
-        status: err.status,
-      };
-      if (expected) log.warn(fields, "ai call unavailable");
-      else log.error(fields, "ai call failed");
-      throw new AiUnavailable("ai unavailable");
-    }
-    throw err;
+    const status = err instanceof ApiError ? err.status : undefined;
+    const fields = {
+      event: "ai_call",
+      provider: "gemini",
+      kind: spec.kind,
+      ...spec.logExtra,
+      ms: Date.now() - started,
+      ...(status === undefined ? {} : { status }),
+    };
+    // Network errors and timeouts (non-ApiError), 429 and 5xx are expected.
+    if (status === undefined || status === 429 || status >= 500)
+      log.warn(fields, "ai call unavailable");
+    else log.error(fields, "ai call failed");
+    throw new AiUnavailable("ai unavailable");
   }
 
+  const meta = response.usageMetadata;
+  const cached = meta?.cachedContentTokenCount ?? 0;
   const usage: AiTokenUsage = {
-    input: message.usage.input_tokens,
-    output: message.usage.output_tokens,
-    cacheRead: message.usage.cache_read_input_tokens ?? 0,
-    cacheCreation: message.usage.cache_creation_input_tokens ?? 0,
+    input: Math.max(0, (meta?.promptTokenCount ?? 0) - cached),
+    output: (meta?.candidatesTokenCount ?? 0) + (meta?.thoughtsTokenCount ?? 0),
+    cacheRead: cached,
+    cacheCreation: 0,
   };
+  const finishReason = response.candidates?.[0]?.finishReason;
+  const blockReason = response.promptFeedback?.blockReason;
   log.info(
     {
       event: "ai_call",
+      provider: "gemini",
       kind: spec.kind,
       ...spec.logExtra,
-      stopReason: message.stop_reason,
+      stopReason: finishReason ?? blockReason,
       ms: Date.now() - started,
       inputTokens: usage.input,
       outputTokens: usage.output,
@@ -98,14 +135,16 @@ export async function callStructured<T>(
     "ai call",
   );
 
-  if (message.stop_reason === "refusal") return { kind: "refused", usage };
-  if (message.stop_reason === "max_tokens") return { kind: "invalid", usage };
+  if (blockReason || (finishReason && REFUSAL_REASONS.has(finishReason)))
+    return { kind: "refused", usage };
+  if (finishReason === FinishReason.MAX_TOKENS)
+    return { kind: "invalid", usage };
 
-  const block = message.content.find((b) => b.type === "text");
-  if (!block || block.type !== "text") return { kind: "invalid", usage };
+  const text = response.text;
+  if (!text) return { kind: "invalid", usage };
   let data: unknown;
   try {
-    data = JSON.parse(block.text);
+    data = JSON.parse(text);
   } catch {
     return { kind: "invalid", usage };
   }
