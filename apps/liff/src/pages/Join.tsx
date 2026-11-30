@@ -58,6 +58,8 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
       if (isAuthExpired(err)) return onFatal(err);
       if (err instanceof ApiHttpError && err.status === 404)
         setView({ kind: "expired" });
+      else if (err instanceof ApiHttpError && err.status === 403)
+        setView({ kind: "own" });
       else setError(failureMessage(err, "沒有成功，請稍後再試。"));
     } finally {
       setBusy(false);
@@ -106,7 +108,7 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
     return (
       <main>
         <section className="card stack">
-          <h1>你已經是 {coachName} 的學員</h1>
+          <h1>你已經是{coachName}的學員</h1>
           {close}
         </section>
       </main>
@@ -119,12 +121,12 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
         {switching ? (
           <>
             <h1>
-              你目前是 {currentCoachName} 的學員，要改成 {coachName} 嗎？
+              你目前是{currentCoachName}的學員，要改成{coachName}嗎？
             </h1>
             <p className="muted">已確定的課會保留</p>
           </>
         ) : (
-          <h1>加入 {coachName} 的學員名單</h1>
+          <h1>加入{coachName}的學員名單</h1>
         )}
         {error && (
           <p className="error-text" role="alert">
@@ -132,7 +134,7 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
           </p>
         )}
         <button type="button" disabled={busy} onClick={() => submit(switching)}>
-          {switching ? `改成 ${coachName}` : "加入"}
+          {switching ? `改成${coachName}` : "加入"}
         </button>
       </section>
     </main>

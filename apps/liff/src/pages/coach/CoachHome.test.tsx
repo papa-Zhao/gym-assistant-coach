@@ -169,4 +169,15 @@ describe("CoachHome", () => {
     await waitFor(() => expect(setSelfBooking).toHaveBeenCalledWith(false));
     await waitFor(() => expect(sw).not.toBeChecked());
   });
+
+  it("shows a rotate failure in the invite card, not the student list", async () => {
+    vi.mocked(rotateInviteCode).mockRejectedValue(new Error("boom"));
+    renderHome();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "重新產生連結" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "確定" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.closest(".invite-card")).not.toBeNull();
+  });
 });

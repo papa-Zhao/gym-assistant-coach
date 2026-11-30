@@ -30,7 +30,7 @@ export function CoachStudents({
   const [rotating, setRotating] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"rotate" | "remove" | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -56,14 +56,18 @@ export function CoachStudents({
     }
   };
 
-  const run = async (action: () => Promise<void>, done: () => void) => {
+  const run = async (
+    kind: "rotate" | "remove",
+    action: () => Promise<void>,
+    done: () => void,
+  ) => {
     setBusy(true);
-    setError(false);
+    setError(null);
     try {
       await action();
       done();
     } catch {
-      setError(true);
+      setError(kind);
     } finally {
       setBusy(false);
     }
@@ -83,6 +87,11 @@ export function CoachStudents({
           </p>
         )}
         {copy === "failed" && <p className="invite-link">{inviteLink}</p>}
+        {error === "rotate" && (
+          <p className="error-text" role="alert">
+            {FAILED}
+          </p>
+        )}
         {rotating ? (
           <ConfirmRow
             label="重新產生連結"
@@ -90,7 +99,7 @@ export function CoachStudents({
             confirmLabel="確定"
             busy={busy}
             onConfirm={() =>
-              void run(onRotate, () => {
+              void run("rotate", onRotate, () => {
                 setRotating(false);
                 setCopy("idle");
               })
@@ -102,7 +111,7 @@ export function CoachStudents({
             type="button"
             className="secondary"
             onClick={() => {
-              setError(false);
+              setError(null);
               setRotating(true);
             }}
           >
@@ -125,6 +134,7 @@ export function CoachStudents({
               busy={busy}
               onConfirm={() =>
                 void run(
+                  "remove",
                   () => onRemove(s.userId),
                   () => setRemoving(null),
                 )
@@ -140,7 +150,7 @@ export function CoachStudents({
                 className="text-danger"
                 disabled={busy}
                 onClick={() => {
-                  setError(false);
+                  setError(null);
                   setRemoving(s.userId);
                 }}
               >
@@ -149,7 +159,7 @@ export function CoachStudents({
             </div>
           ),
         )}
-        {error && (
+        {error === "remove" && (
           <p className="error-text" role="alert">
             {FAILED}
           </p>
