@@ -22,6 +22,10 @@ import { createTestDb } from "./db";
 
 const NOW = new Date("2026-12-01T00:00:00Z");
 
+/** The outcome only; the withdrawn list is covered in booking-notify. */
+const join = async (...args: Parameters<typeof joinCoach>) =>
+  (await joinCoach(...args)).result;
+
 describe("coach repo", () => {
   let t: Awaited<ReturnType<typeof createTestDb>>;
   let C: string;
@@ -117,10 +121,8 @@ describe("coach repo", () => {
 
   it("joinCoach links, then returns already_linked without a second row", async () => {
     const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
-    expect(await joinCoach(t.db, inviteCode, S1, false, NOW)).toBe("linked");
-    expect(await joinCoach(t.db, inviteCode, S1, false, NOW)).toBe(
-      "already_linked",
-    );
+    expect(await join(t.db, inviteCode, S1, false, NOW)).toBe("linked");
+    expect(await join(t.db, inviteCode, S1, false, NOW)).toBe("already_linked");
     expect(await t.db.select().from(coachStudents)).toHaveLength(1);
     expect((await findInvite(t.db, inviteCode, S1))?.alreadyLinked).toBe(true);
   });
@@ -142,13 +144,13 @@ describe("coach repo", () => {
       "confirmed",
     );
 
-    expect(await joinCoach(t.db, b.inviteCode, S1, false, NOW)).toBe(
+    expect(await join(t.db, b.inviteCode, S1, false, NOW)).toBe(
       "needs_replace",
     );
     expect((await findInvite(t.db, b.inviteCode, S1))?.currentCoachName).toBe(
       "Coach",
     );
-    expect(await joinCoach(t.db, b.inviteCode, S1, true, NOW)).toBe("linked");
+    expect(await join(t.db, b.inviteCode, S1, true, NOW)).toBe("linked");
 
     expect(await listStudents(t.db, C)).toHaveLength(0);
     expect((await listStudents(t.db, C2)).map((s) => s.userId)).toEqual([S1]);
@@ -163,26 +165,24 @@ describe("coach repo", () => {
     const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
     await joinCoach(t.db, inviteCode, S1, false, NOW);
     await unlinkStudent(t.db, C, S1, NOW);
-    expect(await joinCoach(t.db, inviteCode, S1, false, NOW)).toBe("linked");
+    expect(await join(t.db, inviteCode, S1, false, NOW)).toBe("linked");
     expect(await listStudents(t.db, C)).toHaveLength(1);
   });
 
   it("joinCoach returns self when the coach opens their own link", async () => {
     const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
-    expect(await joinCoach(t.db, inviteCode, C, false, NOW)).toBe("self");
+    expect(await join(t.db, inviteCode, C, false, NOW)).toBe("self");
   });
 
   it("joinCoach returns not_found for unknown code", async () => {
-    expect(await joinCoach(t.db, "NOSUCHCODE", S1, false, NOW)).toBe(
-      "not_found",
-    );
+    expect(await join(t.db, "NOSUCHCODE", S1, false, NOW)).toBe("not_found");
   });
 
   it("findInvite returns null when the inviter is no longer a coach", async () => {
     const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
     await t.db.update(users).set({ role: "user" }).where(eq(users.id, C));
     expect(await findInvite(t.db, inviteCode, S1)).toBeNull();
-    expect(await joinCoach(t.db, inviteCode, S1, false, NOW)).toBe("not_found");
+    expect(await join(t.db, inviteCode, S1, false, NOW)).toBe("not_found");
   });
 
   it("listStudents hides unlinked and deleted students, newest first, with fallback name", async () => {
@@ -228,8 +228,8 @@ describe("coach repo", () => {
   it("concurrent joinCoach for one student does not throw and leaves one active link", async () => {
     const { inviteCode } = await getOrCreateCoachSettings(t.db, C, NOW);
     const results = await Promise.all([
-      joinCoach(t.db, inviteCode, S1, false, NOW),
-      joinCoach(t.db, inviteCode, S1, false, NOW),
+      join(t.db, inviteCode, S1, false, NOW),
+      join(t.db, inviteCode, S1, false, NOW),
     ]);
     expect(results).toContain("linked");
     expect(results.every((r) => r === "linked" || r === "already_linked")).toBe(
@@ -253,7 +253,9 @@ describe("coach repo", () => {
       "[2026-12-04 19:00+08,2026-12-04 20:00+08)",
       "confirmed",
     );
-    expect(await unlinkStudent(t.db, C, S1, NOW)).toBe(true);
+    expect(await unlinkStudent(t.db, C, S1, NOW)).toMatchObject([
+      { prior: "pending", studentUserId: S1, coachUserId: C },
+    ]);
     const rows = await t.db.select().from(bookings);
     const pending = rows.find((r) => r.cancelledBy === "coach");
     expect(pending?.status).toBe("cancelled");
@@ -262,7 +264,7 @@ describe("coach repo", () => {
   });
 
   it("unlinkStudent returns false when there is no active link", async () => {
-    expect(await unlinkStudent(t.db, C, S1, NOW)).toBe(false);
+    expect(await unlinkStudent(t.db, C, S1, NOW)).toBeNull();
   });
 
   describe("account deletion", () => {

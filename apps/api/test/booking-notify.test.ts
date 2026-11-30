@@ -12,7 +12,7 @@ import {
   coachStudents,
   users,
 } from "../src/db/schema";
-import { syncUser, type Db } from "../src/users/repo";
+import { requestAccountDeletion, syncUser, type Db } from "../src/users/repo";
 import {
   createTestDb,
   unusedMealParser,
@@ -274,5 +274,180 @@ describe("booking notifications", () => {
     expect(logs).not.toContain(LINE.c);
     expect(logs).not.toContain("Student Name");
     expect(logs).not.toContain("Coach Name");
+  });
+  /** A pending invite; `expiresAt` in the past makes it stale. */
+  async function seedPending(
+    studentId: string,
+    start: string,
+    expiresAt: string,
+    coachId = ids.c,
+  ) {
+    const end = new Date(Date.parse(start) + 3600_000).toISOString();
+    await db.execute(sql`
+      insert into bookings
+        (coach_user_id, student_user_id, coach_name, student_name, during,
+         status, created_by, expires_at)
+      values
+        (${coachId}, ${studentId}, 'Coach Name', 'Student Name',
+         tstzrange(${start}::timestamptz, ${end}::timestamptz, '[)'),
+         'pending', 'coach', ${expiresAt}::timestamptz)`);
+  }
+  const shape = (c: Call) => [c.lineUserId, c.notice.kind, c.notice.reason];
+
+  it("coach removing a student pushes withdrawn for each live pending only (stale pending not pushed)", async () => {
+    await seedPending(ids.s1, START, "2026-12-02T01:00:00.000Z");
+    await seedPending(
+      ids.s1,
+      "2026-12-05T11:00:00.000Z",
+      "2026-11-30T01:00:00.000Z",
+    );
+    const confirmed = await seed("confirmed", "2026-12-06T11:00:00.000Z");
+    const res = await call("DELETE", `/coach/students/${ids.s1}`, "c");
+    expect(res.statusCode).toBe(204);
+    expect(calls).toEqual([
+      {
+        lineUserId: LINE.s1,
+        notice: {
+          event: "cancelled",
+          kind: "withdrawn",
+          reason: "action",
+          coachName: "Coach Name",
+          studentName: "Student Name",
+          otherName: "Coach Name",
+          startsAt: START,
+          endsAt: END,
+          expiresAt: null,
+        },
+      },
+    ]);
+    // The stale pending is still cancelled; the confirmed lesson is untouched.
+    const rows = await db.select().from(bookings);
+    expect(rows.filter((r) => r.status === "cancelled")).toHaveLength(2);
+    expect(rows.find((r) => r.id === confirmed)?.status).toBe("confirmed");
+  });
+
+  it("student switching coaches pushes withdrawn to the OLD coach with reason switched", async () => {
+    const c2 = await syncUser(db, `U${"3".repeat(32)}`, "Second Coach");
+    await db
+      .update(users)
+      .set({ role: "coach" })
+      .where(eq(users.id, c2.userId));
+    await db
+      .insert(coachSettings)
+      .values({ coachUserId: c2.userId, inviteCode: "SWITCHCODE" });
+    await seedPending(ids.s1, START, "2026-12-02T01:00:00.000Z");
+    await seedPending(
+      ids.s1,
+      "2026-12-05T11:00:00.000Z",
+      "2026-11-30T01:00:00.000Z",
+    );
+    const res = await app.inject({
+      method: "POST",
+      url: "/join/SWITCHCODE",
+      headers: h.s1,
+      payload: { replace: true },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(calls).toEqual([
+      {
+        lineUserId: LINE.c,
+        notice: {
+          event: "cancelled",
+          kind: "withdrawn",
+          reason: "switched",
+          coachName: "Coach Name",
+          studentName: "Student Name",
+          otherName: "Student Name",
+          startsAt: START,
+          endsAt: END,
+          expiresAt: null,
+        },
+      },
+    ]);
+  });
+
+  /** Deletion is permanent, so these tests use throwaway accounts. */
+  async function pair(tag: string) {
+    const line = {
+      c: `U${tag.repeat(32)}`,
+      s: `U${tag.toUpperCase().repeat(32)}`,
+    };
+    const c = (await syncUser(db, line.c, "Coach Name")).userId;
+    const s = (await syncUser(db, line.s, "Student Name")).userId;
+    await db.update(users).set({ role: "coach" }).where(eq(users.id, c));
+    await db.insert(coachStudents).values({ coachUserId: c, studentUserId: s });
+    const head = async (id: string) => ({
+      authorization: `Bearer ${await issueSession(SECRET, id)}`,
+    });
+    const put = async (
+      status: "pending" | "confirmed",
+      start: string,
+      expiresAt: string | null,
+    ) => {
+      const end = new Date(Date.parse(start) + 3600_000).toISOString();
+      await db.execute(sql`
+        insert into bookings
+          (coach_user_id, student_user_id, coach_name, student_name, during,
+           status, created_by, expires_at)
+        values
+          (${c}, ${s}, 'Coach Name', 'Student Name',
+           tstzrange(${start}::timestamptz, ${end}::timestamptz, '[)'),
+           ${status}, 'coach', ${expiresAt}::timestamptz)`);
+    };
+    return {
+      line,
+      c,
+      s,
+      put,
+      delAs: async (who: "c" | "s") =>
+        app.inject({
+          method: "DELETE",
+          url: "/me",
+          headers: await head(who === "c" ? c : s),
+        }),
+    };
+  }
+
+  it("account deletion pushes to the other side: confirmed → cancelled, pending → withdrawn, reason deleted", async () => {
+    const p = await pair("a");
+    await p.put("pending", START, "2026-12-02T01:00:00.000Z");
+    await p.put(
+      "pending",
+      "2026-12-05T11:00:00.000Z",
+      "2026-11-30T01:00:00.000Z",
+    );
+    await p.put("confirmed", "2026-12-06T11:00:00.000Z", null);
+    await p.put("confirmed", "2026-11-30T11:00:00.000Z", null); // past: left alone
+    expect((await p.delAs("s")).statusCode).toBe(204);
+    expect(calls.map(shape).sort()).toEqual(
+      [
+        [p.line.c, "withdrawn", "deleted"],
+        [p.line.c, "cancelled", "deleted"],
+      ].sort(),
+    );
+    expect(calls.every((c) => c.notice.event === "cancelled")).toBe(true);
+    expect(calls.every((c) => c.notice.otherName === "Student Name")).toBe(
+      true,
+    );
+    expect(calls.every((c) => c.notice.expiresAt === null)).toBe(true);
+  });
+
+  it("coach deleting the account pushes to the student, not to the coach", async () => {
+    const p = await pair("b");
+    await p.put("confirmed", "2026-12-06T11:00:00.000Z", null);
+    expect((await p.delAs("c")).statusCode).toBe(204);
+    expect(calls.map(shape)).toEqual([[p.line.s, "cancelled", "deleted"]]);
+    expect(calls[0]!.notice.otherName).toBe("Coach Name");
+  });
+
+  it("repeat deletion (idempotent) pushes nothing the second time", async () => {
+    const p = await pair("d");
+    await p.put("confirmed", "2026-12-06T11:00:00.000Z", null);
+    expect((await p.delAs("s")).statusCode).toBe(204);
+    expect(calls).toHaveLength(1);
+    calls = [];
+    expect((await p.delAs("s")).statusCode).toBe(401);
+    expect(await requestAccountDeletion(db, p.s, NOW)).toEqual([]);
+    expect(calls).toEqual([]);
   });
 });

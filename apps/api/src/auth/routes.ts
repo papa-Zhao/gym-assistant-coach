@@ -6,6 +6,7 @@ import type {
 } from "@gac/shared";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { apiErrorHandler, bearerAuth } from "../http.js";
+import { cancelNotice, sendBookingNotices } from "../bookings/notify";
 import { exportUserData } from "../users/export";
 import type { AppDeps } from "../deps.js";
 import {
@@ -104,7 +105,24 @@ export const authRoutes =
     );
 
     app.delete("/me", { onRequest: authenticate }, async (req, reply) => {
-      await requestAccountDeletion(db, req.sessionUserId as string, now());
+      const userId = req.sessionUserId as string;
+      const cancelled = await requestAccountDeletion(db, userId, now());
+      // Only the other side hears about it; the deleted user gets no push.
+      await sendBookingNotices(
+        deps,
+        cancelled.map((b) => {
+          const byCoach = b.coachUserId === userId;
+          return {
+            recipientUserId: byCoach ? b.studentUserId : b.coachUserId,
+            notice: cancelNotice(
+              b,
+              "deleted",
+              byCoach ? b.coachName : b.studentName,
+            ),
+          };
+        }),
+        req.log,
+      );
       return reply.code(204).send();
     });
   };

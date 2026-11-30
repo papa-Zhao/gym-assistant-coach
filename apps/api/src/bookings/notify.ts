@@ -1,5 +1,6 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { AppDeps, BookingNoticePayload } from "../deps.js";
+import type { CancelledBooking } from "../coach/repo";
 import { deadline } from "../notify/deadline";
 import { findLineUserId } from "../users/repo";
 
@@ -9,6 +10,25 @@ export interface PendingNotice {
   /** Null when the other side has no account any more; the notice is skipped. */
   recipientUserId: string | null;
   notice: BookingNoticePayload;
+}
+
+/** The card for a booking a state change cancelled; `otherName` is who acted. */
+export function cancelNotice(
+  b: CancelledBooking,
+  reason: BookingNoticePayload["reason"],
+  otherName: string,
+): BookingNoticePayload {
+  return {
+    event: "cancelled",
+    kind: b.prior === "pending" ? "withdrawn" : "cancelled",
+    reason,
+    coachName: b.coachName,
+    studentName: b.studentName,
+    otherName,
+    startsAt: b.startsAt,
+    endsAt: b.endsAt,
+    expiresAt: null,
+  };
 }
 
 /**

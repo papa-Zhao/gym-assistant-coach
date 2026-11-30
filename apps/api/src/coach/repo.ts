@@ -3,6 +3,7 @@ import type { UserRole } from "@gac/shared";
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
+import { endMs, startMs } from "./availability-repo";
 
 export type { UserRole };
 
@@ -105,13 +106,60 @@ export async function listStudents(
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-/** Ends the active link and cancels pending bookings between the pair. */
+/** A booking a state change cancelled; what the push needs to describe it. */
+export interface CancelledBooking {
+  studentUserId: string;
+  coachUserId: string;
+  coachName: string;
+  studentName: string;
+  startsAt: string;
+  endsAt: string;
+  /** The status the booking had before it was cancelled. */
+  prior: "pending" | "confirmed";
+}
+
+export interface CancelledRow {
+  studentUserId: string | null;
+  coachUserId: string | null;
+  coachName: string;
+  studentName: string;
+  start: number;
+  end: number;
+}
+
+/** Rows with both sides still present; a booking whose user is gone has no one to tell. */
+export function toCancelled(
+  rows: CancelledRow[],
+  prior: CancelledBooking["prior"],
+): CancelledBooking[] {
+  return rows.flatMap((r) =>
+    r.studentUserId && r.coachUserId
+      ? [
+          {
+            studentUserId: r.studentUserId,
+            coachUserId: r.coachUserId,
+            coachName: r.coachName,
+            studentName: r.studentName,
+            startsAt: new Date(r.start).toISOString(),
+            endsAt: new Date(r.end).toISOString(),
+            prior,
+          },
+        ]
+      : [],
+  );
+}
+
+/**
+ * Ends the active link and cancels pending bookings between the pair. Returns
+ * null when there was no active link, else the withdrawn invites that were
+ * still live; stale pendings are cancelled too but not listed (no push).
+ */
 export async function unlinkInTx(
   tx: Tx,
   coachUserId: string,
   studentUserId: string,
   now: Date,
-): Promise<boolean> {
+): Promise<CancelledBooking[] | null> {
   const ended = await tx
     .update(coachStudents)
     .set({ unlinkedAt: now })
@@ -123,8 +171,8 @@ export async function unlinkInTx(
       ),
     )
     .returning({ studentUserId: coachStudents.studentUserId });
-  if (ended.length === 0) return false;
-  await tx
+  if (ended.length === 0) return null;
+  const cancelled = await tx
     .update(bookings)
     .set({
       status: "cancelled",
@@ -138,8 +186,21 @@ export async function unlinkInTx(
         eq(bookings.studentUserId, studentUserId),
         eq(bookings.status, "pending"),
       ),
-    );
-  return true;
+    )
+    .returning({
+      studentUserId: bookings.studentUserId,
+      coachUserId: bookings.coachUserId,
+      coachName: bookings.coachName,
+      studentName: bookings.studentName,
+      start: startMs,
+      end: endMs,
+      // Same "live" rule as holdsSlot: a pending with no expiry is not live.
+      live: sql<boolean>`coalesce(${bookings.expiresAt} > ${now.toISOString()}::timestamptz, false)`,
+    });
+  return toCancelled(
+    cancelled.filter((r) => r.live),
+    "pending",
+  );
 }
 
 export function unlinkStudent(
@@ -147,7 +208,7 @@ export function unlinkStudent(
   coachUserId: string,
   studentUserId: string,
   now: Date,
-): Promise<boolean> {
+): Promise<CancelledBooking[] | null> {
   return db.transaction((tx) =>
     unlinkInTx(tx, coachUserId, studentUserId, now),
   );
@@ -236,20 +297,23 @@ export async function joinCoach(
   studentUserId: string,
   replace: boolean,
   now: Date,
-): Promise<JoinResult> {
+): Promise<{ result: JoinResult; withdrawn: CancelledBooking[] }> {
+  const plain = (result: JoinResult) => ({ result, withdrawn: [] });
   try {
     return await db.transaction(async (tx) => {
       const coach = await findCoachByCode(tx, code);
-      if (!coach) return "not_found" as const;
-      if (coach.coachUserId === studentUserId) return "self" as const;
+      if (!coach) return plain("not_found");
+      if (coach.coachUserId === studentUserId) return plain("self");
 
       const current = await findActiveLink(tx, studentUserId);
+      let withdrawn: CancelledBooking[] = [];
       if (current) {
         if (current.coachUserId === coach.coachUserId) {
-          return "already_linked" as const;
+          return plain("already_linked");
         }
-        if (!replace) return "needs_replace" as const;
-        await unlinkInTx(tx, current.coachUserId, studentUserId, now);
+        if (!replace) return plain("needs_replace");
+        withdrawn =
+          (await unlinkInTx(tx, current.coachUserId, studentUserId, now)) ?? [];
       }
 
       // A past link with the same coach is revived (the pair is the primary key).
@@ -264,15 +328,17 @@ export async function joinCoach(
           target: [coachStudents.coachUserId, coachStudents.studentUserId],
           set: { linkedAt: now, unlinkedAt: sql`null` },
         });
-      return "linked" as const;
+      return { result: "linked" as const, withdrawn };
     });
   } catch (err) {
     if (!isOneActiveCoachViolation(err)) throw err;
     // A concurrent join won the race; the failed transaction rolled back.
     const coach = await findCoachByCode(db, code);
     const current = await findActiveLink(db, studentUserId);
-    return coach && current?.coachUserId === coach.coachUserId
-      ? "already_linked"
-      : "needs_replace";
+    return plain(
+      coach && current?.coachUserId === coach.coachUserId
+        ? "already_linked"
+        : "needs_replace",
+    );
   }
 }
