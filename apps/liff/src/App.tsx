@@ -81,6 +81,9 @@ export function App({
               請回到 LINE 聊天室，按下「我已滿 18
               歲，同意並開始」後再打開這個頁面。
             </p>
+            <p>
+              如果你之前同意過，代表服務條款與隱私權政策已更新，需要重新確認。
+            </p>
             <button type="button" onClick={onClose}>
               回到聊天室
             </button>

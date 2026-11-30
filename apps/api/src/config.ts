@@ -8,7 +8,7 @@ interface Config {
   corsOrigin: string;
   botUrl: string;
   botAudience: string;
-  anthropicApiKey: string;
+  geminiApiKey: string;
   mealPhotosBucket: string;
   schedulerServiceAccount: string;
 }
@@ -22,7 +22,7 @@ const REQUIRED = [
   "CORS_ORIGIN",
   "BOT_URL",
   "BOT_AUDIENCE",
-  "ANTHROPIC_API_KEY",
+  "GEMINI_API_KEY",
   "MEAL_PHOTOS_BUCKET",
   "SCHEDULER_SA_EMAIL",
 ] as const;
@@ -76,7 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     corsOrigin,
     botUrl,
     botAudience: get("BOT_AUDIENCE"),
-    anthropicApiKey: get("ANTHROPIC_API_KEY"),
+    geminiApiKey: get("GEMINI_API_KEY"),
     mealPhotosBucket: get("MEAL_PHOTOS_BUCKET"),
     schedulerServiceAccount: get("SCHEDULER_SA_EMAIL"),
   };

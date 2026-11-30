@@ -12,9 +12,9 @@
 ## 2. 法律審閱
 
 - [ ] **【使用者】** 隱私權政策與服務條款送法律專業人士審閱
-  - 怎麼做：把正式網址的 `/privacy.html`、`/terms.html`（或兩個檔案）交給審閱者。特別請對方看：個資法第 8 條告知事項、跨境傳輸（Anthropic 在美國）、未滿 18 歲的處理、免責範圍、準據法。
+  - 怎麼做：把正式網址的 `/privacy.html`、`/terms.html`（或兩個檔案）交給審閱者。特別請對方看：個資法第 8 條告知事項、跨境傳輸（Google Gemini API，條款說資料可能在 Google 或其代理商設有設施的任何國家暫存或快取）、未滿 18 歲的處理、免責範圍、準據法。
   - 怎麼確認：審閱意見都處理完。有修改時：**實質變更**就把 `packages/shared/src/auth.ts` 和 `apps/bot/app/settings.py` 的 `CONSENT_VERSION` 一起改成修改當天的日期，並更新兩頁的「版本」（測試會檢查三者一致），所有人會重新同意；只修錯字或排版不改版本。
-- [ ] **【使用者】** 確認政策頁寫的 Anthropic 資料處理仍與現行條款一致（2026-10-23 查證：API 資料預設不用於訓練、原則上 30 天內刪除，來源見 PR 10.3 計畫的交接備註）。
+- [ ] **【使用者】** 確認政策頁寫的 Google（Gemini API）資料處理仍與現行條款一致（2026-11-30 查證 <https://ai.google.dev/gemini-api/terms>，轉址到 <https://aistudio.google.com/docs/terms>：付費服務的內容與回應不用來改善 Google 產品；只在有限期間內記錄，用於偵測違反使用政策的行為、安全與法律要求，條款沒有寫天數；可能在任何設有 Google 設施的國家暫存或快取）。
 
 ## 3. 網域
 
@@ -55,16 +55,18 @@
   - 怎麼做：LINE Official Account Manager → **用量**。
   - 怎麼確認：知道目前是輕用量（每月 200 則 push），以及用完後訓練完成通知會停（`docs/launch/cost-estimate.md` 的「LINE push」）。是否升級中用量（2026-11-01 起 NT$1,000／月）已經決定。
 
-## 5. Anthropic
+## 5. Gemini
 
-- [ ] **【使用者】** 主控台每月花費上限設為 **US$40**
-  - 怎麼做：<https://console.anthropic.com> → **Settings → Limits**（步驟見 `infra/README.md` 第 11 節）。金額 = `cost-estimate.md` 200 人 AI 估算 US$19.5 × 2，進位到 US$5 的倍數。**拿到正式 token 平均值、重算 `cost-estimate.md` 後，用新的數字重算一次。**
-  - 怎麼確認：Limits 頁面顯示的上限。
-- [ ] **【使用者】** 用量通知寄到服務信箱
-  - 怎麼做：同一頁設定 email notification（例如 US$20），收件人加 `gymassistantcoach@gmail.com`。
-  - 怎麼確認：設定頁面顯示收件人。
+- [ ] **【使用者】** Gemini 金鑰所屬的 GCP 專案已開啟計費（付費等級）
+  - 怎麼做：見 `infra/README.md` 第 11 節。免費等級的資料可能被 Google 用來改善產品，和政策頁寫的不一致，**不可使用**。
+  - 怎麼確認：Google AI Studio 的 API keys 頁面，這把金鑰的方案顯示為付費等級。
+- [ ] **【使用者】** Cloud Billing 預算警示設為 **US$165**，範圍限定 Gemini API
+  - 怎麼做：Cloud Console → **Billing → Budgets & alerts** → 建立預算，服務選 **Generative Language API**（步驟見 `infra/README.md` 第 11 節）。金額 = `cost-estimate.md` 200 人 AI 估算 US$163.6，進位到 US$5 的倍數。通知門檻 50%、100%、預測 100%，收件人加 `gymassistantcoach@gmail.com`。**拿到正式 token 平均值、或 2027-01-01 恢復標準價後，重算 `cost-estimate.md` 再改金額。**
+  - 怎麼確認：預算頁面顯示的金額、範圍與收件人。預算只寄警示，不會自動停用 API。
+- [ ] **【使用者】** 確認 GCP 預算 NT$1,000（`infra/budget.tf`）沒有因為 Gemini 費用而失真
+  - 怎麼確認：如果 Gemini 金鑰屬於同一個 GCP 專案，Gemini 費用會算進這個預算（見 `cost-estimate.md`「預算與上限夠不夠」）；已調高 `budget_amount_twd`，或改用另一個專案的金鑰。
 - [ ] 正式金鑰只存在 Secret Manager
-  - 怎麼確認：`gcloud secrets versions list anthropic-api-key` 只有預期的版本；repo、`.env`、CI 變數都沒有金鑰（`git grep -n "sk-ant-"` 沒有結果，測試假值除外）。
+  - 怎麼確認：`gcloud secrets versions list gemini-api-key` 只有預期的版本；repo、`.env`、CI 變數都沒有金鑰（`git grep -n "AIza"` 除了本檔與測試假值外沒有結果）。
 
 ## 6. GCP
 
@@ -89,7 +91,7 @@
 
 ## 8. 成本
 
-- [ ] **【使用者】** 在 Neon（正式分支）跑 `docs/launch/cost-estimate.md` 的「待執行的查詢」，把結果填進文件，重算 AI 那一列和 Anthropic 上限
+- [ ] **【使用者】** 在 Neon（正式分支）跑 `docs/launch/cost-estimate.md` 的「待執行的查詢」，把結果填進文件，重算 AI 那一列和 Gemini 預算警示
 - [ ] **【使用者】** 決定 Neon 方案：Free 每月 100 CU-小時，200 人估計約 120 CU-小時，用完時資料庫會暫停到下個月
   - 怎麼做：上線後第一週每天看 Neon 主控台的 **Usage**，推算月底的 CU-小時。會超過 100 就在超過前升級 Launch（約 US$13／月）。
   - 怎麼確認：Neon 主控台顯示的方案，以及本月 CU-小時用量的推算值低於上限。

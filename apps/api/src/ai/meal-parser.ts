@@ -1,5 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
 import type { FastifyBaseLogger } from "fastify";
+import type { AiClient } from "./client";
 import { MEAL_PHOTO_MAX_TOKENS, MEAL_TEXT_MAX_TOKENS } from "./config";
 import { MEAL_PHOTO_SYSTEM, MEAL_SCHEMA, MEAL_TEXT_SYSTEM } from "./prompts";
 import {
@@ -31,8 +31,6 @@ export interface MealParser {
 }
 
 export { AiUnavailable as MealParserUnavailable };
-
-type MessagesClient = Pick<Anthropic, "messages">;
 
 interface RawItem {
   name?: unknown;
@@ -87,7 +85,7 @@ function parseItems(data: unknown): ParsedItem[] | null {
 type CallSpec = Omit<StructuredSpec, "schema">;
 
 async function callParser(
-  client: MessagesClient,
+  client: AiClient,
   log: FastifyBaseLogger,
   spec: CallSpec,
 ): Promise<ParseResult> {
@@ -105,7 +103,7 @@ async function callParser(
 }
 
 export function createMealParser(
-  client: MessagesClient,
+  client: AiClient,
   log: FastifyBaseLogger,
 ): MealParser {
   return {
@@ -122,14 +120,7 @@ export function createMealParser(
         system: MEAL_PHOTO_SYSTEM,
         maxTokens: MEAL_PHOTO_MAX_TOKENS,
         content: [
-          {
-            type: "image",
-            source: {
-              type: "base64",
-              media_type: "image/jpeg",
-              data: jpeg.toString("base64"),
-            },
-          },
+          { type: "image", jpeg },
           { type: "text", text: "這是我這一餐。" },
         ],
         logExtra: { imageBytes: jpeg.length },

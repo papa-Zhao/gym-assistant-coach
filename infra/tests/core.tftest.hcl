@@ -78,6 +78,14 @@ run "core" {
     )
     error_message = "Deployer must be able to read the LINE channel access token."
   }
+
+  assert {
+    condition = (
+      google_secret_manager_secret_iam_member.deployer_gemini_api_key.role == "roles/secretmanager.viewer" &&
+      google_secret_manager_secret_iam_member.deployer_gemini_api_key.member == "serviceAccount:deployer@test-project.iam.gserviceaccount.com"
+    )
+    error_message = "Deployer must see gemini-api-key metadata only (viewer, not accessor)."
+  }
 }
 
 run "service_env" {
@@ -114,6 +122,14 @@ run "service_env" {
       e.name == "ANTHROPIC_API_KEY" && anytrue([for v in e.value_source : anytrue([for k in v.secret_key_ref : k.secret == "anthropic-api-key" && k.version == "latest"])])
     ])
     error_message = "api ANTHROPIC_API_KEY must come from the anthropic-api-key secret."
+  }
+
+  assert {
+    condition = anytrue([
+      for e in google_cloud_run_v2_service.svc["api"].template[0].containers[0].env :
+      e.name == "GEMINI_API_KEY" && anytrue([for v in e.value_source : anytrue([for k in v.secret_key_ref : k.secret == "gemini-api-key" && k.version == "latest"])])
+    ])
+    error_message = "api GEMINI_API_KEY must come from the gemini-api-key secret."
   }
 
   assert {

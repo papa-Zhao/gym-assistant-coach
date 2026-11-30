@@ -115,7 +115,7 @@ function dietLine(d: AskContextData): string {
   return `近 7 天飲食：記錄 ${n} 天，平均熱量 ${int(kcal)} kcal${pct(kcal, t?.kcal)}，平均蛋白質 ${int(protein)} g${pct(protein, t?.proteinG)}`;
 }
 
-/** The user-data block sent to Claude. Pure. */
+/** The user-data block sent to the AI model. Pure. */
 export function buildAskContext(d: AskContextData): string {
   const c = d.consumedToday;
   const t = d.profile?.targets;

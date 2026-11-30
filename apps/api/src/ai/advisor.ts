@@ -1,7 +1,7 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import type { Exercise } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
 import type { ChatTurn } from "../ask/repo";
+import type { AiClient } from "./client";
 import { ASK_MAX_TOKENS } from "./config";
 import { deepFreeze, libraryView } from "./library";
 import { ASK_SYSTEM_HEAD } from "./prompts";
@@ -164,7 +164,7 @@ function parseAdvice(data: unknown): RawAdvice | null {
 }
 
 export function createAdvisor(
-  client: Pick<Anthropic, "messages">,
+  client: AiClient,
   log: FastifyBaseLogger,
 ): Advisor {
   return {

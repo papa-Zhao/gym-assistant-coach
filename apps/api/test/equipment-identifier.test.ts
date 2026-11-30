@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import { ApiError } from "@google/genai";
 import {
   EQUIPMENT,
   EQUIPMENT_LABELS,
@@ -8,7 +8,9 @@ import {
 } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
 import { describe, expect, it } from "vitest";
-import { EQUIPMENT_PHOTO_MAX_TOKENS } from "../src/ai/config";
+import type { AiClient } from "../src/ai/client";
+import type { CapturedRequest } from "./captured-request";
+import { AI_MODEL, EQUIPMENT_PHOTO_MAX_TOKENS } from "../src/ai/config";
 import { AiUnavailable } from "../src/ai/structured-call";
 import {
   createEquipmentIdentifier,
@@ -53,35 +55,32 @@ const GOOD_JSON = JSON.stringify({
   candidates: ["lat-pulldown"],
 });
 
-function message(content: unknown[], overrides: { stop_reason?: string } = {}) {
+function message(
+  text: string | undefined,
+  overrides: { finishReason?: string } = {},
+) {
   return {
-    id: "msg_1",
-    type: "message",
-    role: "assistant",
-    model: "claude-haiku-5-5",
-    content,
-    stop_reason: overrides.stop_reason ?? "end_turn",
-    stop_sequence: null,
-    usage: {
-      input_tokens: 100,
-      output_tokens: 50,
-      cache_read_input_tokens: 80,
-      cache_creation_input_tokens: null,
+    text,
+    candidates: [{ finishReason: overrides.finishReason ?? "STOP" }],
+    usageMetadata: {
+      promptTokenCount: 180,
+      candidatesTokenCount: 50,
+      cachedContentTokenCount: 80,
     },
   };
 }
 
 function setup(result: () => unknown) {
-  const calls: Record<string, unknown>[] = [];
+  const calls: CapturedRequest[] = [];
   const logs: unknown[] = [];
   const client = {
-    messages: {
-      create: async (params: Record<string, unknown>) => {
-        calls.push(params);
+    models: {
+      generateContent: async (params: Record<string, unknown>) => {
+        calls.push(params as unknown as CapturedRequest);
         return result();
       },
     },
-  } as unknown as Anthropic;
+  } as unknown as AiClient;
   const record = (...args: unknown[]) => void logs.push(args);
   const log = {
     info: record,
@@ -91,55 +90,37 @@ function setup(result: () => unknown) {
   return { identifier: createEquipmentIdentifier(client, log), calls, logs };
 }
 
-type Req = {
-  model: string;
-  max_tokens: number;
-  output_config: {
-    effort: string;
-    format: {
-      type: string;
-      schema: { properties: { candidates: { items: { enum: string[] } } } };
-    };
-  };
-  system: { text: string; cache_control: unknown }[];
-  messages: { content: unknown[] }[];
-};
+type Schema = { properties: { candidates: { items: { enum: string[] } } } };
 
 describe("equipment identifier", () => {
   it("sends the expected request", async () => {
-    const { identifier, calls } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { identifier, calls } = setup(() => message(GOOD_JSON));
     await identifier.identify(JPEG, LIBRARY);
-    const req = calls[0] as unknown as Req;
-    expect(req.model).toBe("claude-haiku-5-5");
-    expect(req.max_tokens).toBe(EQUIPMENT_PHOTO_MAX_TOKENS);
-    expect(req.output_config.effort).toBe("low");
-    expect(req.output_config.format.type).toBe("json_schema");
+    const req = calls[0]!;
+    expect(req.model).toBe(AI_MODEL);
+    expect(req.config.maxOutputTokens).toBe(EQUIPMENT_PHOTO_MAX_TOKENS);
+    expect(req.config.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+    expect(req.config.responseMimeType).toBe("application/json");
     expect(
-      req.output_config.format.schema.properties.candidates.items.enum,
+      (req.config.responseJsonSchema as Schema).properties.candidates.items
+        .enum,
     ).toEqual(LIBRARY.map((e) => e.slug));
-    expect(req.system[0]!.cache_control).toEqual({ type: "ephemeral" });
-    for (const e of LIBRARY) expect(req.system[0]!.text).toContain(e.slug!);
-    expect(req.messages[0]!.content[0]).toEqual({
-      type: "image",
-      source: { type: "base64", media_type: "image/jpeg", data: B64 },
+    for (const e of LIBRARY)
+      expect(req.config.systemInstruction).toContain(e.slug!);
+    expect(req.contents[0].parts[0]).toEqual({
+      inlineData: { mimeType: "image/jpeg", data: B64 },
     });
-    expect("temperature" in req).toBe(false);
+    expect("temperature" in req.config).toBe(false);
   });
 
   it("builds identical system and schema for the same library", async () => {
-    const { identifier, calls } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { identifier, calls } = setup(() => message(GOOD_JSON));
     await identifier.identify(JPEG, LIBRARY);
     await identifier.identify(JPEG, [...LIBRARY]);
-    const [a, b] = calls as unknown as Req[];
-    expect(b!.system).toEqual(a!.system);
-    expect(b!.output_config.format.schema).toEqual(
-      a!.output_config.format.schema,
-    );
-    expect(b!.output_config.format.schema).toBe(a!.output_config.format.schema);
+    const [a, b] = calls;
+    expect(b!.config.systemInstruction).toEqual(a!.config.systemInstruction);
+    expect(b!.config.responseJsonSchema).toEqual(a!.config.responseJsonSchema);
+    expect(b!.config.responseJsonSchema).toBe(a!.config.responseJsonSchema);
   });
 
   it("formats library lines with Chinese labels and a dash for cardio", () => {
@@ -200,9 +181,7 @@ describe("equipment identifier", () => {
   });
 
   it("returns a guess with camelCase fields", async () => {
-    const { identifier } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { identifier } = setup(() => message(GOOD_JSON));
     expect(await identifier.identify(JPEG, LIBRARY)).toEqual({
       kind: "guess",
       guess: {
@@ -218,18 +197,15 @@ describe("equipment identifier", () => {
 
   it("returns not_equipment for is_equipment false", async () => {
     const { identifier } = setup(() =>
-      message([
-        {
-          type: "text",
-          text: JSON.stringify({
-            is_equipment: false,
-            equipment: "none",
-            name_zh: "",
-            muscle_group: "none",
-            candidates: [],
-          }),
-        },
-      ]),
+      message(
+        JSON.stringify({
+          is_equipment: false,
+          equipment: "none",
+          name_zh: "",
+          muscle_group: "none",
+          candidates: [],
+        }),
+      ),
     );
     expect((await identifier.identify(JPEG, LIBRARY)).kind).toBe(
       "not_equipment",
@@ -237,17 +213,17 @@ describe("equipment identifier", () => {
   });
 
   it("returns refused on refusal", async () => {
-    const { identifier } = setup(() => message([], { stop_reason: "refusal" }));
+    const { identifier } = setup(() =>
+      message(undefined, { finishReason: "SAFETY" }),
+    );
     expect((await identifier.identify(JPEG, LIBRARY)).kind).toBe("refused");
   });
 
   it("returns not_equipment on max_tokens, non-JSON and wrong shape", async () => {
     const cases = [
-      message([{ type: "text", text: GOOD_JSON }], {
-        stop_reason: "max_tokens",
-      }),
-      message([{ type: "text", text: "not json" }]),
-      message([{ type: "text", text: JSON.stringify({ is_equipment: true }) }]),
+      message(GOOD_JSON, { finishReason: "MAX_TOKENS" }),
+      message("not json"),
+      message(JSON.stringify({ is_equipment: true })),
     ];
     for (const c of cases) {
       const { identifier } = setup(() => c);
@@ -257,9 +233,23 @@ describe("equipment identifier", () => {
     }
   });
 
+  it("throws AiUnavailable on network and 5xx errors", async () => {
+    for (const err of [
+      new TypeError("fetch failed"),
+      new ApiError({ message: "boom", status: 500 }),
+    ]) {
+      const { identifier } = setup(() => {
+        throw err;
+      });
+      await expect(identifier.identify(JPEG, LIBRARY)).rejects.toBeInstanceOf(
+        AiUnavailable,
+      );
+    }
+  });
+
   it("throws AiUnavailable on connection errors", async () => {
     const { identifier } = setup(() => {
-      throw new Anthropic.APIConnectionError({ message: "down" });
+      throw new TypeError("fetch failed");
     });
     await expect(identifier.identify(JPEG, LIBRARY)).rejects.toBeInstanceOf(
       AiUnavailable,
@@ -267,9 +257,7 @@ describe("equipment identifier", () => {
   });
 
   it("logs kind equipment and imageBytes but no image data, slugs or names", async () => {
-    const { identifier, logs } = setup(() =>
-      message([{ type: "text", text: GOOD_JSON }]),
-    );
+    const { identifier, logs } = setup(() => message(GOOD_JSON));
     await identifier.identify(JPEG, LIBRARY);
     const out = JSON.stringify(logs);
     expect(out).not.toContain(B64.slice(0, 20));
@@ -280,7 +268,7 @@ describe("equipment identifier", () => {
       event: "ai_call",
       kind: "equipment",
       imageBytes: JPEG.length,
-      stopReason: "end_turn",
+      stopReason: "STOP",
     });
   });
 });

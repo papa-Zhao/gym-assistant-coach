@@ -271,7 +271,7 @@ describe("meals repo", () => {
   });
 
   describe("createMeal", () => {
-    it("keeps the pre-0015 insert shape working (grams only)", async () => {
+    it("rejects an insert without quantity", async () => {
       const { db, userId, chicken } = await setup();
       const meal = await createMeal(
         db,
@@ -284,20 +284,13 @@ describe("meals repo", () => {
         "manual",
         NOW,
       );
-      // What the old api does during the deploy window: no quantity, no unit.
-      await db.execute(sql`
-        insert into meal_items (meal_id, position, name, grams, kcal, protein_g, carb_g, fat_g)
-        values (${meal.id}, 5, '舊版雞胸', 120.5, 100, 20, 0, 2)
-      `);
-      const [row] = await db
-        .select()
-        .from(mealItems)
-        .where(eq(mealItems.name, "舊版雞胸"));
-      expect(row).toMatchObject({
-        grams: "120.5",
-        quantity: "120.50",
-        unit: "g",
-      });
+      // The pre-0015 insert shape (grams only) must no longer work.
+      await expect(
+        db.execute(sql`
+          insert into meal_items (meal_id, position, name, grams, kcal, protein_g, carb_g, fat_g)
+          values (${meal.id}, 5, '舊版雞胸', 120.5, 100, 20, 0, 2)
+        `),
+      ).rejects.toThrow();
     });
 
     it("computes nutrition from the food", async () => {

@@ -69,7 +69,7 @@ function weekLines(w: WeekStats): string[] {
 }
 
 /**
- * The training-data block sent to Claude for one of the user's sessions:
+ * The training-data block sent to the AI model for one of the user's sessions:
  * every set, the last time for each exercise, this week's sets per muscle
  * and the profile goal. No names or LINE ids. Throws `not_found` if foreign.
  */

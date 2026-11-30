@@ -29,8 +29,10 @@ Message = dict[str, Any]
 
 CONSENT_POSTBACK_DATA = f"action=consent&version={CONSENT_VERSION}"
 
+TERMS_UPDATED_TEXT = "服務條款與隱私權政策已更新，請重新確認後繼續使用。"
 
-def welcome(public_site_url: str) -> Message:
+
+def welcome(public_site_url: str, *, updated: bool = False) -> Message:
     def link(label: str, path: str) -> dict[str, Any]:
         return {
             "type": "text",
@@ -41,9 +43,23 @@ def welcome(public_site_url: str) -> Message:
             "action": {"type": "uri", "label": label, "uri": f"{public_site_url}/{path}"},
         }
 
+    notice: list[dict[str, Any]] = (
+        [
+            {
+                "type": "text",
+                "text": TERMS_UPDATED_TEXT,
+                "size": "sm",
+                "weight": "bold",
+                "color": PRIMARY,
+                "wrap": True,
+            }
+        ]
+        if updated
+        else []
+    )
     return {
         "type": "flex",
-        "altText": "歡迎使用 Gym Assistant Coach",
+        "altText": TERMS_UPDATED_TEXT if updated else "歡迎使用 Gym Assistant Coach",
         "contents": {
             "type": "bubble",
             "styles": {
@@ -63,6 +79,7 @@ def welcome(public_site_url: str) -> Message:
                         "color": TEXT,
                         "wrap": True,
                     },
+                    *notice,
                     {
                         "type": "text",
                         "text": (

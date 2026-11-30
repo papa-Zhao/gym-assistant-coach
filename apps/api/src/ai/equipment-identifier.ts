@@ -1,6 +1,6 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import { EQUIPMENT, MUSCLE_GROUPS, type Exercise } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
+import type { AiClient } from "./client";
 import { EQUIPMENT_PHOTO_MAX_TOKENS } from "./config";
 import { deepFreeze, libraryView } from "./library";
 import { EQUIPMENT_SYSTEM_HEAD } from "./prompts";
@@ -100,7 +100,7 @@ function parseGuess(data: unknown): EquipmentGuess | null {
 }
 
 export function createEquipmentIdentifier(
-  client: Pick<Anthropic, "messages">,
+  client: AiClient,
   log: FastifyBaseLogger,
 ): EquipmentIdentifier {
   return {
@@ -115,14 +115,7 @@ export function createEquipmentIdentifier(
           schema,
           maxTokens: EQUIPMENT_PHOTO_MAX_TOKENS,
           content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: "image/jpeg",
-                data: jpeg.toString("base64"),
-              },
-            },
+            { type: "image", jpeg },
             { type: "text", text: "這是健身房的一台器材。" },
           ],
           logExtra: { imageBytes: jpeg.length },

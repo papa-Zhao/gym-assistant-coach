@@ -1,8 +1,9 @@
-import type Anthropic from "@anthropic-ai/sdk";
 import type { Exercise } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
-import { WORKOUT_ADVICE_MAX_TOKENS } from "../src/ai/config";
+import type { AiClient } from "../src/ai/client";
+import type { CapturedRequest } from "./captured-request";
+import { AI_MODEL, WORKOUT_ADVICE_MAX_TOKENS } from "../src/ai/config";
 import { WORKOUT_ADVICE_SYSTEM } from "../src/ai/prompts";
 import { createWorkoutAdvisor } from "../src/ai/workout-advisor";
 import { saveProfile } from "../src/profile/repo";
@@ -17,37 +18,26 @@ import {
 } from "../src/workouts/repo";
 import { createTestDb } from "./db";
 
-function message(content: unknown[], stop_reason = "end_turn") {
+function message(text: string | undefined, finishReason = "STOP") {
   return {
-    id: "m",
-    type: "message",
-    role: "assistant",
-    model: "claude-haiku-5-5",
-    content,
-    stop_reason,
-    stop_sequence: null,
-    usage: {
-      input_tokens: 10,
-      output_tokens: 5,
-      cache_read_input_tokens: 0,
-      cache_creation_input_tokens: null,
-    },
+    text,
+    candidates: [{ finishReason }],
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
   };
 }
 
-const text = (data: unknown) =>
-  message([{ type: "text", text: JSON.stringify(data) }]);
+const text = (data: unknown) => message(JSON.stringify(data));
 
 function setup(result: () => unknown) {
-  const calls: Record<string, unknown>[] = [];
+  const calls: CapturedRequest[] = [];
   const client = {
-    messages: {
-      create: async (params: Record<string, unknown>) => {
-        calls.push(params);
+    models: {
+      generateContent: async (params: Record<string, unknown>) => {
+        calls.push(params as unknown as CapturedRequest);
         return result();
       },
     },
-  } as unknown as Anthropic;
+  } as unknown as AiClient;
   const noop = () => undefined;
   const log = {
     info: noop,
@@ -63,15 +53,11 @@ describe("workout advisor", () => {
       text({ title: "不錯", points: ["a"] }),
     );
     await advisor.advise("CTX");
-    const req = calls[0] as unknown as {
-      max_tokens: number;
-      system: { text: string; cache_control: unknown }[];
-      messages: unknown;
-    };
-    expect(req.max_tokens).toBe(WORKOUT_ADVICE_MAX_TOKENS);
-    expect(req.system[0]!.text).toBe(WORKOUT_ADVICE_SYSTEM);
-    expect(req.system[0]!.cache_control).toEqual({ type: "ephemeral" });
-    expect(req.messages).toEqual([{ role: "user", content: "CTX" }]);
+    const req = calls[0]!;
+    expect(req.model).toBe(AI_MODEL);
+    expect(req.config.maxOutputTokens).toBe(WORKOUT_ADVICE_MAX_TOKENS);
+    expect(req.config.systemInstruction).toBe(WORKOUT_ADVICE_SYSTEM);
+    expect(req.contents).toEqual([{ role: "user", parts: [{ text: "CTX" }] }]);
   });
 
   it("parses title and points", async () => {
@@ -120,7 +106,7 @@ describe("workout advisor", () => {
   });
 
   it("refusal is refused", async () => {
-    const { advisor } = setup(() => message([], "refusal"));
+    const { advisor } = setup(() => message(undefined, "SAFETY"));
     expect((await advisor.advise("CTX")).kind).toBe("refused");
   });
 

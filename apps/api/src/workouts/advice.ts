@@ -10,7 +10,7 @@ const ADVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * AI advice for one finished session, cached on the session: a second call
- * returns the stored advice without calling Claude or using the quota. Uses
+ * returns the stored advice without calling the AI model or using the quota. Uses
  * one "chat" (ask AI) use. Throws `not_found`, `not_finished` or `too_old`.
  */
 export async function requestWorkoutAdvice(

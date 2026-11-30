@@ -36,8 +36,10 @@ locals {
   # Env name => secret_id, resolved at version "latest".
   service_secret_env = {
     api = {
-      DATABASE_URL      = google_secret_manager_secret.database_url.secret_id
-      SESSION_SECRET    = google_secret_manager_secret.api_session_secret.secret_id
+      DATABASE_URL   = google_secret_manager_secret.database_url.secret_id
+      SESSION_SECRET = google_secret_manager_secret.api_session_secret.secret_id
+      GEMINI_API_KEY = google_secret_manager_secret.gemini_api_key.secret_id
+      # Legacy: new code no longer reads it; a later cleanup PR removes it.
       ANTHROPIC_API_KEY = google_secret_manager_secret.anthropic_api_key.secret_id
     }
     bot = {
@@ -112,6 +114,7 @@ resource "google_cloud_run_v2_service" "svc" {
     google_secret_manager_secret_iam_member.api_database_url,
     google_secret_manager_secret_iam_member.api_session_secret,
     google_secret_manager_secret_iam_member.api_anthropic_api_key,
+    google_secret_manager_secret_iam_member.api_gemini_api_key,
     google_secret_manager_secret_iam_member.bot_line_channel_secret,
     google_secret_manager_secret_iam_member.bot_line_channel_access_token,
     google_secret_manager_secret_version.api_session_secret,

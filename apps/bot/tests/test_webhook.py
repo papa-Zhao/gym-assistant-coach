@@ -327,10 +327,18 @@ def test_consent_postback_records_and_replies_liff_link(client, api, line) -> No
     assert "https://liff.line.me/1234-abcd" in dumped
 
 
-def test_postback_with_other_version_is_ignored(client, api, line) -> None:
-    post(client, [consent_postback("1999-01-01")])
+def test_stale_consent_postback_resends_current_card_without_recording(client, api, line) -> None:
+    post(client, [consent_postback("2026-10-30")])
     assert api.calls == []
-    assert line.replies == []
+    dumped = json.dumps(line.replies[0][1], ensure_ascii=False)
+    assert "服務條款與隱私權政策已更新，請重新確認後繼續使用。" in dumped
+    assert f"action=consent&version={CONSENT_VERSION}" in dumped
+    assert "action=consent&version=2026-10-30" not in dumped
+
+
+def test_welcome_without_stale_postback_omits_update_notice(client, api, line) -> None:
+    post(client, [event("follow")])
+    assert "已更新" not in json.dumps(line.replies[0][1], ensure_ascii=False)
 
 
 def test_message_before_consent_replies_welcome_again(client, api, line) -> None:

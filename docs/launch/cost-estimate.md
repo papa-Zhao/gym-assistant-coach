@@ -6,6 +6,8 @@
 > 2. **Neon 資料量**：要等 `docs/launch/load-test.md` 量到每人資料量後再算。
 >
 > 價格都是 2026-10-23 查的，每一項附來源。沒能在官方頁面確認的數字標「未確認」。
+>
+> **2026-11-30 更新（PR 13.2）：** AI 改用 Google `gemini-3.8-flash`，AI 相關數字已用推廣價重算。推廣價只到 **2026-12-31**；**2027-01-01 起恢復標準價，要查新價格再重算一次 AI 那一列與預算。**
 
 ## 使用模型
 
@@ -18,7 +20,7 @@
 
 | 項目 | 價格 | 來源 |
 |---|---|---|
-| Anthropic `claude-haiku-5-5`（prompt ≤ 100K tokens） | input US$0.10／MTok；output US$0.50／MTok；cache read US$0.01／MTok；5 分鐘 cache write US$0.125／MTok | <https://platform.claude.com/docs/en/about-claude/pricing> |
+| Google `gemini-3.8-flash`（Gemini API 付費等級，**推廣價至 2026-12-31**） | input US$0.75／MTok；output US$3.75／MTok（thinking tokens 算 output）。隱含快取的折扣價未查證，下面保守用 input 價計算 | <https://ai.google.dev/gemini-api/docs/pricing>（轉址到 <https://aistudio.google.com/docs/pricing>），2026-12-01 查證；頁面寫 2027-01-01 起標準價 input US$1.50、output US$7.50／MTok |
 | Cloud Run（`asia-southeast1`，request-based） | **未確認**：Singapore 應是 Tier 2，US$0.0000336／vCPU-秒、US$0.0000035／GiB-秒、US$0.40／百萬請求；每月免費額度以 Tier 1 金額計（180,000 vCPU-秒、360,000 GiB-秒、200 萬請求），換成 Tier 2 約 128,571 vCPU-秒、257,142 GiB-秒 | <https://cloud.google.com/run/pricing>（官方頁抓不到全文，數字來自搜尋摘要與快取頁） |
 | Neon Free | 每個專案 1 GB 儲存、每月 100 CU-小時；閒置 5 分鐘自動暫停；**CU-小時用完時運算會暫停到下個計費週期** | <https://neon.com/pricing>、<https://neon.com/docs/introduction/plans> |
 | Neon Launch | US$0.106／CU-小時、US$0.35／GB-月，沒有月費下限 | 同上 |
@@ -55,27 +57,27 @@ order by kind;
 
 - `kind`：`photo`（餐點照片和器材照片都算這個）、`text`（文字記餐）、`chat`（問 AI，以及訓練完的 AI 建議）。
 - 某個 kind 的 `calls` 少於 20 次時，用對應 eval 腳本（`apps/api/scripts/meal-photo-eval.ts`、`meal-text-eval.ts`、`ask-eval.ts`，每題會印 token）的平均值補。
-- 每次呼叫成本 = (`avg_in` × 0.10 + `avg_out` × 0.50 + `avg_cache_read` × 0.01 + `avg_cache_write` × 0.125) ÷ 1,000,000 美元。
+- 每次呼叫成本 = ((`avg_in` + `avg_cache_read`) × 0.75 + `avg_out` × 3.75) ÷ 1,000,000 美元。Gemini 的 `cache_read_tokens` 是隱含快取命中的 tokens，折扣價未查證，先用 input 價（上限）；`cache_creation_tokens` 在 Gemini 永遠是 0。`output_tokens` 已含 thinking tokens。
 
 ### 暫定 token（**要被上面的查詢結果取代**）
 
-沒有正式數據，先用下面的假設。系統提示大小參考計畫文件：問 AI 的系統提示含動作清單約 3,500 tokens（PR 9.2），照片一張約 1,200–1,500 tokens。流量稀疏時快取常過期，**假設一半命中快取、一半重新寫入**（cached 部分的平均單價 = 0.5 × 0.01 + 0.5 × 0.125 = US$0.0675／MTok）。
+沒有正式數據，先用下面的假設。系統提示大小參考計畫文件：問 AI 的系統提示含動作清單約 3,500 tokens（PR 9.2），照片一張約 1,200–1,500 tokens。token 數是 Anthropic 時期的假設，Gemini 的 tokenizer 和 thinking tokens 會讓實際數字不同。快取部分**保守用 input 價 US$0.75／MTok**（不算隱含快取折扣）。
 
 | kind | 未快取 input | 快取部分（系統提示） | output | 每次成本（暫定） |
 |---|---|---|---|---|
-| photo | 1,600 | 1,000 | 350 | US$0.000403 |
-| text | 150 | 1,000 | 300 | US$0.000233 |
-| chat | 1,500 | 3,500 | 800 | US$0.000786 |
+| photo | 1,600 | 1,000 | 350 | US$0.003263 |
+| text | 150 | 1,000 | 300 | US$0.001988 |
+| chat | 1,500 | 3,500 | 800 | US$0.006750 |
 
-每人每月 AI = 30 × (3 × photo + 2 × text + 2 × chat) = 30 × (0.001209 + 0.000466 + 0.001572) ≈ **US$0.097**（暫定）。
+每人每月 AI = 30 × (3 × photo + 2 × text + 2 × chat) = 30 × (0.009788 + 0.003975 + 0.013500) ≈ **US$0.82**（暫定）。
 
-**訓練完的 AI 建議（PR 11.4）**：記在 `chat` 底下（和問 AI 共用每日次數），所以上面的查詢會把兩者混在一起；`ai_call` 日誌的 `kind: "workout_advice"` 可以分開看。2026-10-31 用真的金鑰跑 `npm run eval:workout-advice -w @gac/api`（4 題，prompt 縮短字數之後）：系統提示約 677 tokens 有快取（第一次寫入、之後讀取），未快取 input 92–270、output 186–204，平均每次 **US$0.00014**（縮短字數前 output 最多 794，平均每次 US$0.00021）。就算每次訓練（每天 0.5 次）都按，每人每月也只多 30 × 0.5 × 0.00014 ≈ US$0.002，不改上面的總數。
+**訓練完的 AI 建議（PR 11.4）**：記在 `chat` 底下（和問 AI 共用每日次數），所以上面的查詢會把兩者混在一起；`ai_call` 日誌的 `kind: "workout_advice"` 可以分開看。2026-10-31 用真的金鑰跑 `npm run eval:workout-advice -w @gac/api`（4 題，prompt 縮短字數之後）：系統提示約 677 tokens 有快取（第一次寫入、之後讀取），未快取 input 92–270、output 186–204，平均每次 **US$0.00014**（縮短字數前 output 最多 794，平均每次 US$0.00021）。這是 Haiku 的價格；用同樣 token 的上限換成 Gemini 價格：(677 + 270) × 0.75 + 204 × 3.75 ≈ 每次最多 **US$0.0015**（不含 thinking tokens）。就算每次訓練（每天 0.5 次）都按，每人每月也只多 30 × 0.5 × 0.0015 ≈ US$0.02，不改上面的總數。
 
 ## 各項服務每月成本
 
 | 項目 | 200 人 | 1,000 人 | 算法 |
 |---|---|---|---|
-| Anthropic（**暫定**） | US$19.5 | US$97.4 | 人數 × US$0.097 |
+| Gemini（**暫定**，推廣價） | US$163.6 | US$817.9 | 人數 × US$0.818 |
 | Cloud Run（api + bot，上限估計） | US$12.9 | US$85.6 | 見下方 |
 | Neon | US$0（Free，但會超過 CU-小時，見下方）；改 Launch 約 US$13 | Launch 約 US$19–38 | 見下方 |
 | GCS（照片，90 天後穩定） | US$0.25 | US$1.26 | 見下方 |
@@ -83,15 +85,15 @@ order by kind;
 | Cloud Monitoring | US$0.8 | US$0.8 | PR 10.2 的 8 個警示條件 |
 | LINE 官方帳號 | NT$0（通知會停，見下方）；中用量 NT$1,000 ≈ US$31 | 高用量約 NT$3,200 ≈ US$100 | 見下方 |
 | 網域 | US$0.9 | US$0.9 | US$10.46 ÷ 12 |
-| **合計（Neon Free、LINE 輕用量）** | **約 US$34**（NT$1,090） | — | |
-| **合計（Neon Launch、LINE 付費）** | **約 US$78**（NT$2,500） | **約 US$305–325**（NT$9,800–10,400） | |
-| **每人每月** | US$0.17–0.39 | US$0.31–0.33 | |
+| **合計（Neon Free、LINE 輕用量）** | **約 US$178**（NT$5,710） | — | |
+| **合計（Neon Launch、LINE 付費）** | **約 US$222**（NT$7,120） | **約 US$1,025–1,045**（NT$32,800–33,400） | |
+| **每人每月** | US$0.89–1.11 | US$1.03–1.04 | |
 
-和規格 §7「每人每月約 US$0.2」比較：**只看 AI** 是每人 US$0.097（暫定），低於 US$0.2。加上基礎設施後，200 人在不升級 Neon 和 LINE 時約 US$0.17，接近規格的估計；如果為了通知和資料庫穩定升級付費方案，每人成本會到 US$0.3–0.4，主要是 LINE 月費和 Cloud Run 等待 AI 的時間。
+和規格 §7「每人每月約 US$0.2」比較：**只看 AI** 就是每人 US$0.82（暫定，推廣價），約規格估計的 4 倍，AI 佔總成本的七到九成。這是用 Anthropic 時期的 token 假設、快取部分不打折的上限估計；拿到正式 token 平均值後要重算。2027-01-01 起恢復標準價也要再算。
 
 ### Cloud Run
 
-`cpu_idle = true` 是 request-based 計費：只算處理請求的時間。AI 請求大部分時間在等 Anthropic，所以是成本的大頭；bot 收到照片或問題時也會同步等 api 回應，**兩個服務都要算**。
+`cpu_idle = true` 是 request-based 計費：只算處理請求的時間。AI 請求大部分時間在等 Gemini，所以是成本的大頭；bot 收到照片或問題時也會同步等 api 回應，**兩個服務都要算**。
 
 - api 每人每天：3 × 6 秒（照片）+ 2 × 3 秒（文字）+ 2 × 8 秒（問 AI）+ 23 × 0.2 秒（其他）≈ 44.6 秒
 - bot 每人每天：同樣等待 AI 的 40 秒 + 5 × 0.2 秒 ≈ 41 秒
@@ -126,10 +128,10 @@ order by kind;
 
 ## 預算與上限夠不夠
 
-- **GCP 預算警示 NT$1,000／月**（`infra/budget.tf`，約 US$31）：只涵蓋 GCP（Cloud Run、GCS、Monitoring）。200 人約 US$14（NT$450），**夠用**，30% 警示（NT$300）在月中可能就會寄出，屬正常。1,000 人約 US$88（NT$2,800），**不夠**，人數超過約 400 人前要調高。
-- **Anthropic 主控台每月上限**：200 人估算 US$19.5 × 2 = US$39 → 進位到 **US$40**（暫定，拿到實際 token 後重算）。上限到了 AI 功能會停（使用者看到「AI 忙碌」），其他功能正常。
+- **GCP 預算警示 NT$1,000／月**（`infra/budget.tf`，約 US$31）：範圍是本服務的 GCP 專案（Cloud Run、GCS、Monitoring）。200 人約 US$14（NT$450），**夠用**，30% 警示（NT$300）在月中可能就會寄出，屬正常。1,000 人約 US$88（NT$2,800），**不夠**，人數超過約 400 人前要調高。**注意**：如果 Gemini 金鑰屬於同一個 GCP 專案，Gemini 費用也會算進這個預算，200 人時第一週就會超過；這時要調高 `budget_amount_twd`，或讓 Gemini 用另一個專案、另設預算。
+- **Gemini 預算警示**（Cloud Billing，範圍限定 Gemini API，見 `infra/README.md` 第 11 節）：200 人估算每月 US$163.6 → 進位到 **US$165**（暫定，拿到實際 token 後、2027-01-01 恢復標準價後都要重算）。預算只會寄警示，**不會自動停用 API**；收到警示要自己到主控台看用量，必要時停用金鑰。Gemini 配額用完或暫時不可用時 AI 功能會停（使用者看到「AI 忙碌」），其他功能正常。
 - Neon、LINE、網域不在 GCP 預算裡，各自的帳單要另外看。
 
 ## 上線後要重算
 
-上線一個月後，用「待執行的查詢」和 Cloud Billing 報表的實際數字重算一次，調整 AI 每日上限（規格 §12 #6）、GCP 預算警示和 Anthropic 上限。
+上線一個月後，用「待執行的查詢」和 Cloud Billing 報表的實際數字重算一次，調整 AI 每日上限（規格 §12 #6）、GCP 預算警示和 Gemini 預算警示。

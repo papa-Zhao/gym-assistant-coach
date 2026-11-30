@@ -1,12 +1,12 @@
-// USD per million tokens for claude-haiku-5-5 (prompts <= 100K tokens).
-// Cache figures are assumed multipliers of the input price (read 0.1x,
-// write 1.25x), not published rates. Estimate only.
-const INPUT_PRICE = 0.1;
+// USD per million tokens for gemini-3.8-flash. Input/output are the promotional
+// rates valid until 2026-12-31. Cache read is an assumed 0.1x of input, not a
+// published rate; cache write is free. Estimate only.
+const INPUT_PRICE = 0.75;
 const PRICE_PER_MTOK = {
   input: INPUT_PRICE,
-  output: 0.5,
+  output: 3.75,
   cacheRead: INPUT_PRICE * 0.1,
-  cacheWrite: INPUT_PRICE * 1.25,
+  cacheWrite: 0,
 };
 
 interface Usage {

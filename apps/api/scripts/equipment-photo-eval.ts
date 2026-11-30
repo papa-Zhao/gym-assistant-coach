@@ -1,23 +1,19 @@
 // Manual regression check: runs your own gym equipment photos through the
-// real pipeline (normalize + Anthropic identifier; real API, costs a few
+// real pipeline (normalize + Gemini identifier; real API, costs a few
 // cents). Not part of CI or `npm test`. Nothing is uploaded anywhere and
 // the AI's suggested names are not printed. No database is needed: the
 // built-in list comes from the seed migration.
-//   read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
+//   read -rs GEMINI_API_KEY && export GEMINI_API_KEY
 //   npm run eval:equipment-photo -w @gac/api -- <folder>
-//   unset ANTHROPIC_API_KEY
+//   unset GEMINI_API_KEY
 // <folder>/cases.json:
 //   [{ "file": "leg-press.jpg", "expectSlugs": ["leg-press"], "note": "..." }]
 // Use expectSlugs: [] for a photo that is expected not to be equipment.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import Anthropic from "@anthropic-ai/sdk";
 import type { FastifyBaseLogger } from "fastify";
-import {
-  AI_CLIENT_MAX_RETRIES,
-  AI_CLIENT_TIMEOUT_MS,
-  AI_MODEL,
-} from "../src/ai/config";
+import { AI_MODEL } from "../src/ai/config";
+import { createAiClient } from "../src/ai/client";
 import { createEquipmentIdentifier } from "../src/ai/equipment-identifier";
 import { normalizePhoto } from "../src/photos/image";
 import { shapeGuess } from "../src/workouts/identify";
@@ -32,9 +28,9 @@ interface Case {
 
 const USAGE =
   "Usage:\n" +
-  "  read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY\n" +
+  "  read -rs GEMINI_API_KEY && export GEMINI_API_KEY\n" +
   "  npm run eval:equipment-photo -w @gac/api -- <folder>\n" +
-  "  unset ANTHROPIC_API_KEY\n" +
+  "  unset GEMINI_API_KEY\n" +
   '<folder> holds the photos and a cases.json like:\n  [{ "file": "leg-press.jpg", "expectSlugs": ["leg-press"], "note": "..." }]\n' +
   "Use expectSlugs: [] for a photo that is not gym equipment.";
 
@@ -50,10 +46,11 @@ function isCase(v: unknown): v is Case {
 
 async function main(): Promise<void> {
   const folderArg = process.argv[2];
-  if (!process.env.ANTHROPIC_API_KEY || !folderArg) {
+  if (!process.env.GEMINI_API_KEY || !folderArg) {
     console.log(
-      `Nothing was run: ANTHROPIC_API_KEY and a folder are both needed.\nThis script calls the real Anthropic API (${AI_MODEL}), one request per photo.\n${USAGE}`,
+      `Nothing was run: GEMINI_API_KEY and a folder are both needed.\nThis script calls the real Gemini API (${AI_MODEL}), one request per photo.\n${USAGE}`,
     );
+    process.exitCode = 1;
     return;
   }
   const folder = path.resolve(folderArg);
@@ -77,10 +74,7 @@ async function main(): Promise<void> {
 
   const library = loadSeedLibrary();
 
-  const client = new Anthropic({
-    timeout: AI_CLIENT_TIMEOUT_MS,
-    maxRetries: AI_CLIENT_MAX_RETRIES,
-  });
+  const client = createAiClient(process.env.GEMINI_API_KEY);
   const log = {
     info: () => undefined,
     warn: console.warn,

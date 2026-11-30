@@ -1,18 +1,14 @@
 // Manual quality and cost check for AI workout advice (PR 11.4): builds a few
 // finished sessions in an in-memory database, runs the real context builder
-// and the real advisor (real Anthropic API, costs well under a cent). Not
+// and the real advisor (real Gemini API, costs well under a cent). Not
 // part of CI or `npm test`. Prints each reply and its tokens.
-//   read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY
+//   read -rs GEMINI_API_KEY && export GEMINI_API_KEY
 //   npm run eval:workout-advice -w @gac/api
-//   unset ANTHROPIC_API_KEY
-import Anthropic from "@anthropic-ai/sdk";
+//   unset GEMINI_API_KEY
 import type { Exercise, ProfileInput } from "@gac/shared";
 import type { FastifyBaseLogger } from "fastify";
-import {
-  AI_CLIENT_MAX_RETRIES,
-  AI_CLIENT_TIMEOUT_MS,
-  AI_MODEL,
-} from "../src/ai/config";
+import { AI_MODEL } from "../src/ai/config";
+import { createAiClient } from "../src/ai/client";
 import { AiUnavailable } from "../src/ai/structured-call";
 import { createWorkoutAdvisor } from "../src/ai/workout-advisor";
 import { saveProfile } from "../src/profile/repo";
@@ -195,21 +191,19 @@ async function buildContext(db: Db, c: Case, n: number): Promise<string> {
 }
 
 async function main(): Promise<void> {
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.GEMINI_API_KEY) {
     console.log(
-      "ANTHROPIC_API_KEY is not set, so nothing was run.\n" +
-        `This script calls the real Anthropic API (${CASES.length} requests to ${AI_MODEL}).\n` +
+      "GEMINI_API_KEY is not set, so nothing was run.\n" +
+        `This script calls the real Gemini API (${CASES.length} requests to ${AI_MODEL}).\n` +
         "Run it with:\n" +
-        "  read -rs ANTHROPIC_API_KEY && export ANTHROPIC_API_KEY\n" +
+        "  read -rs GEMINI_API_KEY && export GEMINI_API_KEY\n" +
         "  npm run eval:workout-advice -w @gac/api\n" +
-        "  unset ANTHROPIC_API_KEY",
+        "  unset GEMINI_API_KEY",
     );
+    process.exitCode = 1;
     return;
   }
-  const client = new Anthropic({
-    timeout: AI_CLIENT_TIMEOUT_MS,
-    maxRetries: AI_CLIENT_MAX_RETRIES,
-  });
+  const client = createAiClient(process.env.GEMINI_API_KEY);
   // The advisor never logs content, so a console-backed stub is enough.
   const log = {
     info: () => undefined,
