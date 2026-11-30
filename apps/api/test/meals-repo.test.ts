@@ -164,8 +164,8 @@ describe("meals repo", () => {
       ["nothing changed", {}, false],
       ["renamed", { name: "排骨便當" }, true],
       ["name differs only by spaces", { name: " 雞腿便當 " }, false],
-      ["per-unit kcal off by 2", { kcal: 802 }, true],
-      ["per-unit kcal off by 1", { kcal: 801 }, false],
+      ["kcal off by 2", { kcal: 802 }, true],
+      ["kcal off by 1", { kcal: 801 }, false],
       ["protein off by 0.5", { proteinG: 30.5 }, true],
       [
         "only the quantity changed",
@@ -173,8 +173,65 @@ describe("meals repo", () => {
         false,
       ],
       ["unit changed", { unit: "碗" }, true],
+      [
+        "1 to 0.5 scaled",
+        { quantity: 0.5, kcal: 400, proteinG: 15, carbG: 45, fatG: 12.5 },
+        false,
+      ],
+      [
+        "1 to 0.25 scaled",
+        { quantity: 0.25, kcal: 200, proteinG: 7.5, carbG: 22.5, fatG: 6.3 },
+        false,
+      ],
+      [
+        "real kcal change at reduced quantity",
+        { quantity: 0.5, kcal: 450, proteinG: 15, carbG: 45, fatG: 12.5 },
+        true,
+      ],
     ])("%s", (_label, over, expected) => {
       expect(itemEdited(old, input(over))).toBe(expected);
+    });
+
+    it.each<[string, MealItem, MealItemInput, boolean]>([
+      [
+        "150 g to 10 g scaled",
+        {
+          ...old,
+          name: "雞胸",
+          unit: "g",
+          quantity: 150,
+          kcal: 248,
+          proteinG: 46.1,
+          carbG: 0,
+          fatG: 3.7,
+        },
+        {
+          name: "雞胸",
+          unit: "g",
+          quantity: 10,
+          kcal: 17,
+          proteinG: 3.1,
+          carbG: 0,
+          fatG: 0.2,
+        },
+        false,
+      ],
+      [
+        "2 to 1 scaled",
+        { ...old, quantity: 2, kcal: 1601, proteinG: 61, carbG: 181, fatG: 51 },
+        {
+          name: old.name,
+          unit: "份",
+          quantity: 1,
+          kcal: 800,
+          proteinG: 30.5,
+          carbG: 90.5,
+          fatG: 25.5,
+        },
+        false,
+      ],
+    ])("%s", (_label, o, i, expected) => {
+      expect(itemEdited(o, i)).toBe(expected);
     });
   });
 

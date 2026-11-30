@@ -374,6 +374,46 @@ describe("meal routes", () => {
     expect(doubled.items[0]).toMatchObject({ quantity: 2, aiConfidence: 0.7 });
   });
 
+  it("stores null grams instead of overflowing the column", async () => {
+    const draft = await createDraftMeal(
+      db,
+      userA,
+      {
+        eatenOn: DAY,
+        mealType: "lunch",
+        items: [
+          {
+            name: "湯",
+            quantity: 1,
+            unit: "份",
+            grams: 300,
+            kcal: 100,
+            proteinG: 5,
+            carbG: 10,
+            fatG: 2,
+            aiConfidence: 0.5,
+          },
+        ],
+      },
+      "text",
+      new Date(nowIso),
+    );
+    const res = await req("PUT", `/meals/${draft.id}`, hA, {
+      mealType: "lunch",
+      items: [
+        resend(draft, {
+          quantity: 400,
+          kcal: 400,
+          proteinG: 20,
+          carbG: 40,
+          fatG: 8,
+        }),
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json<Meal>().items[0]?.grams).toBeNull();
+  });
+
   it("answers 400, never 500, for non-uuid ids", async () => {
     expect((await req("GET", "/meals/not-a-uuid")).statusCode).toBe(400);
     expect(

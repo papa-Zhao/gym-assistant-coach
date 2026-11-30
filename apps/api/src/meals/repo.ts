@@ -2,7 +2,7 @@ import {
   MAX_MEAL_ITEMS,
   MEAL_PHOTO_RETENTION_DAYS,
   MEAL_TYPES,
-  perUnit,
+  totalFor,
   sumNutrition,
   type DayMeals,
   type Food,
@@ -240,22 +240,28 @@ type NewItem = Nutrition & {
 };
 
 /**
- * True when the user changed what the item is (name, unit or per-unit
- * nutrition) rather than only how much of it was eaten. Per-unit values are
- * rounded, so small drift from a changed quantity does not count.
+ * True when the user changed what the item is (name, unit or nutrition)
+ * rather than only how much of it was eaten. Compares in total space: the
+ * old totals scaled by the quantity ratio and rounded like stored totals are
+ * the unedited expectation. Kcal may differ by 1 and macros by 0.1 (rounding
+ * slack). Comparing per-unit values would amplify rounding error by basis/q.
  */
 export function itemEdited(old: MealItem, input: MealItemInput): boolean {
   if (old.name.trim() !== input.name.trim()) return true;
   if (old.unit !== input.unit) return true;
-  const a = perUnit(old, old.quantity, old.unit);
-  const b = perUnit(input, input.quantity, input.unit);
+  // Basis 1 unit: totalFor scales the totals by exactly the quantity ratio.
+  const expected = totalFor(old, input.quantity / old.quantity, "份");
+  const tol = 1e-9;
   return (
-    Math.abs(a.kcal - b.kcal) > 1 ||
-    Math.abs(a.proteinG - b.proteinG) > 0.1 ||
-    Math.abs(a.carbG - b.carbG) > 0.1 ||
-    Math.abs(a.fatG - b.fatG) > 0.1
+    Math.abs(expected.kcal - input.kcal) > 1 + tol ||
+    Math.abs(expected.proteinG - input.proteinG) > 0.1 + tol ||
+    Math.abs(expected.carbG - input.carbG) > 0.1 + tol ||
+    Math.abs(expected.fatG - input.fatG) > 0.1 + tol
   );
 }
+
+/** meal_items.grams is numeric(6,1). */
+const GRAMS_COLUMN_MAX = 99999.9;
 
 /** Grams: the quantity itself for g, else the old weight scaled by quantity. */
 function gramsFor(
@@ -263,8 +269,10 @@ function gramsFor(
   old: MealItem | undefined,
 ): number | null {
   if (input.unit === "g") return input.quantity;
-  if (!old || old.grams === null) return null;
-  return Math.round((old.grams * input.quantity * 10) / old.quantity) / 10;
+  if (!old || old.grams === null || old.unit !== input.unit) return null;
+  const scaled =
+    Math.round((old.grams * input.quantity * 10) / old.quantity) / 10;
+  return scaled > GRAMS_COLUMN_MAX ? null : scaled;
 }
 
 /** Validate input and compute the rows to store. Reads only. */
