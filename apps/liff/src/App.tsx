@@ -8,6 +8,7 @@ import { Profile } from "./pages/Profile";
 import { Records } from "./pages/Records";
 import { Join } from "./pages/Join";
 import { Settings } from "./pages/Settings";
+import { Bookings } from "./pages/bookings/Bookings";
 import { CoachHome } from "./pages/coach/CoachHome";
 import { MealEdit } from "./pages/meal/MealEdit";
 import { WorkoutHistory } from "./pages/WorkoutHistory";
@@ -85,6 +86,8 @@ export function App({
           );
         case "coach":
           return <CoachHome liffId={liffId} onFatal={onFatal} />;
+        case "bookings":
+          return <Bookings liffId={liffId} onFatal={onFatal} />;
       }
       break;
     case "consent_required":

@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useState } from "react";
+import { addDays, taipeiDate, type MyBookingsResponse } from "@gac/shared";
+import { ApiHttpError } from "../../api";
+import {
+  book,
+  cancelBooking,
+  getMyBookings,
+  getMyCoachAvailability,
+  type MyCoachAvailability,
+} from "../../bookingApi";
+import { getMe } from "../../coachApi";
+import { Skeleton } from "../../components/Skeleton";
+import { CoachHome } from "../coach/CoachHome";
+import { bookingLabel } from "../coach/availabilityFormat";
+import { isAuthExpired } from "../workout/fields";
+import { FindSlots } from "./FindSlots";
+import { MyLessons } from "./MyLessons";
+
+interface BookingsProps {
+  liffId: string;
+  onFatal: (err?: unknown) => void;
+}
+
+type Tab = "lessons" | "slots";
+
+type Data =
+  | { kind: "loading" }
+  | { kind: "coach" }
+  | {
+      kind: "student";
+      bookings: MyBookingsResponse | null;
+      availability: MyCoachAvailability | null;
+    };
+
+const isConflict = (err: unknown) =>
+  err instanceof ApiHttpError && err.status === 409;
+
+export function Bookings({ liffId, onFatal }: BookingsProps) {
+  const [data, setData] = useState<Data>({ kind: "loading" });
+  const [tab, setTab] = useState<Tab>("lessons");
+  const [booked, setBooked] = useState<string | null>(null);
+
+  const patch = useCallback(
+    (next: {
+      bookings?: MyBookingsResponse;
+      availability?: MyCoachAvailability;
+    }) => setData((d) => (d.kind === "student" ? { ...d, ...next } : d)),
+    [],
+  );
+
+  const loadBookings = useCallback(async () => {
+    try {
+      patch({ bookings: await getMyBookings() });
+    } catch (err) {
+      onFatal(err);
+    }
+  }, [onFatal, patch]);
+
+  const loadAvailability = useCallback(async () => {
+    try {
+      const from = taipeiDate(new Date());
+      patch({
+        availability: await getMyCoachAvailability(from, addDays(from, 13)),
+      });
+    } catch (err) {
+      onFatal(err);
+    }
+  }, [onFatal, patch]);
+
+  useEffect(() => {
+    let live = true;
+    getMe().then(
+      (me) => {
+        if (!live) return;
+        if (me.role === "coach") return setData({ kind: "coach" });
+        setData({ kind: "student", bookings: null, availability: null });
+        void loadBookings();
+        void loadAvailability();
+      },
+      (err: unknown) => {
+        if (live) onFatal(err);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [onFatal, loadBookings, loadAvailability]);
+
+  if (data.kind === "coach")
+    return <CoachHome liffId={liffId} onFatal={onFatal} />;
+
+  if (data.kind === "loading" || !data.bookings || !data.availability)
+    return (
+      <main>
+        <Skeleton layout="rows" />
+      </main>
+    );
+
+  const { bookings, availability } = data;
+  const confirmedCount = bookings.upcoming.filter(
+    (b) => b.status === "confirmed",
+  ).length;
+
+  const guard = async <T,>(action: () => Promise<T>): Promise<T> => {
+    try {
+      return await action();
+    } catch (err) {
+      if (isAuthExpired(err)) onFatal(err);
+      throw err;
+    }
+  };
+
+  const cancel = (id: string) =>
+    guard(async () => {
+      let result: "ok" | "too_late" = "ok";
+      try {
+        await cancelBooking(id);
+      } catch (err) {
+        if (!isConflict(err)) throw err;
+        result = "too_late";
+      }
+      await loadBookings();
+      return result;
+    });
+
+  const reserve = (startsAt: string) =>
+    guard(async () => {
+      try {
+        await book(startsAt);
+      } catch (err) {
+        if (!isConflict(err)) throw err;
+        await loadAvailability();
+        return "slot_taken" as const;
+      }
+      setBooked(`已預約 ${bookingLabel(startsAt)}`);
+      setTab("lessons");
+      await Promise.all([loadBookings(), loadAvailability()]);
+      return "ok" as const;
+    });
+
+  const select = (next: Tab) => {
+    setTab(next);
+    setBooked(null);
+  };
+
+  return (
+    <main className="bookings-page">
+      <h1>約課</h1>
+      <div className="segmented">
+        <button
+          type="button"
+          aria-pressed={tab === "lessons"}
+          onClick={() => select("lessons")}
+        >
+          我的課・{confirmedCount}
+        </button>
+        <button
+          type="button"
+          aria-pressed={tab === "slots"}
+          onClick={() => select("slots")}
+        >
+          找空檔
+        </button>
+      </div>
+      {booked && (
+        <p className="status-pill" role="status">
+          {booked}
+        </p>
+      )}
+      {tab === "lessons" ? (
+        <MyLessons
+          upcoming={bookings.upcoming}
+          history={bookings.history}
+          onCancel={cancel}
+          onFindSlots={() => select("slots")}
+        />
+      ) : (
+        <FindSlots availability={availability} onBook={reserve} />
+      )}
+    </main>
+  );
+}

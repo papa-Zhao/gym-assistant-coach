@@ -909,5 +909,47 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
 }
 .conflicts-card ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
 .conflicts-card p { margin: 0; }
+/* Student bookings */
+.bookings-page { display: flex; flex-direction: column; gap: var(--space-4); }
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-alt);
+}
+.segmented button {
+  min-height: ${minTouchTarget - 8}px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+.segmented button[aria-pressed="true"] { background: var(--color-surface); color: var(--color-text); font-weight: 700; }
+.status-pill {
+  align-self: flex-start;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-on-accent-soft);
+  font-weight: 700;
+}
+.section-label { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-caption); font-weight: 700; }
+.lesson-list { list-style: none; margin: 0; padding: 0; }
+.lesson-row { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-3) var(--space-4); }
+.lesson-row + .lesson-row { border-top: 1px solid var(--color-border); }
+.lesson-bar { align-self: stretch; flex: 0 0 8px; border-radius: var(--radius-pill); background: var(--color-accent); }
+.lesson-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lesson-cancel { min-height: ${minTouchTarget}px; }
+.lesson-confirm { flex: 1 0 100%; }
+.history-details { padding: var(--space-2) 0; }
+.history-details summary { min-height: ${minTouchTarget}px; display: flex; align-items: center; padding: 0 var(--space-4); font-weight: 700; cursor: pointer; }
+.history-row { color: var(--color-text-muted); }
+.slot-day { display: flex; flex-direction: column; gap: var(--space-2); }
+.slot-day h2 { margin: 0; font-size: var(--font-size-body); }
+.slot-day + .slot-day { margin-top: var(--space-3); }
 `;
 }

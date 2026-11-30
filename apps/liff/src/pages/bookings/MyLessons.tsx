@@ -1,0 +1,126 @@
+import { useState } from "react";
+import { canStudentCancel, type StudentBooking } from "@gac/shared";
+import { failureMessage } from "../../api";
+import { bookingLabel } from "../coach/availabilityFormat";
+import { ConfirmRow } from "../workout/ConfirmRow";
+
+interface MyLessonsProps {
+  upcoming: StudentBooking[];
+  history: StudentBooking[];
+  /** Resolves "too_late" on a 409; rejects on any other failure. */
+  onCancel: (id: string) => Promise<"ok" | "too_late">;
+  onFindSlots: () => void;
+}
+
+const HISTORY_STATUS: Record<StudentBooking["status"], string> = {
+  confirmed: "已上課",
+  cancelled: "已取消",
+  declined: "已婉拒",
+  expired: "已失效",
+  pending: "待接受",
+};
+
+const FAILED = "沒有成功，請稍後再試。";
+
+export function MyLessons({
+  upcoming,
+  history,
+  onCancel,
+  onFindSlots,
+}: MyLessonsProps) {
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const now = new Date();
+  const lessons = upcoming.filter((b) => b.status === "confirmed");
+
+  const cancel = async (id: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await onCancel(id);
+      if (result === "too_late") setError("已在 24 小時內，無法取消");
+      setConfirming(null);
+    } catch (err) {
+      setError(failureMessage(err, FAILED));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="stack">
+      <h2 className="section-label">已確定</h2>
+      {error && (
+        <p className="error-text" role="alert">
+          {error}
+        </p>
+      )}
+      {lessons.length === 0 ? (
+        <section className="card stack">
+          <p className="muted">還沒有預約的課</p>
+          <button type="button" className="secondary" onClick={onFindSlots}>
+            去找空檔
+          </button>
+        </section>
+      ) : (
+        <ul className="card lesson-list">
+          {lessons.map((b) => {
+            const label = bookingLabel(b.startsAt);
+            const cancellable = canStudentCancel(b, now);
+            return (
+              <li key={b.id} className="lesson-row">
+                <span className="lesson-bar" aria-hidden="true" />
+                <div className="lesson-text">
+                  <strong>{label}</strong>
+                  <span className="muted">
+                    {cancellable
+                      ? `${b.coachName}${b.createdBy === "coach" ? "・教練排的課" : ""}`
+                      : "已無法取消，請聯絡教練"}
+                  </span>
+                </div>
+                {cancellable && confirming !== b.id && (
+                  <button
+                    type="button"
+                    className="text-danger lesson-cancel"
+                    onClick={() => {
+                      setError(null);
+                      setConfirming(b.id);
+                    }}
+                  >
+                    取消
+                  </button>
+                )}
+                {confirming === b.id && (
+                  <div className="lesson-confirm">
+                    <ConfirmRow
+                      label="確認取消"
+                      message={`取消 ${label} 的課？`}
+                      confirmLabel="取消這堂課"
+                      busy={busy}
+                      onConfirm={() => void cancel(b.id)}
+                      onCancel={() => setConfirming(null)}
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {history.length > 0 && (
+        <details className="card history-details">
+          <summary>過去的課</summary>
+          <ul className="lesson-list plain">
+            {history.map((b) => (
+              <li key={b.id} className="lesson-row history-row">
+                {bookingLabel(b.startsAt)} {b.coachName}・
+                {HISTORY_STATUS[b.status]}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}

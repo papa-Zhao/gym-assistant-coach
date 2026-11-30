@@ -8,11 +8,14 @@ export function dateLabel(date: string): string {
   return `${Number(m)}/${Number(d)}（${WEEKDAY_CHARS[weekdayOf(date)]}）`;
 }
 
-/** UTC ISO instant -> "12/3（四）19:00" in Taipei time. */
-export function bookingLabel(startsAt: string): string {
-  const at = new Date(startsAt);
-  const time = new Date(at.getTime() + 8 * 3_600_000)
+/** UTC ISO instant -> "19:00" in Taipei time. */
+export function timeLabel(startsAt: string): string {
+  return new Date(Date.parse(startsAt) + 8 * 3_600_000)
     .toISOString()
     .slice(11, 16);
-  return `${dateLabel(taipeiDate(at))}${time}`;
+}
+
+/** UTC ISO instant -> "12/3（四）19:00" in Taipei time. */
+export function bookingLabel(startsAt: string): string {
+  return `${dateLabel(taipeiDate(new Date(startsAt)))}${timeLabel(startsAt)}`;
 }

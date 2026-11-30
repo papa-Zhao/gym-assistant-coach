@@ -7,7 +7,8 @@ type Route =
   | "workout"
   | "meal"
   | "join"
-  | "coach";
+  | "coach"
+  | "bookings";
 
 const ROUTES: readonly Route[] = [
   "profile",
@@ -19,6 +20,7 @@ const ROUTES: readonly Route[] = [
   "meal",
   "join",
   "coach",
+  "bookings",
 ];
 
 /**
