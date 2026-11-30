@@ -74,7 +74,7 @@ printf %s "$URL" | gcloud secrets versions add database-url --project <project-i
 
 > **Legacy**：PR 13.2 起 AI 改用 Gemini，新程式不再讀 `ANTHROPIC_API_KEY`。此 secret 與 Cloud Run 變數暫時保留，清理 PR 會移除，本節屆時一併刪除。
 
-**【使用者自行操作】** `api` 啟動時需要 `ANTHROPIC_API_KEY`（以 `latest` 掛載 `anthropic-api-key`），secret 沒有版本時 revision 無法啟動。完整 `terraform apply` 會同時更新 api 的 Cloud Run template，所以必須先只建立 secret、寫入金鑰，之後才做完整 apply。順序：
+**【使用者自行操作】** 只有 PR 13.2 之前的 api image 需要 `ANTHROPIC_API_KEY`（以 `latest` 掛載 `anthropic-api-key`）：13.2 上線過程中，舊 revision 仍在服務時 secret 必須有版本，否則 revision 無法啟動。**新環境（直接從 13.2 以後開始）不需要 Anthropic 金鑰，也可跳過第 4 步**；但清理 PR 之前 `infra/run.tf` 仍掛載這個變數，secret 沒有版本 revision 一樣無法啟動，所以第 1–3 步仍要做，第 2 步填任意佔位值即可。順序：
 
 1. 只建立 secret 與存取權限（targeted apply）：
 
