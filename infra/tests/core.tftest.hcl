@@ -78,6 +78,14 @@ run "core" {
     )
     error_message = "Deployer must be able to read the LINE channel access token."
   }
+
+  assert {
+    condition = (
+      google_secret_manager_secret_iam_member.deployer_gemini_api_key.role == "roles/secretmanager.viewer" &&
+      google_secret_manager_secret_iam_member.deployer_gemini_api_key.member == "serviceAccount:deployer@test-project.iam.gserviceaccount.com"
+    )
+    error_message = "Deployer must see gemini-api-key metadata only (viewer, not accessor)."
+  }
 }
 
 run "service_env" {

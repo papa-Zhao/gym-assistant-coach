@@ -58,6 +58,13 @@ jobs:
             echo "cannot read secret database-url (no version yet, or missing access); see infra/README.md"
             exit 1
           fi
+      - name: Check gemini-api-key secret has a version
+        run: |
+          version=$(gcloud secrets versions list gemini-api-key --project "$GCP_PROJECT_ID" --filter="state=ENABLED" --limit=1 --format="value(name)")
+          if [ -z "$version" ]; then
+            echo "secret gemini-api-key has no enabled version (api revision would fail to start); see infra/README.md"
+            exit 1
+          fi
       - name: Back up Neon database
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -98,7 +105,7 @@ jobs:
 
   deploy-bot:
     name: Deploy bot
-    needs: [gate, migrate]
+    needs: [gate, migrate, deploy-api]
     runs-on: ubuntu-latest
     env:
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/gac/bot:${{ github.event.workflow_run.head_sha || github.sha }}

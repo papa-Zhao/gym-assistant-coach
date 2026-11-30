@@ -111,8 +111,11 @@ printf %s "$URL" | gcloud secrets versions add database-url --project <project-i
    ```sh
    terraform -chdir=infra apply \
      -target=google_secret_manager_secret.gemini_api_key \
-     -target=google_secret_manager_secret_iam_member.api_gemini_api_key
+     -target=google_secret_manager_secret_iam_member.api_gemini_api_key \
+     -target=google_secret_manager_secret_iam_member.deployer_gemini_api_key
    ```
+
+   最後一個 target 讓 deployer 有此 secret 的 `roles/secretmanager.viewer`（只能看 metadata，讀不到金鑰）；deploy 的 `migrate` job 會用它確認 secret 已有啟用的版本，沒有就停止部署。
 
 3. 寫入金鑰。腳本會用 `read -rs` 提示輸入（不顯示、不進 shell 歷史），並經 stdin 傳給 Secret Manager：
 

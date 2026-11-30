@@ -134,3 +134,10 @@ resource "google_secret_manager_secret_iam_member" "api_gemini_api_key" {
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.api_runtime.email}"
 }
+
+# Metadata only (no payload): lets deploy check that the secret has a version.
+resource "google_secret_manager_secret_iam_member" "deployer_gemini_api_key" {
+  secret_id = google_secret_manager_secret.gemini_api_key.id
+  role      = "roles/secretmanager.viewer"
+  member    = "serviceAccount:${google_service_account.github_deployer.email}"
+}
