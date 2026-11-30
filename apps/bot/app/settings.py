@@ -1,7 +1,7 @@
 import os
 from dataclasses import dataclass
 
-CONSENT_VERSION = "2026-10-30"
+CONSENT_VERSION = "2026-11-30"
 
 
 @dataclass(frozen=True)
