@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiHttpError } from "../../api";
 import { addException, deleteException, getExceptions } from "../../coachApi";
 import { ExceptionsEditor } from "./ExceptionsEditor";
 
@@ -111,5 +112,17 @@ describe("ExceptionsEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "新增" }));
     expect(await screen.findByText("這天有 1 堂課受影響")).toBeTruthy();
     expect(screen.getByText("12/24（四）19:00 王小明")).toBeTruthy();
+  });
+
+  it("when loading fails, shows error + reload instead of an empty list; reload recovers", async () => {
+    vi.mocked(getExceptions).mockRejectedValueOnce(new ApiHttpError(500));
+    render(<ExceptionsEditor onFatal={onFatal} />);
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "讀取失敗，請稍後再試。",
+    );
+    expect(screen.queryByRole("button", { name: "新增" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+    await screen.findByRole("button", { name: "新增" });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -882,11 +882,10 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
 .week-rules, .exception-list { list-style: none; margin: 0; padding: 0; }
 .week-row { display: grid; grid-template-columns: 3em minmax(0, 1fr); align-items: start; gap: var(--space-3); padding: var(--space-3) 0; }
 .week-row + .week-row, .exception-row + .exception-row { border-top: 1px solid var(--color-border); }
-.week-name { flex: 0 0 3em; min-height: ${minTouchTarget}px; display: flex; align-items: center; font-weight: 700; }
+.week-name { min-height: ${minTouchTarget}px; display: flex; align-items: center; font-weight: 700; }
 .week-segments { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); }
 .week-segments .segment { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) ${minTouchTarget}px; align-items: center; gap: var(--space-2); }
 .week-segments .segment select { width: 100%; min-width: 0; }
-.week-segments button.text-button { align-self: flex-start; }
 .segment { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .segment select {
   min-height: ${minTouchTarget}px;
@@ -900,7 +899,7 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
   font-family: inherit;
   font-size: var(--font-size-body);
 }
-.week-segments button.text-button { min-height: ${minTouchTarget}px; padding: 0 var(--space-2); }
+.week-segments button.text-button { align-self: flex-start; min-height: ${minTouchTarget}px; padding: 0 var(--space-2); }
 .exception-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: ${minTouchTarget}px; }
 .conflicts-card {
   padding: var(--space-4);

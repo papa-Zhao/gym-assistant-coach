@@ -38,28 +38,48 @@ export function ExceptionsEditor({ onFatal }: ExceptionsEditorProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<ConflictBooking[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
     const now = taipeiDate(new Date());
     getExceptions()
-      .then(
-        (res) =>
-          live &&
-          setItems(res.exceptions.filter((e) => e.date >= now).sort(byWhen)),
-      )
+      .then((res) => {
+        if (!live) return;
+        setLoadError(null);
+        setItems(res.exceptions.filter((e) => e.date >= now).sort(byWhen));
+      })
       .catch((err) => {
         if (!live) return;
         if (isAuthExpired(err)) return onFatal(err);
-        setItems([]);
-        setError(failureMessage(err, "讀取失敗，請稍後再試。"));
+        setLoadError(failureMessage(err, "讀取失敗，請稍後再試。"));
       });
     return () => {
       live = false;
     };
-  }, [onFatal]);
+  }, [onFatal, attempt]);
 
-  if (!items) return <section className="card stack" aria-busy="true" />;
+  if (!items) {
+    if (!loadError) return <section className="card stack" aria-busy="true" />;
+    return (
+      <section className="card stack">
+        <h2>不開放的日子</h2>
+        <p className="error-text" role="alert">
+          {loadError}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoadError(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          重新載入
+        </button>
+      </section>
+    );
+  }
 
   const add = async () => {
     if (!allDay && endTime <= startTime) {

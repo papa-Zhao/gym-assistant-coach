@@ -2,6 +2,7 @@ import {
   timeOptions,
   validateRules,
   type ConflictBooking,
+  MAX_RULES,
   type WeeklyRule,
 } from "@gac/shared";
 import { useEffect, useRef, useState } from "react";
@@ -40,23 +41,49 @@ export function WeeklyRulesEditor({ onFatal }: WeeklyRulesEditorProps) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [conflicts, setConflicts] = useState<ConflictBooking[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
     getRules()
-      .then((res) => live && setRows(toRows(res.rules)))
+      .then((res) => {
+        if (!live) return;
+        setLoadError(null);
+        setRows(toRows(res.rules));
+      })
       .catch((err) => {
         if (!live) return;
         if (isAuthExpired(err)) return onFatal(err);
-        setRows([]);
-        setError(failureMessage(err, "讀取失敗，請稍後再試。"));
+        setLoadError(failureMessage(err, "讀取失敗，請稍後再試。"));
       });
     return () => {
       live = false;
     };
-  }, [onFatal]);
+  }, [onFatal, attempt]);
 
-  if (!rows) return <section className="card stack" aria-busy="true" />;
+  // Never show an editable empty week after a failed load: saving would
+  // replace the coach's real rules.
+  if (!rows) {
+    if (!loadError) return <section className="card stack" aria-busy="true" />;
+    return (
+      <section className="card stack">
+        <h2>每週時段</h2>
+        <p className="error-text" role="alert">
+          {loadError}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setLoadError(null);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          重新載入
+        </button>
+      </section>
+    );
+  }
 
   const rules = rows.map((r) => r.rule);
   const edit = (next: Row[]) => {
@@ -74,7 +101,11 @@ export function WeeklyRulesEditor({ onFatal }: WeeklyRulesEditorProps) {
   const save = async () => {
     if (validateRules(rules) !== "ok") {
       setSaved(false);
-      setError("時段有重疊，或短於 1 小時，請調整");
+      setError(
+        rules.length > MAX_RULES
+          ? `最多 ${MAX_RULES} 段時段`
+          : "時段有重疊，或短於 1 小時，請調整",
+      );
       return;
     }
     setBusy(true);

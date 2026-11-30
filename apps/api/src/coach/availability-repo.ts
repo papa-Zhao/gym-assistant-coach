@@ -110,6 +110,10 @@ export function replaceRules(
   now: Date,
 ): Promise<ConflictBooking[]> {
   return db.transaction(async (tx) => {
+    // Serialize concurrent saves for the same coach (delete + insert races).
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${coachUserId}))`,
+    );
     await tx
       .delete(availabilityRules)
       .where(eq(availabilityRules.coachUserId, coachUserId));

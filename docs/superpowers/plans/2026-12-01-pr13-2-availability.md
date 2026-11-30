@@ -401,17 +401,18 @@ git commit -m "feat(liff): weekly availability and exception editors for coaches
   - 學員路由讀取使用者 id 時，用的是 `req.coachSessionUserId`。這個名稱沿用自 guards，看起來像教練專用，其實是一般的 session 使用者 id。
   - `POST /coach/availability/exceptions` 的 body 用 `oneOf` 限定只能是 `{date}` 或 `{date,startTime,endTime}`，多餘欄位會回 400。
   - 每位教練的例外日目前沒有數量上限。
-  - `replaceRules` 是先刪除再插入，沒有鎖住資料列。同一位教練從兩個分頁同時存檔，結果可能混在一起。
+  - `replaceRules` 在交易的第一步用 `pg_advisory_xact_lock(hashtext(coachUserId))`，同一位教練同時存檔會依序執行，不會混在一起。
   - 「衝突的課」只計算 `confirmed`，以及尚未過期的 `pending`；開始時間要晚於現在。
 - **LIFF**
   - 新增兩個共用檔案：`ConflictsCard.tsx`（衝突提醒卡片）和 `availabilityFormat.ts`（`12/3（四）` 這類日期標籤，以及 UTC 轉台北時間）。13.4 的教練行程頁可以沿用。
   - 例外日在前端也會檢查結束時間要晚於開始時間，錯誤訊息是「結束時間要晚於開始時間」。
   - 時段段落用 ref 計數器產生的 id 當 key。
+  - 每週時段和不開放的日子兩個編輯器，讀取失敗時只顯示錯誤文字和「重新載入」按鈕，不顯示編輯畫面，也不能儲存或新增。這是為了避免把讀取失敗當成空白一週，存檔後蓋掉教練原本的時段。
+  - 超過 30 段時，驗證訊息是「最多 30 段時段」。
 - **之後再處理的小問題**（審查時記下的 minor）
   - 教練路由對格式錯誤的請求先回 400、後檢查 403，沿用 13.1 的寫法。
   - 例外日沒有數量上限。
   - 有一些邊界情況沒有測試。
-  - CSS 有一條沒作用的 `.week-name` flex 規則，以及重複的 `.week-segments button.text-button`。
   - 日期如果是手動輸入的，前端沒有檢查範圍，只靠伺服器擋。
 
 ## 下一個 PR 需要知道的事
@@ -420,4 +421,7 @@ git commit -m "feat(liff): weekly availability and exception editors for coaches
   - 學員畫面用 `GET /my-coach/availability` 拿空檔。
   - 預約前，要用 `getStudentCoach` 加上 `computeSlots` 再確認一次該格仍是空檔。即使沒再確認，最後還是由 exclusion constraint 把關。
   - 每堂課的 `during` 是 `[startsAt, startsAt + 60 分鐘)`。
+  - `getBusy` 只讀該教練的預約。學員自己在前一位教練那邊約的課不會從 `/my-coach/availability` 扣掉，所以 13.3 要另外扣掉學員自己佔用中的預約，或是把 `bookings_student_no_overlap` 違反的錯誤轉成友善的訊息。
+  - 教練代學員建立的 pending 邀請一定要設 `expires_at`，這樣才算佔住時段（`holdsSlot`）。
+  - 預約 endpoint 要重新檢查綁定關係、`selfBookingEnabled`，並用同一個 `now` 和 2 小時的提前量再跑一次 `computeSlots`。
 - `ConflictBooking` 型別放在 shared。13.4 的教練行程頁可以拿來標示衝突。

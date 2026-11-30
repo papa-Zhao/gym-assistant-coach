@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiHttpError } from "../../api";
 import { getRules, saveRules } from "../../coachApi";
 import { WeeklyRulesEditor } from "./WeeklyRulesEditor";
 
@@ -66,6 +67,36 @@ describe("WeeklyRulesEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "儲存每週時段" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
       "時段有重疊，或短於 1 小時，請調整",
+    );
+    expect(saveRules).not.toHaveBeenCalled();
+  });
+
+  it("when loading fails, shows error + reload and no editor or save button; reload recovers", async () => {
+    vi.mocked(getRules).mockRejectedValueOnce(new ApiHttpError(500));
+    renderEditor();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "讀取失敗，請稍後再試。",
+    );
+    expect(screen.queryByRole("button", { name: "儲存每週時段" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "＋ 加一段" })).toBeNull();
+    expect(saveRules).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "重新載入" }));
+    await screen.findByRole("button", { name: "儲存每週時段" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(getRules).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the max-segments message when over 30 segments", async () => {
+    renderEditor();
+    await screen.findByRole("button", { name: "儲存每週時段" });
+    const monday = screen.getAllByRole("listitem")[0]!;
+    for (let i = 0; i < 29; i++)
+      fireEvent.click(
+        within(monday).getByRole("button", { name: "＋ 加一段" }),
+      );
+    fireEvent.click(screen.getByRole("button", { name: "儲存每週時段" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "最多 30 段時段",
     );
     expect(saveRules).not.toHaveBeenCalled();
   });
