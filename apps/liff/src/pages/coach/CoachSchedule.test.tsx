@@ -80,11 +80,13 @@ describe("CoachSchedule", () => {
           userId: "s1",
           displayName: "林小美",
           linkedAt: "2026-11-05T02:00:00Z",
+          dataShared: false,
         },
         {
           userId: "s2",
           displayName: "王大明",
           linkedAt: "2026-11-05T02:00:00Z",
+          dataShared: false,
         },
       ],
     });

@@ -70,7 +70,12 @@ describe("CoachHome", () => {
     });
     vi.mocked(getCoachStudents).mockResolvedValue({
       students: [
-        { userId: "u1", displayName: "小明", linkedAt: "2026-11-05T02:00:00Z" },
+        {
+          userId: "u1",
+          displayName: "小明",
+          linkedAt: "2026-11-05T02:00:00Z",
+          dataShared: false,
+        },
       ],
     });
   });

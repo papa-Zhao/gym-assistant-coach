@@ -4,6 +4,7 @@ import type { AppDeps } from "../src/deps.js";
 import { issueSession } from "../src/auth/session";
 import { eq } from "drizzle-orm";
 import { coachSettings, coachStudents, users } from "../src/db/schema";
+import { setDataShare } from "../src/coach/data-share-repo";
 import { syncUser, type Db } from "../src/users/repo";
 import {
   createTestDb,
@@ -166,8 +167,19 @@ describe("coach routes", () => {
         userId: ids.s1,
         displayName: "Student One",
         linkedAt: "2026-12-01T04:00:00.000Z",
+        dataShared: false,
       },
     ]);
+  });
+
+  it("GET /coach/students reports dataShared after grant and revoke", async () => {
+    await call("POST", `/join/${await codeOf()}`, "s1");
+    const shared = async () =>
+      (await call("GET", "/coach/students", "c")).json().students[0].dataShared;
+    await setDataShare(db, ids.s1, true, new Date("2026-12-01T05:00:00Z"));
+    expect(await shared()).toBe(true);
+    await setDataShare(db, ids.s1, false, new Date("2026-12-01T06:00:00Z"));
+    expect(await shared()).toBe(false);
   });
 
   it("POST /join/:code twice returns already_linked", async () => {

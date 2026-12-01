@@ -53,7 +53,7 @@ const FAT_KCAL_SHARE = 0.25;
 const round10 = (n: number): number => Math.round(n / 10) * 10;
 const ceil10 = (n: number): number => Math.ceil(n / 10) * 10;
 
-function ageOn(birthYear: number, today: string): number {
+export function ageOn(birthYear: number, today: string): number {
   return Number(today.slice(0, 4)) - birthYear;
 }
 

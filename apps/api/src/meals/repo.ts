@@ -112,7 +112,7 @@ export async function searchFoods(
   return rows.map(toFood);
 }
 
-async function loadMeals(db: Db, rows: MealRow[]): Promise<Meal[]> {
+export async function loadMeals(db: Db, rows: MealRow[]): Promise<Meal[]> {
   if (rows.length === 0) return [];
   const itemRows = await db
     .select()

@@ -4,7 +4,7 @@ import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
 import { endMs, startMs } from "./availability-repo";
-import { revokeInTx } from "./data-share-repo";
+import { activeGrant, revokeInTx } from "./data-share-repo";
 
 export type { UserRole };
 
@@ -82,12 +82,15 @@ export async function rotateInviteCode(
 export async function listStudents(
   db: Db,
   coachUserId: string,
-): Promise<{ userId: string; displayName: string; linkedAt: Date }[]> {
+): Promise<
+  { userId: string; displayName: string; linkedAt: Date; dataShared: boolean }[]
+> {
   const rows = await db
     .select({
       userId: users.id,
       displayName: users.displayName,
       linkedAt: coachStudents.linkedAt,
+      dataShared: sql<boolean>`coalesce(${activeGrant}, false)`,
     })
     .from(coachStudents)
     .innerJoin(users, eq(users.id, coachStudents.studentUserId))
