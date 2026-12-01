@@ -35,10 +35,15 @@ describe.each(Object.entries(pages))("%s", (_name, html) => {
 });
 
 describe("privacy.html", () => {
-  it.each(["90 天", "7 天", "Anthropic", "JSON", "無法取消", "新加坡"])(
-    "mentions %s",
-    (text) => {
-      expect(pages["privacy.html"]).toContain(text);
-    },
-  );
+  it.each([
+    "90 天",
+    "7 天",
+    "Anthropic",
+    "JSON",
+    "無法取消",
+    "新加坡",
+    "教練申請：你填的姓名、任教場館與簡介，僅供管理員審核",
+  ])("mentions %s", (text) => {
+    expect(pages["privacy.html"]).toContain(text);
+  });
 });

@@ -8,10 +8,15 @@ import {
   aiMessages,
   aiUsageAnonymousDaily,
   aiUsageDaily,
+  coachProfiles,
   meals,
   users,
   workoutSessions,
 } from "../src/db/schema";
+import {
+  reviewApplication,
+  submitApplication,
+} from "../src/coach-application/repo";
 import { DELETION_GRACE_DAYS, purgeDeletedUsers } from "../src/jobs/purge";
 import { mealPhotoPrefix } from "../src/photos/store";
 import { requestAccountDeletion, syncUser, type Db } from "../src/users/repo";
@@ -29,6 +34,7 @@ const NOW = new Date("2026-10-23T20:00:00Z");
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const ago = (ms: number) => new Date(NOW.getTime() - ms);
+const APPLICATION = { fullName: "王小明", gym: "World Gym", intro: "經驗" };
 
 let n = 0;
 const lineId = () => `U${(n++).toString(16).padStart(32, "0")}`;
@@ -132,6 +138,30 @@ describe("purgeDeletedUsers", () => {
     expect(await db.select().from(aiMessages)).toHaveLength(2);
     const usage = await db.select().from(aiUsageDaily);
     expect(usage.map((r) => r.userId)).toEqual([other]);
+  });
+
+  it("removes the applicant's coach application, keeps one they reviewed", async () => {
+    const db = await newDb();
+    const photos = memoryPhotoStore();
+    const applicant = await newUser(db);
+    const reviewer = await newUser(db);
+    const other = await newUser(db);
+    await submitApplication(db, applicant, APPLICATION, ago(9 * DAY));
+    await submitApplication(db, other, APPLICATION, ago(9 * DAY));
+    await reviewApplication(db, {
+      userId: other,
+      reviewerId: reviewer,
+      submittedAt: ago(9 * DAY),
+      decision: "rejected",
+      reason: null,
+      now: ago(8 * DAY),
+    });
+    await requestAccountDeletion(db, applicant, ago(7 * DAY));
+    await requestAccountDeletion(db, reviewer, ago(7 * DAY));
+
+    expect(await purgeDeletedUsers(db, photos.store, NOW)).toBe(2);
+    const rows = await db.select().from(coachProfiles);
+    expect(rows.map((r) => [r.userId, r.reviewedBy])).toEqual([[other, null]]);
   });
 
   it("adds the account's usage into the anonymous totals", async () => {

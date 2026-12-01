@@ -9,6 +9,7 @@ import {
   bodyMetrics,
   bookings,
   cardioEntries,
+  coachProfiles,
   coachSettings,
   coachStudents,
   consents,
@@ -75,6 +76,7 @@ export async function exportUserData(
     studentRows,
     settingsRows,
     bookingRows,
+    applicationRows,
   ] = await Promise.all([
     db
       .select({ displayName: users.displayName, createdAt: users.createdAt })
@@ -341,6 +343,19 @@ export async function exportUserData(
         ),
       )
       .orderBy(asc(sql`lower(${bookings.during})`)),
+    // Who reviewed it is another user's id, so it is not selected.
+    db
+      .select({
+        status: coachProfiles.status,
+        fullName: coachProfiles.fullName,
+        gym: coachProfiles.gym,
+        intro: coachProfiles.intro,
+        rejectReason: coachProfiles.rejectReason,
+        submittedAt: coachProfiles.submittedAt,
+        reviewedAt: coachProfiles.reviewedAt,
+      })
+      .from(coachProfiles)
+      .where(eq(coachProfiles.userId, userId)),
   ]);
 
   const [user] = account;
@@ -378,6 +393,7 @@ export async function exportUserData(
 
   const [profile] = profileRows;
   const [settings] = settingsRows;
+  const [application] = applicationRows;
   const bookingList = bookingRows.map((b) => ({
     role: b.isStudent ? ("coach" as const) : ("student" as const),
     otherName: (b.isStudent ? b.coachName : b.studentName) || FALLBACK_NAME,
@@ -540,6 +556,13 @@ export async function exportUserData(
       ? {
           selfBookingEnabled: settings.selfBookingEnabled,
           updatedAt: settings.updatedAt.toISOString(),
+        }
+      : null,
+    coachApplication: application
+      ? {
+          ...application,
+          submittedAt: application.submittedAt.toISOString(),
+          reviewedAt: iso(application.reviewedAt),
         }
       : null,
   };
