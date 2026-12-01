@@ -279,6 +279,15 @@ describe("profile routes", () => {
   const putOnlyNote = (h: Record<string, string>, body: unknown) =>
     req("PUT", "/profile/goal-note", h, body);
 
+  it("PUT /profile rejects a non-string goalNote and keeps the note", async () => {
+    const h = await freshUser("9");
+    expect((await putNote(h, "keep")).statusCode).toBe(200);
+    for (const bad of [5, 0, false, true, ["x"], [], { a: 1 }]) {
+      expect((await putNote(h, bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    }
+    expect(await getNote(h)).toBe("keep");
+  });
+
   it("PUT /profile rejects U+0000 in goalNote with 400", async () => {
     const h = await freshUser("1");
     await putNote(h, "keep");

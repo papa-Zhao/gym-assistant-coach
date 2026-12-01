@@ -170,6 +170,22 @@ describe("data share repo", () => {
     expect((await events()).at(-1)?.event).toBe("revoked");
   });
 
+  it("coach account deletion revokes the student's grant", async () => {
+    // A throwaway coach: deletion rewrites the LINE id for good.
+    const gone = (await syncUser(t.db, "UGoneCoach", "Gone Coach")).userId;
+    await t.db.update(users).set({ role: "coach" }).where(eq(users.id, gone));
+    await link(gone);
+    await setDataShare(t.db, S, true, NOW);
+    await requestAccountDeletion(t.db, gone, LATER);
+    expect(await hasActiveGrant(t.db, gone, S)).toBe(false);
+    expect((await events()).at(-1)).toMatchObject({
+      event: "revoked",
+      coachUserId: gone,
+      studentUserId: S,
+      at: LATER,
+    });
+  });
+
   it("unlink without a grant writes no event", async () => {
     await link(C);
     await unlinkStudent(t.db, C, S, LATER);

@@ -161,7 +161,7 @@ export const profileRoutes =
       "/profile",
       {
         onRequest: authenticate,
-        preValidation: trimGoalNote,
+        preValidation: [strictGoalNote, trimGoalNote],
         schema: profileSchema,
       },
       async (req, reply) => {
