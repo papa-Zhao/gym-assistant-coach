@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { deleteAccount, fetchExport, saveFile } from "../dataRights";
 import { Icon, type IconName } from "../components/Icon";
+import { DataShareCard } from "./DataShareCard";
 
 const FAILED = "沒有成功，請稍後再試。";
 
@@ -8,11 +9,13 @@ interface SettingsProps {
   /** Taipei calendar date (`YYYY-MM-DD`) for the export file name. */
   today: string;
   onClose: () => void;
+  /** Called when the session cannot be recovered. */
+  onFatal: (err?: unknown) => void;
 }
 
 type View = "main" | "confirm" | "deleted";
 
-export function Settings({ today, onClose }: SettingsProps) {
+export function Settings({ today, onClose, onFatal }: SettingsProps) {
   const [view, setView] = useState<View>("main");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -118,6 +121,7 @@ export function Settings({ today, onClose }: SettingsProps) {
           <Icon name="chevronRight" className="row-chevron" />
         </a>
       </section>
+      <DataShareCard onFatal={onFatal} />
       <section className="card list">
         <h2>更多</h2>
         <button

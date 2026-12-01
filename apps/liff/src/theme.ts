@@ -97,6 +97,34 @@ legend { padding: 0; margin-bottom: var(--space-2); font-weight: 700; }
   color: var(--color-on-accent-soft);
 }
 .explain p + p { margin-top: var(--space-2); font-weight: 700; }
+.share-card { gap: var(--space-2); }
+.share-card.confirming { gap: var(--space-4); }
+.share-card h2 { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.share-card .explain { line-height: 1.7; }
+.share-card .explain p + p { margin-top: 0; font-weight: 400; }
+.share-items { margin: var(--space-1) 0 var(--space-2); padding-left: var(--space-5); }
+.share-card .share-stopped {
+  align-self: flex-start;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-on-accent-soft);
+  font-weight: 700;
+}
+.field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  line-height: 1.7;
+  resize: none;
+}
+.field-help { display: flex; justify-content: space-between; gap: var(--space-2); font-weight: 400; }
 .error-text, .errors { color: var(--color-danger); }
 .errors { margin: 0; padding-left: var(--space-5); }
 button.secondary {

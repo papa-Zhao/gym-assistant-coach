@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getDataShare } from "../coachApi";
 import { deleteAccount, fetchExport, saveFile } from "../dataRights";
 import { Settings } from "./Settings";
 
@@ -7,6 +8,11 @@ vi.mock("../dataRights", () => ({
   fetchExport: vi.fn(),
   deleteAccount: vi.fn(),
   saveFile: vi.fn(),
+}));
+
+vi.mock("../coachApi", () => ({
+  getDataShare: vi.fn(),
+  setDataShare: vi.fn(),
 }));
 
 const TODAY = "2026-10-23";
@@ -31,10 +37,13 @@ describe("Settings", () => {
     vi.mocked(deleteAccount).mockReset();
     vi.mocked(saveFile).mockReset();
     onClose.mockReset();
+    vi.mocked(getDataShare)
+      .mockReset()
+      .mockResolvedValue({ coach: null, granted: false, grantedAt: null });
   });
 
   const renderSettings = () =>
-    render(<Settings today={TODAY} onClose={onClose} />);
+    render(<Settings today={TODAY} onClose={onClose} onFatal={vi.fn()} />);
 
   it("has a 約課 link to /bookings", () => {
     renderSettings();
@@ -54,6 +63,29 @@ describe("Settings", () => {
       "href",
       "/profile",
     );
+  });
+
+  it("shows the coach card between 我的資料 and 更多", async () => {
+    vi.mocked(getDataShare).mockResolvedValue({
+      coach: { name: "王教練" },
+      granted: false,
+      grantedAt: null,
+    });
+    renderSettings();
+    await screen.findByRole("switch", { name: "分享資料給王教練" });
+    expect(
+      screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    ).toEqual(["我的資料", "教練", "更多", "關於"]);
+  });
+
+  it("stays usable when the share status cannot be loaded", async () => {
+    vi.mocked(getDataShare).mockRejectedValue(new Error("boom"));
+    renderSettings();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "讀取失敗，請稍後再試。",
+    );
+    expect(screen.getByRole("button", { name: "匯出我的資料" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "約課" })).toBeInTheDocument();
   });
 
   it("links the terms and privacy pages", () => {
