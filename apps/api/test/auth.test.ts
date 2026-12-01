@@ -47,6 +47,7 @@ describe("auth", () => {
       },
       notifyWorkoutFinished: async () => {},
       notifyBooking: async () => {},
+      notifyCoachApplication: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,
@@ -77,7 +78,11 @@ describe("auth", () => {
       headers: { authorization: `Bearer ${body.accessToken}` },
     });
     expect(me.statusCode).toBe(200);
-    expect(me.json()).toEqual({ displayName: "Amy", role: "user" });
+    expect(me.json()).toEqual({
+      displayName: "Amy",
+      role: "user",
+      isAdmin: false,
+    });
   });
 
   it("unknown user gets 403 consent_required", async () => {
@@ -240,6 +245,7 @@ describe("error handling", () => {
         },
         notifyWorkoutFinished: async () => {},
         notifyBooking: async () => {},
+        notifyCoachApplication: async () => {},
         mealParser: unusedMealParser,
         equipmentIdentifier: unusedEquipmentIdentifier,
         advisor: unusedAdvisor,

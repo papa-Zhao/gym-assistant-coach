@@ -20,6 +20,8 @@ import type { UserRole } from "./coach";
 export interface MeResponse {
   displayName: string;
   role: UserRole;
+  /** Can open the coach application review page. */
+  isAdmin: boolean;
 }
 
 export interface ApiError {

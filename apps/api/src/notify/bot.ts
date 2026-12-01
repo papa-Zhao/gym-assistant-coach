@@ -1,5 +1,9 @@
 import { GoogleAuth } from "google-auth-library";
-import type { NotifyBooking, NotifyWorkoutFinished } from "../deps.js";
+import type {
+  NotifyBooking,
+  NotifyCoachApplication,
+  NotifyWorkoutFinished,
+} from "../deps.js";
 
 const TIMEOUT_MS = 5000;
 
@@ -34,6 +38,29 @@ export function createBotNotifier(
         "content-type": "application/json",
       },
       body: JSON.stringify({ lineUserId, summary, templateName }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`bot notify failed with status ${res.status}`);
+  };
+}
+
+/** Pushes one coach application result; same auth and failure rules as above. */
+export function createCoachApplicationNotifier(
+  botUrl: string,
+  audience: string,
+  opts: BotNotifierOptions = {},
+): NotifyCoachApplication {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const getIdToken = opts.getIdToken ?? defaultGetIdToken;
+  return async (lineUserId, notice) => {
+    const token = await getIdToken(audience);
+    const res = await fetchImpl(`${botUrl}/internal/notify/coach-application`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ lineUserId, ...notice }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`bot notify failed with status ${res.status}`);

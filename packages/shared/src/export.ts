@@ -44,4 +44,14 @@ export interface DataExport {
   }[];
   /** Coaches only. The invite code is a credential and is left out. */
   coachSettings: { selfBookingEnabled: boolean; updatedAt: string } | null;
+  /** The user's coach application, if any. The reviewer is left out. */
+  coachApplication: {
+    status: string;
+    fullName: string;
+    gym: string;
+    intro: string;
+    rejectReason: string | null;
+    submittedAt: string;
+    reviewedAt: string | null;
+  } | null;
 }

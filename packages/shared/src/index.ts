@@ -20,3 +20,4 @@ export * from "./ask";
 export * from "./export";
 export * from "./availability";
 export * from "./bookings";
+export * from "./coachApplication";

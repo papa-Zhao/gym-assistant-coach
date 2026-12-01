@@ -26,6 +26,10 @@ import {
   joinCoach,
   unlinkStudent,
 } from "../src/coach/repo";
+import {
+  reviewApplication,
+  submitApplication,
+} from "../src/coach-application/repo";
 import { exportUserData } from "../src/users/export";
 import { recordConsent, syncUser, type Db } from "../src/users/repo";
 import {
@@ -310,6 +314,37 @@ describe("exportUserData coach data", () => {
     close = undefined;
   });
 
+  it("exports the user's coach application without the reviewer", async () => {
+    const t = await createTestDb();
+    close = t.close;
+    const applicant = (await syncUser(t.db, LINE_A, "Amy")).userId;
+    const admin = (await syncUser(t.db, LINE_B, "Admin")).userId;
+    expect((await exportUserData(t.db, applicant, NOW)).coachApplication).toBe(
+      null,
+    );
+    const input = { fullName: "王小明", gym: "World Gym", intro: "經驗" };
+    await submitApplication(t.db, applicant, input, NOW);
+    const later = new Date(NOW.getTime() + 3_600_000);
+    await reviewApplication(t.db, {
+      userId: applicant,
+      reviewerId: admin,
+      submittedAt: NOW,
+      decision: "rejected",
+      reason: "請補場館",
+      now: later,
+    });
+    const out = await exportUserData(t.db, applicant, later);
+    expect(out.coachApplication).toEqual({
+      status: "rejected",
+      ...input,
+      rejectReason: "請補場館",
+      submittedAt: NOW.toISOString(),
+      reviewedAt: later.toISOString(),
+    });
+    expect(JSON.stringify(out)).not.toContain(admin);
+    expect(JSON.stringify(out)).not.toContain("reviewedBy");
+  });
+
   it("exports coach links from both sides without the invite code", async () => {
     const t = await createTestDb();
     close = t.close;
@@ -441,6 +476,7 @@ describe("GET /me/export", () => {
       },
       notifyWorkoutFinished: async () => {},
       notifyBooking: async () => {},
+      notifyCoachApplication: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,
