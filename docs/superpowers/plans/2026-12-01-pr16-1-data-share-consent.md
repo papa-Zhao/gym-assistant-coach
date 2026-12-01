@@ -211,13 +211,33 @@
 
 ## 狀態
 
-尚未開始。
+實作完成（分支 `pr16-1-data-share`），尚未開 PR、尚未部署。
 
 ## 交接備註
 
-（實作完成後填寫）
+與原計畫不同之處：
+
+- 新增 `PUT /profile/goal-note`（body `{ goalNote: string | null }`）。原因：`PUT /profile` 會清掉手動熱量目標，「保留目前目標」和「儲存調整」無法只靠它存訓練目標。
+- `goalNote` 含 U+0000 回 400。
+- LIFF 畫面照使用者確認的設計稿調整：按「確定分享」成功前開關維持關；確認說明改條列；卡片標題「教練」；訓練目標欄移到儲存按鈕上方，加提示與字數。
+- 授權狀態讀取失敗時，分享卡片仍顯示並提示「讀取失敗，請稍後再試。」。
+
+合併前要確認：
+
+- `CONSENT_VERSION` 目前是 `2026-12-01`。合併日較晚就要改四處（`auth.ts`、`settings.py`、`privacy.html`、`terms.html`）。
+- PR 15（教練申請）也可能用 migration `0019`、改 `privacy.html` 與 `users/export.ts`。後合併的一方改號並解衝突。
+- 隱私權政策「使用目的」沒有列出分享給教練；也沒說教練刪帳號後，學員紀錄仍保留教練名稱。
+
+已知但沒處理：
+
+- 教練和學員同一瞬間刪帳號可能 deadlock（一方回 500，重試即可）。
+- `data_share_events`、`data_access_log` 沒有 `coach_user_id` 索引。
+- 已有檔案的使用者改了基本資料後按「儲存調整」，基本資料不會存（本 PR 之前就如此）。
+- 分享卡片的提示訊息是連同文字一起掛載，部分螢幕閱讀器可能不朗讀。
+- api 的 booking-notify 逾時測試在全套測試負載下偶爾失敗（本 PR 之前就有）。
 
 ## 下一個 PR 需要知道的事
 
-- 16.2 用 `hasActiveGrant(db, coachUserId, studentUserId)` 檢查授權，每次讀取用 `data_access_log` 記一筆，`coach_name` 存當下顯示名稱。
+- 16.2 用 `hasActiveGrant(db, coachUserId, studentUserId)` 檢查授權，每次讀取用 `data_access_log` 記一筆，`coach_name` 存當下顯示名稱。目前沒有任何程式寫入 `data_access_log`，而隱私權政策已承諾會記錄。
+- 政策寫的是「已確認的飲食紀錄」，教練端不可顯示草稿。
 - `data_share_events.privacy_version` 記的是開關當下的 `CONSENT_VERSION`。
