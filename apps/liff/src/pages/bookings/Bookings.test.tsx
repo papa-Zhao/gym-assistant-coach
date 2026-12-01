@@ -77,7 +77,11 @@ describe("Bookings", () => {
     ])
       vi.mocked(fn).mockReset();
     onFatal.mockReset();
-    vi.mocked(getMe).mockResolvedValue({ displayName: "小明", role: "user" });
+    vi.mocked(getMe).mockResolvedValue({
+      displayName: "小明",
+      role: "user",
+      isAdmin: false,
+    });
     vi.mocked(getMyBookings).mockResolvedValue({
       upcoming: [FAR, NEAR],
       history: [],
@@ -92,7 +96,11 @@ describe("Bookings", () => {
     render(<Bookings liffId="LIFF123" onFatal={onFatal} />);
 
   it("coach role renders the coach page instead of the student page", async () => {
-    vi.mocked(getMe).mockResolvedValue({ displayName: "教練", role: "coach" });
+    vi.mocked(getMe).mockResolvedValue({
+      displayName: "教練",
+      role: "coach",
+      isAdmin: false,
+    });
     renderPage();
     expect(await screen.findByText("coach page")).toBeInTheDocument();
     expect(screen.queryByText("約課")).toBeNull();

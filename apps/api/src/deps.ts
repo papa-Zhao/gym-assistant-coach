@@ -42,6 +42,18 @@ export type NotifyBooking = (
   notice: BookingNoticePayload,
 ) => Promise<void>;
 
+/** The review result pushed to an applicant. */
+export interface CoachApplicationNotice {
+  result: "approved" | "rejected";
+  reason: string | null;
+}
+
+/** Pushes one coach application result via the bot; rejects on any failure. */
+export type NotifyCoachApplication = (
+  lineUserId: string,
+  notice: CoachApplicationNotice,
+) => Promise<void>;
+
 export interface AppDeps {
   db: Db;
   verifyServiceToken: VerifyServiceToken;
@@ -51,6 +63,7 @@ export interface AppDeps {
   verifyLineIdToken: VerifyLineIdToken;
   notifyWorkoutFinished: NotifyWorkoutFinished;
   notifyBooking: NotifyBooking;
+  notifyCoachApplication: NotifyCoachApplication;
   /** Turns meal text into estimated items; tests inject a fake. */
   mealParser: MealParser;
   /** Names gym equipment from a photo; tests inject a fake. */
@@ -74,7 +87,7 @@ export interface AppDeps {
   rateLimitIpMax?: number;
   /** Current time; injectable so tests can pin the Taipei date. */
   now: () => Date;
-  /** How long finish and booking pushes wait for the bot; defaults to 5000. */
+  /** How long finish, booking and application pushes wait for the bot; defaults to 5000. */
   notifyTimeoutMs?: number;
   /** Database stats of the request being logged; defaults to the instrumented client's counts. Injectable for tests. */
   dbStats?: () => DbStats;

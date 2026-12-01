@@ -3,6 +3,8 @@ import { failureMessage } from "./api";
 import type { AuthState } from "./auth";
 import { route } from "./router";
 import { Splash } from "./components/Splash";
+import { AdminApplications } from "./pages/AdminApplications";
+import { Apply } from "./pages/Apply";
 import { BodyMetrics } from "./pages/BodyMetrics";
 import { Profile } from "./pages/Profile";
 import { Records } from "./pages/Records";
@@ -88,6 +90,10 @@ export function App({
           return <CoachHome liffId={liffId} onFatal={onFatal} />;
         case "bookings":
           return <Bookings liffId={liffId} onFatal={onFatal} />;
+        case "apply":
+          return <Apply onFatal={onFatal} />;
+        case "admin":
+          return <AdminApplications onFatal={onFatal} />;
       }
       break;
     case "consent_required":

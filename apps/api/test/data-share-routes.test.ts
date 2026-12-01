@@ -47,6 +47,7 @@ describe("data share routes", () => {
       verifyLineIdToken: unused,
       notifyWorkoutFinished: async () => {},
       notifyBooking: async () => {},
+      notifyCoachApplication: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,

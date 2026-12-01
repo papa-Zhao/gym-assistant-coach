@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { MeResponse } from "@gac/shared";
+import { getMe } from "../coachApi";
 import { deleteAccount, fetchExport, saveFile } from "../dataRights";
 import { Icon, type IconName } from "../components/Icon";
 import { DataShareCard } from "./DataShareCard";
@@ -19,6 +21,21 @@ export function Settings({ today, onClose, onFatal }: SettingsProps) {
   const [view, setView] = useState<View>("main");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  // Who is signed in decides the coach rows; on failure they stay hidden.
+  const [me, setMe] = useState<MeResponse | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getMe().then(
+      (next) => {
+        if (live) setMe(next);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const exportData = async () => {
     setBusy(true);
@@ -138,6 +155,20 @@ export function Settings({ today, onClose, onFatal }: SettingsProps) {
           <span className="row-name">訓練範本</span>
           <Icon name="chevronRight" className="row-chevron" />
         </a>
+        {me && me.role !== "coach" && (
+          <a className="row" href="/apply">
+            <RowIcon name="user" />
+            <span className="row-name">申請成為教練</span>
+            <Icon name="chevronRight" className="row-chevron" />
+          </a>
+        )}
+        {me?.isAdmin && (
+          <a className="row" href="/admin">
+            <RowIcon name="shield" />
+            <span className="row-name">教練審核</span>
+            <Icon name="chevronRight" className="row-chevron" />
+          </a>
+        )}
         <button
           type="button"
           className="row danger-row"

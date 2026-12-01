@@ -471,3 +471,39 @@ def test_notify_booking_accepts_null_expires_at() -> None:
     client, _ = client_for(line)
     body = {**BOOKING_BODY, "event": "cancelled", "kind": "cancelled", "expiresAt": None}
     assert client.post(BOOKING_URL, json=body, headers=AUTH).status_code == 204
+
+
+APPLICATION_URL = "/internal/notify/coach-application"
+APPLICATION_BODY = {"lineUserId": USER, "result": "rejected", "reason": "請補場館"}
+
+
+def test_notify_coach_application_401_400_204_502(caplog: pytest.LogCaptureFixture) -> None:
+    line = PushLine()
+    client, _ = client_for(line)
+    assert client.post(APPLICATION_URL, json=APPLICATION_BODY).status_code == 401
+    assert line.pushes == []
+
+    for bad in (
+        {**APPLICATION_BODY, "lineUserId": "nope"},
+        {**APPLICATION_BODY, "result": "other"},
+        {k: v for k, v in APPLICATION_BODY.items() if k != "reason"},
+        {**APPLICATION_BODY, "reason": "字" * 201},
+    ):
+        assert client.post(APPLICATION_URL, json=bad, headers=AUTH).status_code == 400
+    assert line.pushes == []
+
+    res = client.post(APPLICATION_URL, json=APPLICATION_BODY, headers=AUTH)
+    assert res.status_code == 204
+    user_id, sent = line.pushes[0]
+    assert user_id == USER
+    assert "請補場館" in json.dumps(sent, ensure_ascii=False)
+
+    ok = {**APPLICATION_BODY, "result": "approved", "reason": None}
+    assert client.post(APPLICATION_URL, json=ok, headers=AUTH).status_code == 204
+
+    failing, _ = client_for(PushLine(fail=True))
+    with caplog.at_level("DEBUG"):
+        res = failing.post(APPLICATION_URL, json=APPLICATION_BODY, headers=AUTH)
+    assert res.status_code == 502
+    assert USER not in caplog.text
+    assert "請補場館" not in caplog.text

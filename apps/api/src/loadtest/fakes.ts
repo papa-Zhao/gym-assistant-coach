@@ -56,6 +56,7 @@ export function createFakeDeps(opts: {
   | "verifyLineIdToken"
   | "notifyWorkoutFinished"
   | "notifyBooking"
+  | "notifyCoachApplication"
   | "mealParser"
   | "equipmentIdentifier"
   | "advisor"
@@ -84,6 +85,7 @@ export function createFakeDeps(opts: {
     },
     notifyWorkoutFinished: async () => {},
     notifyBooking: async () => {},
+    notifyCoachApplication: async () => {},
     mealParser: {
       parseText: async () => {
         await delay();

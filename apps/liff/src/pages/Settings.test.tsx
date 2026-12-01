@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getDataShare } from "../coachApi";
+import type { MeResponse } from "@gac/shared";
+import { getDataShare, getMe } from "../coachApi";
 import { deleteAccount, fetchExport, saveFile } from "../dataRights";
 import { Settings } from "./Settings";
 
@@ -9,8 +10,8 @@ vi.mock("../dataRights", () => ({
   deleteAccount: vi.fn(),
   saveFile: vi.fn(),
 }));
-
 vi.mock("../coachApi", () => ({
+  getMe: vi.fn(),
   getDataShare: vi.fn(),
   setDataShare: vi.fn(),
 }));
@@ -36,6 +37,9 @@ describe("Settings", () => {
     vi.mocked(fetchExport).mockReset();
     vi.mocked(deleteAccount).mockReset();
     vi.mocked(saveFile).mockReset();
+    vi.mocked(getMe).mockReset();
+    // Most tests do not care who is signed in; the lookup never settles.
+    vi.mocked(getMe).mockReturnValue(new Promise<MeResponse>(() => {}));
     onClose.mockReset();
     vi.mocked(getDataShare)
       .mockReset()
@@ -44,6 +48,58 @@ describe("Settings", () => {
 
   const renderSettings = () =>
     render(<Settings today={TODAY} onClose={onClose} onFatal={vi.fn()} />);
+
+  describe("role rows", () => {
+    const me = (role: MeResponse["role"], isAdmin: boolean) =>
+      vi.mocked(getMe).mockResolvedValue({ displayName: "x", role, isAdmin });
+
+    it("offers a user the application", async () => {
+      me("user", false);
+      renderSettings();
+      expect(
+        await screen.findByRole("link", { name: "申請成為教練" }),
+      ).toHaveAttribute("href", "/apply");
+      expect(screen.queryByRole("link", { name: "教練審核" })).toBeNull();
+    });
+
+    it("shows a coach neither row", async () => {
+      me("coach", false);
+      renderSettings();
+      await waitFor(() => expect(getMe).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(screen.queryByRole("link", { name: "申請成為教練" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "教練審核" })).toBeNull();
+    });
+
+    it("shows an admin coach the review row", async () => {
+      me("coach", true);
+      renderSettings();
+      expect(
+        await screen.findByRole("link", { name: "教練審核" }),
+      ).toHaveAttribute("href", "/admin");
+      expect(screen.queryByRole("link", { name: "申請成為教練" })).toBeNull();
+    });
+
+    it("shows an admin user both rows", async () => {
+      me("user", true);
+      renderSettings();
+      expect(
+        await screen.findByRole("link", { name: "教練審核" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "申請成為教練" }),
+      ).toBeInTheDocument();
+    });
+
+    it("hides both rows when the lookup fails", async () => {
+      vi.mocked(getMe).mockRejectedValue(new Error("boom"));
+      renderSettings();
+      await waitFor(() => expect(getMe).toHaveBeenCalled());
+      await Promise.resolve();
+      expect(screen.queryByRole("link", { name: "申請成為教練" })).toBeNull();
+      expect(screen.getByRole("link", { name: "約課" })).toBeInTheDocument();
+    });
+  });
 
   it("has a 約課 link to /bookings", () => {
     renderSettings();

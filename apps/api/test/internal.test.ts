@@ -79,6 +79,7 @@ describe("/internal/users", () => {
       verifyLineIdToken: async () => ({ sub: LINE_ID, name: null }),
       notifyWorkoutFinished: async () => {},
       notifyBooking: async () => {},
+      notifyCoachApplication: async () => {},
       mealParser: {
         parseText: (text) => parser.parseText(text),
         parsePhoto: (jpeg) => parser.parsePhoto(jpeg),

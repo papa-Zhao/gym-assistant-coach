@@ -1,5 +1,5 @@
 {
-  "id": "f8237e79-8f70-4553-8174-197077359fbc",
+  "id": "3c4735b5-9d7a-437b-b97b-2f45150c080c",
   "prevId": "87e039c0-679f-4780-ace2-1290977432c4",
   "version": "7",
   "dialect": "postgresql",
@@ -954,6 +954,105 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.coach_profiles": {
+      "name": "coach_profiles",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gym": {
+          "name": "gym",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "intro": {
+          "name": "intro",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reject_reason": {
+          "name": "reject_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "submitted_at": {
+          "name": "submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_by": {
+          "name": "reviewed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "coach_profiles_user_id_users_id_fk": {
+          "name": "coach_profiles_user_id_users_id_fk",
+          "tableFrom": "coach_profiles",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "coach_profiles_reviewed_by_users_id_fk": {
+          "name": "coach_profiles_reviewed_by_users_id_fk",
+          "tableFrom": "coach_profiles",
+          "tableTo": "users",
+          "columnsFrom": [
+            "reviewed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "coach_profiles_status_check": {
+          "name": "coach_profiles_status_check",
+          "value": "\"coach_profiles\".\"status\" in ('pending', 'approved', 'rejected')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.coach_settings": {
       "name": "coach_settings",
       "schema": "",
@@ -1046,18 +1145,6 @@
         },
         "unlinked_at": {
           "name": "unlinked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "data_share_granted_at": {
-          "name": "data_share_granted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "data_share_revoked_at": {
-          "name": "data_share_revoked_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1198,217 +1285,6 @@
         "consents_doc_check": {
           "name": "consents_doc_check",
           "value": "\"doc\" in ('terms', 'privacy', 'age_18_plus')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.data_access_log": {
-      "name": "data_access_log",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "coach_user_id": {
-          "name": "coach_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "coach_name": {
-          "name": "coach_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_user_id": {
-          "name": "student_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "resource": {
-          "name": "resource",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "accessed_at": {
-          "name": "accessed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "data_access_log_student_accessed_idx": {
-          "name": "data_access_log_student_accessed_idx",
-          "columns": [
-            {
-              "expression": "student_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "accessed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "data_access_log_coach_user_id_users_id_fk": {
-          "name": "data_access_log_coach_user_id_users_id_fk",
-          "tableFrom": "data_access_log",
-          "tableTo": "users",
-          "columnsFrom": [
-            "coach_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "data_access_log_student_user_id_users_id_fk": {
-          "name": "data_access_log_student_user_id_users_id_fk",
-          "tableFrom": "data_access_log",
-          "tableTo": "users",
-          "columnsFrom": [
-            "student_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.data_share_events": {
-      "name": "data_share_events",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "coach_user_id": {
-          "name": "coach_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "coach_name": {
-          "name": "coach_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "student_user_id": {
-          "name": "student_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "event": {
-          "name": "event",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "privacy_version": {
-          "name": "privacy_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "data_share_events_student_at_idx": {
-          "name": "data_share_events_student_at_idx",
-          "columns": [
-            {
-              "expression": "student_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "data_share_events_coach_user_id_users_id_fk": {
-          "name": "data_share_events_coach_user_id_users_id_fk",
-          "tableFrom": "data_share_events",
-          "tableTo": "users",
-          "columnsFrom": [
-            "coach_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "data_share_events_student_user_id_users_id_fk": {
-          "name": "data_share_events_student_user_id_users_id_fk",
-          "tableFrom": "data_share_events",
-          "tableTo": "users",
-          "columnsFrom": [
-            "student_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "data_share_events_event_check": {
-          "name": "data_share_events_event_check",
-          "value": "\"data_share_events\".\"event\" in ('granted', 'revoked')"
         }
       },
       "isRLSEnabled": false
@@ -2172,12 +2048,6 @@
           "notNull": true,
           "default": false
         },
-        "goal_note": {
-          "name": "goal_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -2217,10 +2087,6 @@
         "user_profiles_goal_check": {
           "name": "user_profiles_goal_check",
           "value": "\"user_profiles\".\"goal\" in ('cut', 'maintain', 'bulk')"
-        },
-        "user_profiles_goal_note_check": {
-          "name": "user_profiles_goal_note_check",
-          "value": "char_length(\"user_profiles\".\"goal_note\") <= 200"
         }
       },
       "isRLSEnabled": false
@@ -2254,6 +2120,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'user'"
+        },
+        "is_admin": {
+          "name": "is_admin",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "status": {
           "name": "status",

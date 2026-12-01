@@ -13,7 +13,11 @@ import { buildApp } from "../src/app.js";
 import { aiUsageDaily, workoutSessions } from "../src/db/schema";
 import type { AppDeps, BookingNoticePayload } from "../src/deps.js";
 import { issueSession } from "../src/auth/session";
-import { createBookingNotifier, createBotNotifier } from "../src/notify/bot.js";
+import {
+  createBookingNotifier,
+  createBotNotifier,
+  createCoachApplicationNotifier,
+} from "../src/notify/bot.js";
 import { syncUser, type Db } from "../src/users/repo";
 import {
   createTestDb,
@@ -73,6 +77,7 @@ describe("workout session routes", () => {
       verifyLineIdToken: async () => ({ sub: U1, name: null }),
       notifyWorkoutFinished: (...args) => notify(...args),
       notifyBooking: async () => {},
+      notifyCoachApplication: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,
@@ -866,5 +871,37 @@ describe("createBookingNotifier", () => {
       expect((err as Error).message).not.toContain("TOKEN-LEAK");
       expect((err as Error).message).not.toContain("tok-for-aud");
     }
+  });
+});
+
+describe("createCoachApplicationNotifier", () => {
+  it("posts the result with the ID token and rejects non-2xx", async () => {
+    let seen: { url: string; init: RequestInit } | undefined;
+    let status = 204;
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      seen = { url, init };
+      return new Response(null, { status });
+    }) as unknown as typeof fetch;
+    const notifier = createCoachApplicationNotifier(
+      "https://bot.example.run.app",
+      "aud",
+      { fetchImpl, getIdToken: async (aud) => `tok-for-${aud}` },
+    );
+    await notifier(U1, { result: "rejected", reason: "r" });
+    expect(seen?.url).toBe(
+      "https://bot.example.run.app/internal/notify/coach-application",
+    );
+    expect(seen?.init.headers).toMatchObject({
+      authorization: "Bearer tok-for-aud",
+    });
+    expect(JSON.parse(seen?.init.body as string)).toEqual({
+      lineUserId: U1,
+      result: "rejected",
+      reason: "r",
+    });
+    status = 502;
+    await expect(
+      notifier(U1, { result: "approved", reason: null }),
+    ).rejects.toThrow();
   });
 });
