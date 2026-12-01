@@ -6,11 +6,14 @@ import type {
   RulesResponse,
   WeeklyRule,
   CoachSettingsResponse,
+  CoachStudentMealsDay,
+  CoachStudentOverview,
   CoachStudentsResponse,
   DataShareStatus,
   JoinPreviewResponse,
   JoinResponse,
   MeResponse,
+  WorkoutHistoryPage,
 } from "@gac/shared";
 import { apiFetch } from "./api";
 
@@ -36,6 +39,29 @@ export const removeStudent = (userId: string) =>
   apiFetch<void>(`/coach/students/${encodeURIComponent(userId)}`, {
     method: "DELETE",
   });
+
+const studentPath = (studentId: string) =>
+  `/coach/students/${encodeURIComponent(studentId)}`;
+
+/** 403 when the student has not shared data; 404 when no longer linked. */
+export const getStudentOverview = (studentId: string, days: 7 | 30 | 90) =>
+  apiFetch<CoachStudentOverview>(
+    `${studentPath(studentId)}/overview?days=${days}`,
+  );
+
+/** `before` is the previous page's `nextBefore`. */
+export const getStudentWorkouts = (studentId: string, before?: string) =>
+  apiFetch<WorkoutHistoryPage>(
+    `${studentPath(studentId)}/workouts${
+      before === undefined ? "" : `?before=${encodeURIComponent(before)}`
+    }`,
+  );
+
+/** `date` is a Taipei `YYYY-MM-DD`. */
+export const getStudentMeals = (studentId: string, date: string) =>
+  apiFetch<CoachStudentMealsDay>(
+    `${studentPath(studentId)}/meals?date=${encodeURIComponent(date)}`,
+  );
 
 export const previewJoin = (code: string) =>
   apiFetch<JoinPreviewResponse>(`/join/${encodeURIComponent(code)}`);

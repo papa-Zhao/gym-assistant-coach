@@ -44,4 +44,42 @@ describe("TrendChart", () => {
       "var(--color-primary)",
     );
   });
+
+  it("labels the highest and lowest daily values when asked", () => {
+    const pts = [
+      { date: "2026-10-01", value: 73.6 },
+      { date: "2026-10-10", value: 74.1 },
+      { date: "2026-10-19", value: 72.4 },
+    ];
+    const { container } = render(
+      <TrendChart
+        points={pts}
+        average={pts}
+        label="體重"
+        unit="kg"
+        markExtremes
+      />,
+    );
+    const labels = [...container.querySelectorAll("text")].map(
+      (t) => t.textContent,
+    );
+    expect(labels).toEqual(["最高 74.1", "最低 72.4"]);
+  });
+
+  it("draws no labels by default or for a flat series", () => {
+    const pts = [
+      { date: "2026-10-01", value: 72 },
+      { date: "2026-10-10", value: 72 },
+    ];
+    const { container } = render(
+      <TrendChart
+        points={pts}
+        average={pts}
+        label="體重"
+        unit="kg"
+        markExtremes
+      />,
+    );
+    expect(container.querySelectorAll("text")).toHaveLength(0);
+  });
 });

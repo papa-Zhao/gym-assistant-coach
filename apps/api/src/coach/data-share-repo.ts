@@ -5,7 +5,7 @@ import type { Db } from "../users/repo";
 import { FALLBACK_NAME, type Tx } from "./repo";
 
 /** SQL form of an active grant; every reader of shared data must use this. */
-const activeGrant = and(
+export const activeGrant = and(
   isNull(coachStudents.unlinkedAt),
   isNotNull(coachStudents.dataShareGrantedAt),
   isNull(coachStudents.dataShareRevokedAt),

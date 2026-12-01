@@ -8,7 +8,8 @@ interface CoachStudentsProps {
   inviteLink: string;
   /** Resolve on success; reject to show a failure message. */
   onRotate: () => Promise<void>;
-  onRemove: (userId: string) => Promise<void>;
+  /** Opens the student's detail page. */
+  onOpen: (userId: string) => void;
 }
 
 const FAILED = "沒有成功，請稍後再試。";
@@ -23,14 +24,13 @@ export function CoachStudents({
   students,
   inviteLink,
   onRotate,
-  onRemove,
+  onOpen,
 }: CoachStudentsProps) {
   const [qr, setQr] = useState<string | null>(null);
   const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
   const [rotating, setRotating] = useState(false);
-  const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<"rotate" | "remove" | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -56,18 +56,15 @@ export function CoachStudents({
     }
   };
 
-  const run = async (
-    kind: "rotate" | "remove",
-    action: () => Promise<void>,
-    done: () => void,
-  ) => {
+  const rotate = async () => {
     setBusy(true);
-    setError(null);
+    setFailed(false);
     try {
-      await action();
-      done();
+      await onRotate();
+      setRotating(false);
+      setCopy("idle");
     } catch {
-      setError(kind);
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -87,7 +84,7 @@ export function CoachStudents({
           </p>
         )}
         {copy === "failed" && <p className="invite-link">{inviteLink}</p>}
-        {error === "rotate" && (
+        {failed && (
           <p className="error-text" role="alert">
             {FAILED}
           </p>
@@ -98,12 +95,7 @@ export function CoachStudents({
             message="舊的連結會失效，已加入的學員不受影響"
             confirmLabel="確定"
             busy={busy}
-            onConfirm={() =>
-              void run("rotate", onRotate, () => {
-                setRotating(false);
-                setCopy("idle");
-              })
-            }
+            onConfirm={() => void rotate()}
             onCancel={() => setRotating(false)}
           />
         ) : (
@@ -111,7 +103,7 @@ export function CoachStudents({
             type="button"
             className="secondary"
             onClick={() => {
-              setError(null);
+              setFailed(false);
               setRotating(true);
             }}
           >
@@ -124,46 +116,23 @@ export function CoachStudents({
         {students.length === 0 && (
           <p className="muted">還沒有學員，把上面的連結傳給學員吧</p>
         )}
-        {students.map((s) =>
-          removing === s.userId ? (
-            <ConfirmRow
-              key={s.userId}
-              label={`移除 ${s.displayName}`}
-              message="移除後他的待接受邀請會一併取消"
-              confirmLabel="移除"
-              busy={busy}
-              onConfirm={() =>
-                void run(
-                  "remove",
-                  () => onRemove(s.userId),
-                  () => setRemoving(null),
-                )
-              }
-              onCancel={() => setRemoving(null)}
-            />
-          ) : (
-            <div className="row student-row" key={s.userId}>
-              <span className="row-name">{s.displayName}</span>
-              <span className="muted">加入於 {joinedOn(s.linkedAt)}</span>
-              <button
-                type="button"
-                className="text-danger"
-                disabled={busy}
-                onClick={() => {
-                  setError(null);
-                  setRemoving(s.userId);
-                }}
-              >
-                移除
-              </button>
-            </div>
-          ),
-        )}
-        {error === "remove" && (
-          <p className="error-text" role="alert">
-            {FAILED}
-          </p>
-        )}
+        {students.map((s) => (
+          <div className="row student-row" key={s.userId}>
+            <button
+              type="button"
+              className="student-open"
+              onClick={() => onOpen(s.userId)}
+            >
+              {s.displayName}
+            </button>
+            <span className="muted">加入於 {joinedOn(s.linkedAt)}</span>
+            <span
+              className={s.dataShared ? "share-badge shared" : "share-badge"}
+            >
+              {s.dataShared ? "已分享" : "未分享"}
+            </span>
+          </div>
+        ))}
       </section>
     </>
   );
