@@ -19,12 +19,15 @@ from linebot.v3.messaging import (
 )
 from linebot.v3.messaging.exceptions import ApiException
 
-MENU_NAME = "gac-main-v1"
+MENU_NAME = "gac-main-v2"
 MENU_PREFIX = "gac-main-"
 MAX_IMAGE_BYTES = 1_000_000
 
-_COLUMNS = [(0, 833), (833, 834), (1667, 833)]
-_ROWS = [(0, 843), (843, 843)]
+# (row y, row height, [(column x, column width), ...]): 3 cells on top, 4 below.
+_GRID = [
+    (0, 843, [(0, 833), (833, 834), (1667, 833)]),
+    (843, 843, [(0, 625), (625, 625), (1250, 625), (1875, 625)]),
+]
 
 
 def _uri(label: str, uri: str) -> dict[str, Any]:
@@ -43,9 +46,10 @@ def build_rich_menu(liff_id: str) -> dict[str, Any]:
         _postback("問 AI", "action=ask"),
         _postback("今日總覽", "action=today"),
         _uri("我的紀錄", f"{base}/records"),
+        _uri("約課", f"{base}/bookings"),
         _uri("設定", f"{base}/settings"),
     ]
-    cells = [(x, w, y, h) for y, h in _ROWS for x, w in _COLUMNS]
+    cells = [(x, w, y, h) for y, h, columns in _GRID for x, w in columns]
     return {
         "size": {"width": 2500, "height": 1686},
         "selected": True,
