@@ -12,6 +12,8 @@ import {
   getCoachStudents,
   getMe,
   getStudentOverview,
+  getStudentMeals,
+  getStudentWorkouts,
   removeStudent,
   rotateInviteCode,
   setSelfBooking,
@@ -285,5 +287,63 @@ describe("CoachHome", () => {
     fireEvent.click(screen.getByRole("button", { name: "確定" }));
     const alert = await screen.findByRole("alert");
     expect(alert.closest(".invite-card")).not.toBeNull();
+  });
+
+  it("clears a detail entry left by a reload so back stays on the list", async () => {
+    history.replaceState({ coachStudent: "u1" }, "");
+    const replace = vi.spyOn(history, "replaceState");
+    await renderStudents();
+    expect(replace).toHaveBeenCalledWith(null, "");
+    expect(history.state).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "學員" }),
+    ).toBeInTheDocument();
+  });
+
+  it("goes back only once when two requests report 404", async () => {
+    const back = vi.spyOn(history, "back").mockImplementation(() => undefined);
+    vi.mocked(getStudentOverview).mockResolvedValue({
+      displayName: "小華",
+      profile: null,
+      targets: null,
+      metrics: { from: "2026-11-02", to: "2026-12-01", points: [] },
+      week: {
+        from: "2026-11-30",
+        to: "2026-12-06",
+        sessions: 0,
+        setsByMuscle: {} as never,
+        cardioMinutes: 0,
+      },
+      lastWorkoutOn: null,
+      lastMealOn: null,
+    });
+    vi.mocked(getStudentWorkouts).mockReset();
+    vi.mocked(getStudentMeals).mockReset();
+    let rejectMore: (e: unknown) => void = () => undefined;
+    vi.mocked(getStudentWorkouts)
+      .mockResolvedValueOnce({
+        entries: [],
+        nextBefore: "2026-11-01T00:00:00Z",
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectMore = reject;
+          }),
+      );
+    vi.mocked(getStudentMeals).mockRejectedValue(new ApiHttpError(404));
+    await renderStudents();
+    fireEvent.click(await screen.findByRole("button", { name: "小華" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "訓練" }));
+    fireEvent.click(await screen.findByRole("button", { name: "載入更多" }));
+    // The meals 404 closes the page; then the load-more 404 arrives late.
+    fireEvent.click(screen.getByRole("tab", { name: "飲食" }));
+    await screen.findByRole("heading", { level: 1, name: "學員" });
+    await act(async () => {
+      rejectMore(new ApiHttpError(404));
+      await Promise.resolve();
+    });
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("小華")).toBeNull();
   });
 });

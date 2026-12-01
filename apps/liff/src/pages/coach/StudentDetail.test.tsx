@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -343,5 +344,71 @@ describe("StudentDetail", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "沒有成功，請稍後再試。",
     );
+  });
+
+  it("keeps the not-shared state when an older overview succeeds late", async () => {
+    let resolveLate: (v: CoachStudentOverview) => void = () => undefined;
+    vi.mocked(getStudentOverview)
+      .mockResolvedValueOnce(OVERVIEW)
+      .mockImplementationOnce(
+        () =>
+          new Promise<CoachStudentOverview>((resolve) => {
+            resolveLate = resolve;
+          }),
+      );
+    // Only the first meals call is refused, so a reopened tab would load.
+    vi.mocked(getStudentMeals).mockRejectedValueOnce(new ApiHttpError(403));
+    renderDetail();
+    await screen.findByText("三個月減 5 公斤");
+    fireEvent.click(screen.getByRole("button", { name: "7 天" }));
+    await openTab("飲食");
+    expect(
+      await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
+    ).toBeInTheDocument();
+    await act(async () => {
+      resolveLate(OVERVIEW);
+      await Promise.resolve();
+    });
+    expect(
+      screen.getByRole("heading", { name: "學員尚未開啟分享" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByText("三個月減 5 公斤")).toBeNull();
+  });
+
+  it("keeps the shown range selected when a range change fails", async () => {
+    vi.mocked(getStudentOverview)
+      .mockResolvedValueOnce(OVERVIEW)
+      .mockRejectedValueOnce(new Error("boom"));
+    renderDetail();
+    await screen.findByText("三個月減 5 公斤");
+    fireEvent.click(screen.getByRole("button", { name: "7 天" }));
+    expect(screen.getByRole("button", { name: "7 天" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "載入失敗，請再試一次。",
+    );
+    expect(screen.getByRole("button", { name: "30 天" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "7 天" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByText(/30 天內/)).toBeInTheDocument();
+    expect(onFatal).not.toHaveBeenCalled();
+    // Retrying the same range fetches again.
+    fireEvent.click(screen.getByRole("button", { name: "7 天" }));
+    await waitFor(() => expect(getStudentOverview).toHaveBeenCalledTimes(3));
+  });
+
+  it("formats kcal over 1000 with a thousands separator", async () => {
+    renderDetail();
+    expect(await screen.findByText("2,000")).toBeInTheDocument();
+    await openTab("飲食");
+    expect(await screen.findByText("／ 2,000 kcal")).toBeInTheDocument();
   });
 });

@@ -39,9 +39,13 @@ function DayTotal({
     <section className="card stack" aria-labelledby={id}>
       <h2 id={id}>當日合計</h2>
       <p className="day-kcal">
-        <span className="metric-value num">{consumed.kcal}</span>
+        <span className="metric-value num">
+          {consumed.kcal.toLocaleString("en-US")}
+        </span>
         <span className="metric-unit">
-          {target === null ? "kcal" : `／ ${target} kcal`}
+          {target === null
+            ? "kcal"
+            : `／ ${target.toLocaleString("en-US")} kcal`}
         </span>
       </p>
       {target !== null && (

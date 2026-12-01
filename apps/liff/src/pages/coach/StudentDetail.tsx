@@ -109,15 +109,19 @@ export function StudentDetail({
   const [tab, setTab] = useState<Tab>("overview");
   // null until the first overview answer says whether data is shared.
   const [shared, setShared] = useState<boolean | null>(null);
-  const [days, setDays] = useState<Range>(30);
+  // A new object per request, so retrying the same range fetches again.
+  const [request, setRequest] = useState<{ days: Range }>({ days: 30 });
+  // The range the shown overview covers, and the one being loaded.
+  const [shownDays, setShownDays] = useState<Range>(30);
+  const [pendingDays, setPendingDays] = useState<Range | null>(null);
   const [overview, setOverview] = useState<CoachStudentOverview | null>(null);
-  const [overviewBusy, setOverviewBusy] = useState(false);
   const [overviewFailed, setOverviewFailed] = useState(false);
   const overviewLoaded = useRef(false);
   const { userId } = student;
 
   const report = useCallback<ReportError>(
     (err, soft) => {
+      // Sticky: no later success may bring the data back after a 403.
       if (err instanceof ApiHttpError && err.status === 403) setShared(false);
       else if (err instanceof ApiHttpError && err.status === 404) {
         onGone(userId);
@@ -130,18 +134,20 @@ export function StudentDetail({
 
   useEffect(() => {
     let live = true;
+    const { days } = request;
     getStudentOverview(userId, days).then(
       (res) => {
         if (!live) return;
         overviewLoaded.current = true;
         setOverview(res);
-        setShared(true);
-        setOverviewBusy(false);
+        setShownDays(days);
+        setShared((s) => s ?? true);
+        setPendingDays(null);
         setOverviewFailed(false);
       },
       (err: unknown) => {
         if (!live) return;
-        setOverviewBusy(false);
+        setPendingDays(null);
         // A range change that fails keeps the old chart and says so.
         report(
           err,
@@ -152,13 +158,13 @@ export function StudentDetail({
     return () => {
       live = false;
     };
-  }, [userId, days, report]);
+  }, [userId, request, report]);
 
   const changeDays = (next: Range) => {
-    if (next === days) return;
-    setOverviewBusy(true);
+    if (next === (pendingDays ?? shownDays)) return;
+    setPendingDays(next);
     setOverviewFailed(false);
-    setDays(next);
+    setRequest({ days: next });
   };
 
   // While the first answer is pending, trust the list's share flag.
@@ -219,9 +225,9 @@ export function StudentDetail({
               ) : (
                 <StudentOverview
                   overview={overview}
-                  days={days}
+                  days={shownDays}
+                  pending={pendingDays}
                   onDays={changeDays}
-                  busy={overviewBusy}
                   failed={overviewFailed}
                 />
               ))}

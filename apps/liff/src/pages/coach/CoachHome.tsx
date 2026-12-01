@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoachStudent } from "@gac/shared";
 import {
   getCoachSettings,
@@ -38,6 +38,15 @@ type Data =
       students: CoachStudent[];
     };
 
+/** A history entry pushed when a student's detail page opened. */
+function isDetailState(state: unknown): state is { coachStudent: string } {
+  return (
+    typeof state === "object" &&
+    state !== null &&
+    typeof (state as { coachStudent?: unknown }).coachStudent === "string"
+  );
+}
+
 export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
   const [data, setData] = useState<Data>({ kind: "loading" });
   const [tab, setTab] = useState<Tab>("schedule");
@@ -72,13 +81,17 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
     };
   }, [onFatal]);
 
+  // Set while our history.back() is on its way, so a second close is a no-op.
+  const backPending = useRef(false);
+
   // Browser / LINE back closes the detail page. A reload starts on the list.
   useEffect(() => {
+    // After a reload the entry still carries the old student; clear it so a
+    // later popstate cannot reopen that student.
+    if (isDetailState(history.state)) history.replaceState(null, "");
     const onPop = (e: PopStateEvent) => {
-      const state = e.state as { coachStudent?: unknown } | null;
-      setOpenId(
-        typeof state?.coachStudent === "string" ? state.coachStudent : null,
-      );
+      backPending.current = false;
+      setOpenId(isDetailState(e.state) ? e.state.coachStudent : null);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -88,9 +101,13 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
     history.pushState({ coachStudent: userId }, "");
     setOpenId(userId);
   }, []);
-  // Leaving goes through history so the pushed entry is consumed.
+  // Leaving goes through history so the pushed entry is consumed. Only our
+  // own entry is popped, and only once, so a late second close never leaves
+  // the coach page.
   const closeStudent = useCallback(() => {
     setOpenId(null);
+    if (backPending.current || !isDetailState(history.state)) return;
+    backPending.current = true;
     history.back();
   }, []);
   const dropStudent = useCallback((userId: string) => {

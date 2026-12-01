@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkoutHistoryEntry } from "@gac/shared";
 import { getStudentWorkouts } from "../../coachApi";
 import { Skeleton } from "../../components/Skeleton";
@@ -16,6 +16,14 @@ export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
+  // A load-more that settles after the tab closed must not report.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -40,10 +48,11 @@ export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
     setMoreFailed(false);
     try {
       const res = await getStudentWorkouts(studentId, nextBefore);
+      if (!mounted.current) return;
       setEntries((prev) => [...(prev ?? []), ...res.entries]);
       setNextBefore(res.nextBefore);
     } catch (err) {
-      report(err, () => setMoreFailed(true));
+      if (mounted.current) report(err, () => setMoreFailed(true));
     } finally {
       setLoadingMore(false);
     }

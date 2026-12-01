@@ -18,10 +18,11 @@ const KEYS: readonly MetricKey[] = ["weightKg", "bodyFatPct", "waistCm"];
 
 interface StudentOverviewProps {
   overview: CoachStudentOverview;
+  /** The range the shown numbers cover. */
   days: Range;
+  /** A range being loaded; the old numbers stay until it arrives. */
+  pending: Range | null;
   onDays: (days: Range) => void;
-  /** A new range is loading; the old numbers stay until it arrives. */
-  busy: boolean;
   /** Loading a new range failed. */
   failed: boolean;
 }
@@ -49,14 +50,16 @@ function Card({
   );
 }
 
+const formatNumber = (n: number) => n.toLocaleString("en-US");
+
 const dateOrDash = (date: string | null) =>
   date === null ? "—" : shortDate(date);
 
 export function StudentOverview({
   overview,
   days,
+  pending,
   onDays,
-  busy,
   failed,
 }: StudentOverviewProps) {
   const [metric, setMetric] = useState<MetricKey>("weightKg");
@@ -127,7 +130,7 @@ export function StudentOverview({
                   ] as const
                 ).map(([value, name]) => (
                   <p className="target-tile" key={name}>
-                    <strong className="num">{value}</strong>
+                    <strong className="num">{formatNumber(value)}</strong>
                     <span className="muted">{name}</span>
                   </p>
                 ))}
@@ -139,13 +142,13 @@ export function StudentOverview({
         </>
       )}
 
-      <Card title="身體數據" busy={busy}>
+      <Card title="身體數據" busy={pending !== null}>
         <div className="seg" role="group" aria-label="時間範圍">
           {RANGES.map((r) => (
             <button
               key={r}
               type="button"
-              aria-pressed={days === r}
+              aria-pressed={(pending ?? days) === r}
               onClick={() => onDays(r)}
             >
               {r} 天
