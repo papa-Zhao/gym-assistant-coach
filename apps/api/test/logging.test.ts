@@ -36,6 +36,7 @@ const deps: AppDeps = {
   schedulerServiceAccount: "scheduler@x",
   verifyLineIdToken: notUsed,
   notifyWorkoutFinished: async () => {},
+  notifyBooking: async () => {},
   mealParser: unusedMealParser,
   equipmentIdentifier: unusedEquipmentIdentifier,
   advisor: unusedAdvisor,

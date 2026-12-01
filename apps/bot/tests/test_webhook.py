@@ -1064,3 +1064,14 @@ def test_rate_limited_log_has_no_user_id(caplog) -> None:
     limited = [r for r in caplog.records if r.getMessage().startswith("rate limited")]
     assert [r.getMessage() for r in limited] == ["rate limited event=message"]
     assert USER not in caplog.text
+
+
+def test_keyword_yueke_replies_entry_flex() -> None:
+    client, api, line = _metric_setup()
+    post(client, [text_event("約課")])
+    msg = line.replies[0][1][0]
+    assert msg["type"] == "flex"
+    assert msg["contents"]["footer"]["contents"][-1]["action"]["uri"] == (
+        "https://liff.line.me/1234-abcd/bookings"
+    )
+    assert not [c for c in api.calls if c[0] == "ask"]

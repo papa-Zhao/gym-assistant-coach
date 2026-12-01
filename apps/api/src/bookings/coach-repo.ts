@@ -2,6 +2,8 @@ import {
   COACH_INVITE_MAX_DAYS,
   type CoachBooking,
   type CoachBookingsResponse,
+  SCHEDULE_CHANGES_LIMIT,
+  type ScheduleChange,
   SLOT_MINUTES,
   addDays,
   inviteExpiresAt,
@@ -15,7 +17,7 @@ import {
   holdsSlot,
   startMs,
 } from "../coach/availability-repo";
-import { bookings, coachStudents, users } from "../db/schema";
+import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
 import {
   expireStalePending,
@@ -28,10 +30,11 @@ const HALF_HOUR_MS = 30 * MINUTE_MS;
 const HISTORY_LIMIT = 30;
 
 export type InviteResult =
-  | { ok: true; booking: CoachBooking }
+  | { ok: true; booking: CoachBooking; coachName: string }
   | { ok: false; reason: "not_student" | "out_of_range" | "slot_taken" };
 
 const coachBookingColumns = {
+  coachName: bookings.coachName,
   id: bookings.id,
   studentUserId: bookings.studentUserId,
   studentName: bookings.studentName,
@@ -137,7 +140,11 @@ export async function createCoachInvite(
         })
         .returning(coachBookingColumns);
       if (!row) throw new Error("createCoachInvite: no row returned");
-      return { ok: true, booking: toCoachBooking(row) };
+      return {
+        ok: true,
+        booking: toCoachBooking(row),
+        coachName: row.coachName,
+      };
     });
   } catch (err) {
     if (isExclusionViolation(err)) return { ok: false, reason: "slot_taken" };
@@ -155,7 +162,7 @@ export async function listCoachBookings(
   // `not (...)` does not drop that row from history too.
   const holds = sql`coalesce(${holdsSlot(now)}, false)`;
   const future = sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`;
-  const [upcoming, history] = await Promise.all([
+  const [upcoming, history, changes] = await Promise.all([
     db
       .select(coachBookingColumns)
       .from(bookings)
@@ -167,38 +174,165 @@ export async function listCoachBookings(
       .where(and(mine, sql`not (${holds} and ${future})`))
       .orderBy(desc(startMs))
       .limit(HISTORY_LIMIT),
+    listScheduleChanges(db, coachUserId, now),
   ]);
   return {
     upcoming: upcoming.map((r) => toCoachBooking(r, now)),
     history: history.map((r) => toCoachBooking(r, now)),
+    changes,
+    seenUpTo: now.toISOString(),
   };
 }
 
+/**
+ * What happened to the coach's schedule after they last looked, newest first.
+ * Every comparison is strictly greater than schedule_seen_at. A pending invite
+ * expires lazily, so `expired` is derived from expires_at, not from updated_at.
+ */
+export async function listScheduleChanges(
+  db: Db,
+  coachUserId: string,
+  now: Date,
+): Promise<ScheduleChange[]> {
+  const [settings] = await db
+    .select({ seen: coachSettings.scheduleSeenAt })
+    .from(coachSettings)
+    .where(eq(coachSettings.coachUserId, coachUserId));
+  if (!settings?.seen) return [];
+  const seen = settings.seen.toISOString();
+  const nowIso = now.toISOString();
+  const rows = (await db.execute(sql`
+    select kind, student_name as "studentName", at, starts_at as "startsAt"
+    from (
+      select 'booked' as kind, student_name, created_at as at,
+             lower(during) as starts_at
+        from bookings
+       where coach_user_id = ${coachUserId} and created_by = 'student'
+         and created_at > ${seen}::timestamptz
+      union all
+      select 'accepted', student_name, responded_at, lower(during)
+        from bookings
+       where coach_user_id = ${coachUserId} and status = 'confirmed'
+         and created_by = 'coach' and responded_at > ${seen}::timestamptz
+      union all
+      select 'declined', student_name, responded_at, lower(during)
+        from bookings
+       where coach_user_id = ${coachUserId} and status = 'declined'
+         and responded_at > ${seen}::timestamptz
+      union all
+      select 'expired', student_name, expires_at, lower(during)
+        from bookings
+       where coach_user_id = ${coachUserId}
+         and status in ('expired', 'pending')
+         and expires_at > ${seen}::timestamptz
+         and expires_at <= ${nowIso}::timestamptz
+      union all
+      select 'student_cancelled', student_name, cancelled_at, lower(during)
+        from bookings
+       where coach_user_id = ${coachUserId} and status = 'cancelled'
+         and cancelled_by = 'student' and cancelled_at > ${seen}::timestamptz
+    ) c
+    order by at desc, starts_at desc, kind
+    limit ${SCHEDULE_CHANGES_LIMIT}`)) as unknown as {
+    rows: {
+      kind: ScheduleChange["kind"];
+      studentName: string;
+      at: Date | string;
+      startsAt: Date | string;
+    }[];
+  };
+  return rows.rows.map((r) => ({
+    kind: r.kind,
+    studentName: r.studentName,
+    startsAt: new Date(r.startsAt).toISOString(),
+    at: new Date(r.at).toISOString(),
+  }));
+}
+
+/**
+ * Moves schedule_seen_at forward to min(seenUpTo, now); never backwards, never
+ * into the future. Update only: no settings row means there is nothing to see.
+ */
+export async function markScheduleSeen(
+  db: Db,
+  coachUserId: string,
+  now: Date,
+  seenUpTo: Date = now,
+): Promise<void> {
+  const seen = new Date(Math.min(seenUpTo.getTime(), now.getTime()));
+  await db
+    .update(coachSettings)
+    .set({
+      scheduleSeenAt: sql`greatest(${coachSettings.scheduleSeenAt}, ${seen.toISOString()}::timestamptz)`,
+    })
+    .where(eq(coachSettings.coachUserId, coachUserId));
+}
+
+export type CoachCancelResult =
+  | {
+      result: "cancelled";
+      /** Status before the cancel: pending is a withdraw, confirmed a cancel. */
+      prior: "pending" | "confirmed";
+      booking: {
+        studentUserId: string | null;
+        coachName: string;
+        studentName: string;
+        startsAt: string;
+        endsAt: string;
+      };
+    }
+  | { result: "not_found" };
+
 /** Withdraws a pending invite or cancels a confirmed lesson that has not started. */
-export async function cancelByCoach(
+export function cancelByCoach(
   db: Db,
   coachUserId: string,
   bookingId: string,
   now: Date,
-): Promise<"cancelled" | "not_found"> {
-  const updated = await db
-    .update(bookings)
-    .set({
-      status: "cancelled",
-      cancelledBy: "coach",
-      cancelledAt: now,
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(bookings.id, bookingId),
-        eq(bookings.coachUserId, coachUserId),
-        // An expired-but-unswept pending no longer holds the slot; it is not
-        // withdrawable.
-        sql`coalesce(${holdsSlot(now)}, false)`,
-        sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`,
-      ),
-    )
-    .returning({ id: bookings.id });
-  return updated.length > 0 ? "cancelled" : "not_found";
+): Promise<CoachCancelResult> {
+  return db.transaction(async (tx): Promise<CoachCancelResult> => {
+    const target = and(
+      eq(bookings.id, bookingId),
+      eq(bookings.coachUserId, coachUserId),
+      // An expired-but-unswept pending no longer holds the slot; it is not
+      // withdrawable.
+      sql`coalesce(${holdsSlot(now)}, false)`,
+      sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`,
+    );
+    // Lock the row so the status read here is the one the update replaces.
+    const [before] = await tx
+      .select({ status: bookings.status })
+      .from(bookings)
+      .where(target)
+      .for("update");
+    if (!before) return { result: "not_found" };
+    const [row] = await tx
+      .update(bookings)
+      .set({
+        status: "cancelled",
+        cancelledBy: "coach",
+        cancelledAt: now,
+        updatedAt: now,
+      })
+      .where(target)
+      .returning({
+        studentUserId: bookings.studentUserId,
+        coachName: bookings.coachName,
+        studentName: bookings.studentName,
+        start: startMs,
+        end: endMs,
+      });
+    if (!row) return { result: "not_found" };
+    return {
+      result: "cancelled",
+      prior: before.status === "pending" ? "pending" : "confirmed",
+      booking: {
+        studentUserId: row.studentUserId,
+        coachName: row.coachName,
+        studentName: row.studentName,
+        startsAt: new Date(row.start).toISOString(),
+        endsAt: new Date(row.end).toISOString(),
+      },
+    };
+  });
 }

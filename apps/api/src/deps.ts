@@ -22,6 +22,26 @@ export type NotifyWorkoutFinished = (
   templateName: string | null,
 ) => Promise<void>;
 
+/** What the bot needs to render one booking card (spec §7.3). */
+export interface BookingNoticePayload {
+  event: "invited" | "cancelled";
+  kind: "invite" | "withdrawn" | "cancelled";
+  reason: "action" | "switched" | "deleted";
+  coachName: string;
+  studentName: string;
+  /** Name of the person who did the action. */
+  otherName: string;
+  startsAt: string;
+  endsAt: string;
+  expiresAt: string | null;
+}
+
+/** Pushes one booking card via the bot; rejects on any failure. */
+export type NotifyBooking = (
+  lineUserId: string,
+  notice: BookingNoticePayload,
+) => Promise<void>;
+
 export interface AppDeps {
   db: Db;
   verifyServiceToken: VerifyServiceToken;
@@ -30,6 +50,7 @@ export interface AppDeps {
   schedulerServiceAccount: string;
   verifyLineIdToken: VerifyLineIdToken;
   notifyWorkoutFinished: NotifyWorkoutFinished;
+  notifyBooking: NotifyBooking;
   /** Turns meal text into estimated items; tests inject a fake. */
   mealParser: MealParser;
   /** Names gym equipment from a photo; tests inject a fake. */
@@ -53,7 +74,7 @@ export interface AppDeps {
   rateLimitIpMax?: number;
   /** Current time; injectable so tests can pin the Taipei date. */
   now: () => Date;
-  /** How long finish waits for the bot notification; defaults to 5000. */
+  /** How long finish and booking pushes wait for the bot; defaults to 5000. */
   notifyTimeoutMs?: number;
   /** Database stats of the request being logged; defaults to the instrumented client's counts. Injectable for tests. */
   dbStats?: () => DbStats;

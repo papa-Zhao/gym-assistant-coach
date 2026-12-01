@@ -1,12 +1,12 @@
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app import messages
@@ -30,6 +30,21 @@ class WorkoutFinished(BaseModel):
     line_user_id: str = Field(alias="lineUserId", pattern=r"^U[0-9a-f]{32}$")
     summary: WorkoutSummary
     template_name: str | None = Field(default=None, alias="templateName")
+
+
+class BookingNotice(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    line_user_id: str = Field(alias="lineUserId", pattern=r"^U[0-9a-f]{32}$")
+    event: Literal["invited", "cancelled"]
+    kind: Literal["invite", "withdrawn", "cancelled"]
+    reason: Literal["action", "switched", "deleted"]
+    coach_name: str = Field(alias="coachName")
+    student_name: str = Field(alias="studentName")
+    other_name: str = Field(alias="otherName")
+    starts_at: AwareDatetime = Field(alias="startsAt")
+    ends_at: AwareDatetime = Field(alias="endsAt")
+    expires_at: AwareDatetime | None = Field(alias="expiresAt")
 
 
 def _is_api_caller(request: Request, settings: Settings, verify: VerifyApiToken) -> bool:
@@ -59,6 +74,24 @@ def internal_router(settings: Settings, line: LineReplier, verify: VerifyApiToke
         except ValidationError:
             return JSONResponse({"error": "bad_request"}, status_code=400)
         message = messages.workout_done(payload.summary, payload.template_name, settings.liff_id)
+        try:
+            await run_in_threadpool(line.push, payload.line_user_id, [message])
+        except Exception as err:
+            logger.error("push failed error=%s", type(err).__name__)
+            return JSONResponse({"error": "push_failed"}, status_code=502)
+        return Response(status_code=204)
+
+    @router.post("/notify/booking")
+    async def booking(request: Request) -> Response:
+        if not await run_in_threadpool(_is_api_caller, request, settings, verify):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        try:
+            payload = BookingNotice.model_validate_json(await request.body())
+        except ValidationError:
+            return JSONResponse({"error": "bad_request"}, status_code=400)
+        message = messages.booking_notice(
+            payload.model_dump(mode="json", by_alias=True), settings.liff_id
+        )
         try:
             await run_in_threadpool(line.push, payload.line_user_id, [message])
         except Exception as err:

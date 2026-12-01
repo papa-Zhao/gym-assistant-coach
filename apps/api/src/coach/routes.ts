@@ -6,6 +6,7 @@ import type {
 } from "@gac/shared";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { apiErrorHandler } from "../http.js";
+import { cancelNotice, sendBookingNotices } from "../bookings/notify";
 import type { AppDeps } from "../deps.js";
 import { coachGuards, err } from "./guards";
 import {
@@ -104,13 +105,21 @@ export const coachRoutes =
       "/coach/students/:userId",
       { ...coachOnly, schema: unlinkSchema },
       async (req, reply) => {
-        const ended = await unlinkStudent(
+        const withdrawn = await unlinkStudent(
           db,
           req.coachSessionUserId as string,
           req.params.userId,
           now(),
         );
-        if (!ended) return err(reply, 404, "not_found");
+        if (!withdrawn) return err(reply, 404, "not_found");
+        await sendBookingNotices(
+          deps,
+          withdrawn.map((b) => ({
+            recipientUserId: b.studentUserId,
+            notice: cancelNotice(b, "action", b.coachName),
+          })),
+          req.log,
+        );
         return reply.code(204).send();
       },
     );
@@ -136,7 +145,7 @@ export const coachRoutes =
       "/join/:code",
       { onRequest: authenticate, schema: joinSchema },
       async (req, reply): Promise<JoinResponse | FastifyReply> => {
-        const result = await joinCoach(
+        const { result, withdrawn } = await joinCoach(
           db,
           req.params.code,
           req.coachSessionUserId as string,
@@ -151,6 +160,15 @@ export const coachRoutes =
           case "needs_replace":
             return err(reply, 409, "conflict");
           default:
+            // The old coach hears about invites the switch withdrew.
+            await sendBookingNotices(
+              deps,
+              withdrawn.map((b) => ({
+                recipientUserId: b.coachUserId,
+                notice: cancelNotice(b, "switched", b.studentName),
+              })),
+              req.log,
+            );
             return { result };
         }
       },

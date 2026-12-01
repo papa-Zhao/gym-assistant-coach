@@ -46,6 +46,7 @@ describe("auth", () => {
         throw new Error("bad");
       },
       notifyWorkoutFinished: async () => {},
+      notifyBooking: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,
@@ -238,6 +239,7 @@ describe("error handling", () => {
           return { sub: "Uabc", name: null };
         },
         notifyWorkoutFinished: async () => {},
+        notifyBooking: async () => {},
         mealParser: unusedMealParser,
         equipmentIdentifier: unusedEquipmentIdentifier,
         advisor: unusedAdvisor,

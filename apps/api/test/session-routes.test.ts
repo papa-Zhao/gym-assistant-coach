@@ -11,9 +11,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AiUnavailable } from "../src/ai/structured-call";
 import { buildApp } from "../src/app.js";
 import { aiUsageDaily, workoutSessions } from "../src/db/schema";
-import type { AppDeps } from "../src/deps.js";
+import type { AppDeps, BookingNoticePayload } from "../src/deps.js";
 import { issueSession } from "../src/auth/session";
-import { createBotNotifier } from "../src/notify/bot.js";
+import { createBookingNotifier, createBotNotifier } from "../src/notify/bot.js";
 import { syncUser, type Db } from "../src/users/repo";
 import {
   createTestDb,
@@ -72,6 +72,7 @@ describe("workout session routes", () => {
       schedulerServiceAccount: "scheduler@x",
       verifyLineIdToken: async () => ({ sub: U1, name: null }),
       notifyWorkoutFinished: (...args) => notify(...args),
+      notifyBooking: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,
@@ -808,6 +809,59 @@ describe("createBotNotifier", () => {
     });
     for (status of [401, 400, 502]) {
       const err = await notifier(U1, summary, null).catch((e: Error) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect((err as Error).message).not.toContain("TOKEN-LEAK");
+      expect((err as Error).message).not.toContain("tok-for-aud");
+    }
+  });
+});
+
+describe("createBookingNotifier", () => {
+  it("posts every notice key with the ID token and rejects non-2xx", async () => {
+    let seen: { url: string; init: RequestInit } | undefined;
+    let status = 204;
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      seen = { url, init };
+      return new Response(status === 204 ? null : "TOKEN-LEAK body", {
+        status,
+      });
+    }) as unknown as typeof fetch;
+    const notifier = createBookingNotifier(
+      "https://bot.example.run.app",
+      "aud",
+      {
+        fetchImpl,
+        getIdToken: async (aud) => `tok-for-${aud}`,
+      },
+    );
+    const notice: BookingNoticePayload = {
+      event: "invited",
+      kind: "invite",
+      reason: "action",
+      coachName: "Coach Name",
+      studentName: "Student Name",
+      otherName: "Coach Name",
+      startsAt: "2026-12-04T11:00:00.000Z",
+      endsAt: "2026-12-04T12:00:00.000Z",
+      expiresAt: null,
+    };
+    await notifier(U1, notice);
+    expect(seen?.url).toBe(
+      "https://bot.example.run.app/internal/notify/booking",
+    );
+    expect(seen?.init.method).toBe("POST");
+    expect(seen?.init.headers).toMatchObject({
+      authorization: "Bearer tok-for-aud",
+      "content-type": "application/json",
+    });
+    expect(seen?.init.signal).toBeInstanceOf(AbortSignal);
+    const body = JSON.parse(seen?.init.body as string) as object;
+    expect(body).toEqual({ lineUserId: U1, ...notice });
+    expect(Object.keys(body).sort()).toEqual(
+      ["lineUserId", ...Object.keys(notice)].sort(),
+    );
+    for (status of [401, 400, 502]) {
+      const err = await notifier(U1, notice).catch((e: Error) => e);
       expect(err).toBeInstanceOf(Error);
       expect((err as Error).message).not.toContain("TOKEN-LEAK");
       expect((err as Error).message).not.toContain("tok-for-aud");

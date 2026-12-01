@@ -420,3 +420,54 @@ def test_save_program_day_request_and_parse(monkeypatch: pytest.MonkeyPatch) -> 
     assert sent[0]["json"] == {"lineUserId": USER, "programId": PROGRAM_JSON["id"], "day": 2}
     assert sent[0]["timeout"] == 5.0
     assert result == api_client.ProgramSaved("already_saved", "推日")
+
+
+BOOKING_URL = "/internal/notify/booking"
+BOOKING_BODY = {
+    "lineUserId": USER,
+    "event": "invited",
+    "kind": "invite",
+    "reason": "action",
+    "coachName": "王教練",
+    "studentName": "林小美",
+    "otherName": "王教練",
+    "startsAt": "2026-12-03T11:00:00Z",
+    "endsAt": "2026-12-03T12:00:00Z",
+    "expiresAt": "2026-12-02T11:30:00Z",
+}
+
+
+def test_notify_booking_endpoint_401_400_204_502(caplog: pytest.LogCaptureFixture) -> None:
+    line = PushLine()
+    client, _ = client_for(line)
+    assert client.post(BOOKING_URL, json=BOOKING_BODY).status_code == 401
+    assert line.pushes == []
+
+    for bad in (
+        {**BOOKING_BODY, "lineUserId": "nope"},
+        {**BOOKING_BODY, "kind": "other"},
+        {**BOOKING_BODY, "startsAt": "not-a-date"},
+        {k: v for k, v in BOOKING_BODY.items() if k != "coachName"},
+    ):
+        assert client.post(BOOKING_URL, json=bad, headers=AUTH).status_code == 400
+    assert line.pushes == []
+
+    res = client.post(BOOKING_URL, json=BOOKING_BODY, headers=AUTH)
+    assert res.status_code == 204
+    user_id, sent = line.pushes[0]
+    assert user_id == USER
+    assert "王教練邀請你上課" in json.dumps(sent, ensure_ascii=False)
+
+    failing, _ = client_for(PushLine(fail=True))
+    with caplog.at_level("DEBUG"):
+        res = failing.post(BOOKING_URL, json=BOOKING_BODY, headers=AUTH)
+    assert res.status_code == 502
+    assert USER not in caplog.text
+    assert "王教練" not in caplog.text
+
+
+def test_notify_booking_accepts_null_expires_at() -> None:
+    line = PushLine()
+    client, _ = client_for(line)
+    body = {**BOOKING_BODY, "event": "cancelled", "kind": "cancelled", "expiresAt": None}
+    assert client.post(BOOKING_URL, json=body, headers=AUTH).status_code == 204

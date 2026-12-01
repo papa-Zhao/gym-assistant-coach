@@ -534,6 +534,8 @@ export const coachSettings = pgTable("coach_settings", {
     .references(() => users.id, { onDelete: "cascade" }),
   selfBookingEnabled: boolean("self_booking_enabled").notNull().default(true),
   inviteCode: text("invite_code").notNull().unique(),
+  /** When the coach last viewed the schedule; null until the first view. */
+  scheduleSeenAt: timestamp("schedule_seen_at", { withTimezone: true }),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

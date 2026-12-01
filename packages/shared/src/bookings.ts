@@ -53,9 +53,24 @@ export interface CoachBooking {
   expiresAt: string | null;
 }
 
+/** Something that happened to the coach's schedule since they last looked. */
+export interface ScheduleChange {
+  kind: "booked" | "accepted" | "declined" | "expired" | "student_cancelled";
+  studentName: string;
+  /** UTC ISO instants. */
+  startsAt: string;
+  at: string;
+}
+
+/** The most schedule changes one response carries; a full list may be cut off. */
+export const SCHEDULE_CHANGES_LIMIT = 20;
+
 export interface CoachBookingsResponse {
   upcoming: CoachBooking[];
   history: CoachBooking[];
+  changes: ScheduleChange[];
+  /** The `now` the changes were computed at (UTC ISO); send it to mark them seen. */
+  seenUpTo: string;
 }
 
 /** Invite expiry: min(createdAt + 24h, lesson start), as a UTC ISO instant. */

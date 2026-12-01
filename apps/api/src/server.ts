@@ -14,7 +14,7 @@ import { createLineVerifier } from "./auth/line.js";
 import { loadConfig } from "./config.js";
 import { loggerOptions } from "./logging.js";
 import { createGcsPhotoStore } from "./photos/store.js";
-import { createBotNotifier } from "./notify/bot.js";
+import { createBookingNotifier, createBotNotifier } from "./notify/bot.js";
 import type { AppDeps, VerifyServiceToken } from "./deps.js";
 
 // Fail fast (before listening) on bad config. Messages name variables only.
@@ -64,6 +64,7 @@ const deps: AppDeps = {
   schedulerServiceAccount: config.schedulerServiceAccount,
   verifyLineIdToken: createLineVerifier(config.lineLoginChannelId),
   notifyWorkoutFinished: createBotNotifier(config.botUrl, config.botAudience),
+  notifyBooking: createBookingNotifier(config.botUrl, config.botAudience),
   mealParser: createMealParser(anthropic, parserLog),
   equipmentIdentifier: createEquipmentIdentifier(anthropic, parserLog),
   advisor: createAdvisor(anthropic, parserLog),

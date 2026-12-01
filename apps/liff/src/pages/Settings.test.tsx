@@ -36,6 +36,14 @@ describe("Settings", () => {
   const renderSettings = () =>
     render(<Settings today={TODAY} onClose={onClose} />);
 
+  it("has a 約課 link to /bookings", () => {
+    renderSettings();
+    expect(screen.getByRole("link", { name: "約課" })).toHaveAttribute(
+      "href",
+      "/bookings",
+    );
+  });
+
   it("links profile to step 1 and targets to the profile page", () => {
     renderSettings();
     expect(screen.getByRole("link", { name: /個人檔案/ })).toHaveAttribute(

@@ -1,7 +1,16 @@
-import { useEffect, useState } from "react";
-import { taipeiDate, type CoachBooking } from "@gac/shared";
+import { useEffect, useRef, useState } from "react";
+import {
+  SCHEDULE_CHANGES_LIMIT,
+  taipeiDate,
+  type CoachBooking,
+  type ScheduleChange,
+} from "@gac/shared";
 import { ApiHttpError, failureMessage } from "../../api";
-import { cancelCoachBooking, getCoachBookings } from "../../coachApi";
+import {
+  cancelCoachBooking,
+  getCoachBookings,
+  markScheduleSeen,
+} from "../../coachApi";
 import { ConfirmRow } from "../workout/ConfirmRow";
 import { isAuthExpired } from "../workout/fields";
 import {
@@ -17,6 +26,14 @@ interface CoachScheduleProps {
 }
 
 type Loaded = { upcoming: CoachBooking[]; history: CoachBooking[] };
+
+const CHANGE_VERB: Record<ScheduleChange["kind"], string> = {
+  booked: "自己預約了",
+  accepted: "接受了",
+  declined: "婉拒了",
+  expired: "沒有回覆，邀請已失效：",
+  student_cancelled: "取消了",
+};
 
 function groupByDay(upcoming: CoachBooking[]): [string, CoachBooking[]][] {
   const days = new Map<string, CoachBooking[]>();
@@ -36,6 +53,9 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  // What changed is fixed by the first load: once seen, reloads report none.
+  const [changes, setChanges] = useState<ScheduleChange[]>([]);
+  const marked = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -44,6 +64,12 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
         if (!live) return;
         setLoadError(null);
         setData(res);
+        if (marked.current) return;
+        marked.current = true;
+        setChanges(res.changes);
+        markScheduleSeen(res.seenUpTo).catch((err: unknown) => {
+          if (live && isAuthExpired(err)) onFatal(err);
+        });
       },
       (err: unknown) => {
         if (!live) return;
@@ -107,6 +133,20 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
         <p className="status-pill" role="status">
           已送出邀請給{sent}
         </p>
+      )}
+      {changes.length > 0 && (
+        <section className="card changes-card" aria-label="上次查看後的變化">
+          <h2>{`上次查看後有 ${changes.length}${changes.length >= SCHEDULE_CHANGES_LIMIT ? "+" : ""} 個變化`}</h2>
+          <ul>
+            {changes.map((c, i) => (
+              <li key={`${c.kind}-${c.at}-${i}`}>
+                <strong>{c.studentName}</strong>
+                {CHANGE_VERB[c.kind]}{" "}
+                <span className="change-time">{bookingLabel(c.startsAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {formOpen && (
         <InviteForm

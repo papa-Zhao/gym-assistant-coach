@@ -6,7 +6,8 @@ import {
 } from "@gac/shared";
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { unlinkInTx } from "../coach/repo";
+import { toCancelled, unlinkInTx, type CancelledBooking } from "../coach/repo";
+import { endMs, startMs } from "../coach/availability-repo";
 import { bookings, coachStudents, consents, users } from "../db/schema";
 
 export type Db = PgDatabase<PgQueryResultHKT>;
@@ -54,13 +55,18 @@ export async function markUnfollowed(
     .where(eq(users.lineUserId, lineUserId));
 }
 
-/** Marks the account deleted and frees its LINE id; idempotent. */
+/**
+ * Marks the account deleted and frees its LINE id; idempotent. Returns the
+ * live invites and confirmed lessons it cancelled, so the caller can tell the
+ * other side after commit. A repeat call cancels nothing and returns [].
+ */
 export async function requestAccountDeletion(
   db: Db,
   userId: string,
   now: Date,
-): Promise<void> {
-  await db.transaction(async (tx) => {
+): Promise<CancelledBooking[]> {
+  return db.transaction(async (tx) => {
+    const cancelled: CancelledBooking[] = [];
     // Rewriting the LINE id detaches the account at once: a later message from
     // the same LINE user creates a fresh account instead of reviving this one.
     await tx
@@ -90,13 +96,15 @@ export async function requestAccountDeletion(
         ),
       );
     for (const l of links) {
-      await unlinkInTx(tx, l.coachUserId, l.studentUserId, now);
+      cancelled.push(
+        ...((await unlinkInTx(tx, l.coachUserId, l.studentUserId, now)) ?? []),
+      );
     }
     for (const [side, cancelledBy] of [
       [bookings.studentUserId, "student"],
       [bookings.coachUserId, "coach"],
     ] as const) {
-      await tx
+      const rows = await tx
         .update(bookings)
         .set({
           status: "cancelled",
@@ -110,8 +118,18 @@ export async function requestAccountDeletion(
             eq(bookings.status, "confirmed"),
             sql`lower(${bookings.during}) > ${now.toISOString()}::timestamptz`,
           ),
-        );
+        )
+        .returning({
+          studentUserId: bookings.studentUserId,
+          coachUserId: bookings.coachUserId,
+          coachName: bookings.coachName,
+          studentName: bookings.studentName,
+          start: startMs,
+          end: endMs,
+        });
+      cancelled.push(...toCancelled(rows, "confirmed"));
     }
+    return cancelled;
   });
 }
 

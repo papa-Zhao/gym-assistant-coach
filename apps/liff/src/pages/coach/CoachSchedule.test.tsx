@@ -5,7 +5,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import type { CoachBooking, WeeklyRule } from "@gac/shared";
+import type { CoachBooking, ScheduleChange, WeeklyRule } from "@gac/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cancelCoachBooking,
@@ -13,10 +13,16 @@ import {
   getCoachBookings,
   getCoachStudents,
   getRules,
+  markScheduleSeen,
 } from "../../coachApi";
 import { ApiHttpError, AuthExpiredError } from "../../api";
 import { bookingLabel } from "./availabilityFormat";
-import { taipeiDate, addDays, weekdayOf } from "@gac/shared";
+import {
+  SCHEDULE_CHANGES_LIMIT,
+  taipeiDate,
+  addDays,
+  weekdayOf,
+} from "@gac/shared";
 import { CoachSchedule } from "./CoachSchedule";
 
 vi.mock("../../coachApi", () => ({
@@ -25,6 +31,7 @@ vi.mock("../../coachApi", () => ({
   cancelCoachBooking: vi.fn(),
   getCoachStudents: vi.fn(),
   getRules: vi.fn(),
+  markScheduleSeen: vi.fn(),
 }));
 
 const DAY = 86_400_000;
@@ -55,6 +62,8 @@ const DATE = addDays(taipeiDate(new Date()), 10);
 const confirmed = booking("b1", "林小美", inDays(2), "confirmed");
 const pending = booking("b2", "王大明", inDays(3), "pending");
 
+const SEEN_UP_TO = "2026-12-01T01:00:00.000Z";
+
 describe("CoachSchedule", () => {
   const onFatal = vi.fn();
   beforeEach(() => {
@@ -62,6 +71,8 @@ describe("CoachSchedule", () => {
     vi.mocked(getCoachBookings).mockResolvedValue({
       upcoming: [confirmed, pending],
       history: [booking("h1", "李四", inDays(-3), "cancelled")],
+      changes: [],
+      seenUpTo: SEEN_UP_TO,
     });
     vi.mocked(getCoachStudents).mockResolvedValue({
       students: [
@@ -78,6 +89,7 @@ describe("CoachSchedule", () => {
       ],
     });
     vi.mocked(getRules).mockResolvedValue({ rules: [], conflicts: [] });
+    vi.mocked(markScheduleSeen).mockResolvedValue(undefined);
   });
   const renderIt = () => render(<CoachSchedule onFatal={onFatal} />);
 
@@ -103,6 +115,8 @@ describe("CoachSchedule", () => {
     vi.mocked(getCoachBookings).mockResolvedValue({
       upcoming: [],
       history: [],
+      changes: [],
+      seenUpTo: SEEN_UP_TO,
     });
     renderIt();
     expect(await screen.findByText("還沒有排定的課")).toBeInTheDocument();
@@ -204,6 +218,8 @@ describe("CoachSchedule", () => {
         ),
       ],
       history: [],
+      changes: [],
+      seenUpTo: SEEN_UP_TO,
     });
     const select = await openForm();
     fireEvent.change(select, { target: { value: "s1" } });
@@ -306,5 +322,122 @@ describe("CoachSchedule", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "送出邀請" })).toBeNull();
     expect(within(document.body).queryByLabelText("學員")).toBeNull();
+  });
+
+  describe("changes since last view", () => {
+    const withChanges = (changes: ScheduleChange[]) =>
+      vi.mocked(getCoachBookings).mockResolvedValue({
+        upcoming: [confirmed],
+        history: [],
+        changes,
+        seenUpTo: SEEN_UP_TO,
+      });
+
+    it("shows 上次查看後有 2 個變化 with lines for booked and declined", async () => {
+      withChanges([
+        {
+          kind: "booked",
+          studentName: "林小美",
+          startsAt: confirmed.startsAt,
+          at: inDays(-1),
+        },
+        {
+          kind: "declined",
+          studentName: "王大明",
+          startsAt: pending.startsAt,
+          at: inDays(-1),
+        },
+      ]);
+      renderIt();
+      expect(await screen.findByText("上次查看後有 2 個變化")).toBeVisible();
+      const card = within(screen.getByLabelText("上次查看後的變化"));
+      const booked = card.getByText("林小美").closest("li")!;
+      expect(booked.textContent).toBe(
+        `林小美自己預約了 ${bookingLabel(confirmed.startsAt)}`,
+      );
+      expect(card.getByText("林小美").tagName).toBe("STRONG");
+      const time = card.getByText(bookingLabel(confirmed.startsAt));
+      expect(time).toHaveClass("change-time");
+      expect(time.parentElement).toBe(booked);
+      const declined = card.getByText("王大明").closest("li")!;
+      expect(declined.textContent).toBe(
+        `王大明婉拒了 ${bookingLabel(pending.startsAt)}`,
+      );
+    });
+
+    it("words accepted, expired and student_cancelled", async () => {
+      const base = { studentName: "林小美", startsAt: confirmed.startsAt };
+      const label = bookingLabel(confirmed.startsAt);
+      withChanges([
+        { ...base, kind: "accepted", at: inDays(-1) },
+        { ...base, kind: "expired", at: inDays(-1) },
+        { ...base, kind: "student_cancelled", at: inDays(-1) },
+      ]);
+      renderIt();
+      await screen.findByText("上次查看後有 3 個變化");
+      const lines = screen.getAllByRole("listitem").map((li) => li.textContent);
+      expect(lines).toEqual(
+        expect.arrayContaining([
+          `林小美接受了 ${label}`,
+          `林小美沒有回覆，邀請已失效： ${label}`,
+          `林小美取消了 ${label}`,
+        ]),
+      );
+    });
+
+    it("shows 20+ when the list is cut off at the limit", async () => {
+      withChanges(
+        Array.from({ length: SCHEDULE_CHANGES_LIMIT }, () => ({
+          kind: "booked" as const,
+          studentName: "林小美",
+          startsAt: confirmed.startsAt,
+          at: inDays(-1),
+        })),
+      );
+      renderIt();
+      expect(await screen.findByText("上次查看後有 20+ 個變化")).toBeVisible();
+    });
+
+    it("hides the summary when changes is empty", async () => {
+      renderIt();
+      await screen.findByRole("button", { name: "19:00 林小美 已確定" });
+      expect(screen.queryByText(/上次查看後有/)).not.toBeInTheDocument();
+    });
+
+    it("calls markScheduleSeen once after the first successful load, not on reload", async () => {
+      vi.mocked(cancelCoachBooking).mockResolvedValue(undefined);
+      renderIt();
+      fireEvent.click(
+        await screen.findByRole("button", { name: "19:00 林小美 已確定" }),
+      );
+      await waitFor(() => expect(markScheduleSeen).toHaveBeenCalledTimes(1));
+      expect(markScheduleSeen).toHaveBeenCalledWith(SEEN_UP_TO);
+      fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
+      await waitFor(() => expect(getCoachBookings).toHaveBeenCalledTimes(2));
+      expect(markScheduleSeen).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not mark seen when the load fails", async () => {
+      vi.mocked(getCoachBookings).mockRejectedValueOnce(new Error("boom"));
+      renderIt();
+      await screen.findByRole("alert");
+      expect(markScheduleSeen).not.toHaveBeenCalled();
+    });
+
+    it("stays silent when markScheduleSeen fails", async () => {
+      vi.mocked(markScheduleSeen).mockRejectedValue(new Error("boom"));
+      renderIt();
+      await screen.findByRole("button", { name: "19:00 林小美 已確定" });
+      await waitFor(() => expect(markScheduleSeen).toHaveBeenCalled());
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(onFatal).not.toHaveBeenCalled();
+    });
+
+    it("hands an expired login from markScheduleSeen to onFatal", async () => {
+      const err = new AuthExpiredError();
+      vi.mocked(markScheduleSeen).mockRejectedValue(err);
+      renderIt();
+      await waitFor(() => expect(onFatal).toHaveBeenCalledWith(err));
+    });
   });
 });

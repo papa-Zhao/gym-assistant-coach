@@ -5,6 +5,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 _COMMAND = re.compile(r"^(體重|體脂|腰圍)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(kg|公斤|%|cm|公分)?$")
 
+BOOKING_KEYWORD = "約課"
+
 _KEYS = {"體重": "weightKg", "體脂": "bodyFatPct", "腰圍": "waistCm"}
 
 # Copied from the shared METRIC_LIMITS; keep in sync.

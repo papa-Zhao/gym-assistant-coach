@@ -237,6 +237,7 @@ describe("POST /jobs/daily", () => {
         throw new Error("unused");
       },
       notifyWorkoutFinished: async () => {},
+      notifyBooking: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,

@@ -55,6 +55,7 @@ export function createFakeDeps(opts: {
   | "schedulerServiceAccount"
   | "verifyLineIdToken"
   | "notifyWorkoutFinished"
+  | "notifyBooking"
   | "mealParser"
   | "equipmentIdentifier"
   | "advisor"
@@ -82,6 +83,7 @@ export function createFakeDeps(opts: {
       return { sub, name: `壓測 ${sub}` };
     },
     notifyWorkoutFinished: async () => {},
+    notifyBooking: async () => {},
     mealParser: {
       parseText: async () => {
         await delay();

@@ -31,7 +31,20 @@ export type CreateResult =
   | { ok: true; booking: StudentBooking }
   | { ok: false; reason: "no_coach" | "self_booking_off" | "slot_taken" };
 
-export type CancelResult = "cancelled" | "not_found" | "too_late";
+export type CancelResult =
+  | {
+      result: "cancelled";
+      prior: "confirmed";
+      booking: {
+        coachUserId: string | null;
+        coachName: string;
+        studentName: string;
+        startsAt: string;
+        endsAt: string;
+      };
+    }
+  | { result: "not_found" }
+  | { result: "too_late" };
 
 const bookingColumns = {
   id: bookings.id,
@@ -287,9 +300,9 @@ export async function cancelStudentBooking(
         eq(bookings.status, "confirmed"),
       ),
     );
-  if (!row) return "not_found";
+  if (!row) return { result: "not_found" };
   if (row.start - now.getTime() < STUDENT_CANCEL_CUTOFF_HOURS * 3_600_000) {
-    return "too_late";
+    return { result: "too_late" };
   }
   const updated = await db
     .update(bookings)
@@ -306,8 +319,26 @@ export async function cancelStudentBooking(
         eq(bookings.status, "confirmed"),
       ),
     )
-    .returning({ id: bookings.id });
-  return updated.length > 0 ? "cancelled" : "not_found";
+    .returning({
+      coachUserId: bookings.coachUserId,
+      coachName: bookings.coachName,
+      studentName: bookings.studentName,
+      start: startMs,
+      end: endMs,
+    });
+  const [done] = updated;
+  if (!done) return { result: "not_found" };
+  return {
+    result: "cancelled",
+    prior: "confirmed",
+    booking: {
+      coachUserId: done.coachUserId,
+      coachName: done.coachName,
+      studentName: done.studentName,
+      startsAt: new Date(done.start).toISOString(),
+      endsAt: new Date(done.end).toISOString(),
+    },
+  };
 }
 
 export type RespondResult =
