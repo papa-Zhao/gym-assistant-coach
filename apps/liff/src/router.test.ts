@@ -13,6 +13,7 @@ describe("route", () => {
     ["/join", "join"],
     ["/x/coach", "coach"],
     ["/x/bookings", "bookings"],
+    ["/x/apply", "apply"],
     ["/", "profile"],
     ["", "profile"],
     ["/unknown", "profile"],

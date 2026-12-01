@@ -72,6 +72,21 @@ legend { padding: 0; margin-bottom: var(--space-2); font-weight: 700; }
   font-family: inherit;
   font-size: var(--font-size-body);
 }
+.field textarea {
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 400;
+  resize: vertical;
+}
+.application-summary { margin: 0; }
+.application-summary dt { color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.application-summary dd { margin: 0 0 var(--space-3); white-space: pre-wrap; }
 .kcal { text-align: center; }
 .kcal-num {
   font-family: var(--font-display);
