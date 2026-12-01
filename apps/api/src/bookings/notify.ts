@@ -31,10 +31,14 @@ export function cancelNotice(
   };
 }
 
+const TIMEOUT_MESSAGE = "timeout";
+
 /**
  * Pushes booking notices one after another. Call only after the transaction
  * has committed. Never throws: a missing LINE id, a failure or a timeout is
  * skipped or logged by error name and event kind only (no LINE id, no names).
+ * The whole batch is bounded by 2 × notifyTimeoutMs; after any timeout the
+ * notices that have not started yet are skipped and counted in one log line.
  */
 export async function sendBookingNotices(
   deps: Pick<AppDeps, "db" | "notifyBooking" | "notifyTimeoutMs">,
@@ -42,27 +46,44 @@ export async function sendBookingNotices(
   log: FastifyBaseLogger,
 ): Promise<void> {
   const timeoutMs = deps.notifyTimeoutMs ?? DEFAULT_NOTIFY_TIMEOUT_MS;
-  for (const { recipientUserId, notice } of notices) {
-    if (recipientUserId === null) continue;
-    const limit = deadline(timeoutMs);
-    try {
-      const lineUserId = await findLineUserId(deps.db, recipientUserId);
-      if (!lineUserId) continue;
-      await Promise.race([
-        deps.notifyBooking(lineUserId, notice),
-        limit.promise,
-      ]);
-    } catch (err) {
-      log.warn(
-        {
-          err: { name: err instanceof Error ? err.name : "unknown" },
-          event: notice.event,
-          kind: notice.kind,
-        },
-        "booking notify failed",
-      );
-    } finally {
-      limit.clear();
+  const overall = deadline(2 * timeoutMs);
+  let stopped = false;
+  let skipped = 0;
+  try {
+    for (const { recipientUserId, notice } of notices) {
+      if (recipientUserId === null) continue;
+      if (stopped) {
+        skipped++;
+        continue;
+      }
+      const limit = deadline(timeoutMs);
+      try {
+        await Promise.race([
+          (async () => {
+            const lineUserId = await findLineUserId(deps.db, recipientUserId);
+            if (lineUserId) await deps.notifyBooking(lineUserId, notice);
+          })(),
+          limit.promise,
+          overall.promise,
+        ]);
+      } catch (err) {
+        if (err instanceof Error && err.message === TIMEOUT_MESSAGE) {
+          stopped = true;
+        }
+        log.warn(
+          {
+            err: { name: err instanceof Error ? err.name : "unknown" },
+            event: notice.event,
+            kind: notice.kind,
+          },
+          "booking notify failed",
+        );
+      } finally {
+        limit.clear();
+      }
     }
+  } finally {
+    overall.clear();
   }
+  if (skipped > 0) log.warn({ skipped }, "booking notify skipped after timeout");
 }

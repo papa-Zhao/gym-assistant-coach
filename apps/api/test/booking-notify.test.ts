@@ -450,4 +450,44 @@ describe("booking notifications", () => {
     expect(await requestAccountDeletion(db, p.s, NOW)).toEqual([]);
     expect(calls).toEqual([]);
   });
+
+  it("a hanging bot stops the batch: 204, one attempt, one skipped-count log without ids or names", async () => {
+    const p = await pair("e");
+    for (const day of ["06", "07", "08"]) {
+      await p.put("confirmed", `2026-12-${day}T11:00:00.000Z`, null);
+    }
+    notify = (lineUserId, notice) => {
+      calls.push({ lineUserId, notice });
+      return new Promise<void>(() => {});
+    };
+    const t0 = Date.now();
+    expect((await p.delAs("c")).statusCode).toBe(204);
+    expect(Date.now() - t0).toBeLessThan(2 * 50 + 150);
+    expect(calls).toHaveLength(1);
+    const lines = logs
+      .split("\n")
+      .filter((l) => l.includes("skipped after timeout"));
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0]!).skipped).toBe(2);
+    expect(logs).not.toContain(p.line.s);
+    expect(logs).not.toContain("Coach Name");
+    expect(logs).not.toContain("Student Name");
+  });
+
+  it("slow but answering bot is cut off by the overall 2 × timeout deadline", async () => {
+    const p = await pair("f");
+    for (const day of ["06", "07", "08", "09", "10", "11"]) {
+      await p.put("confirmed", `2026-12-${day}T11:00:00.000Z`, null);
+    }
+    notify = async (lineUserId, notice) => {
+      calls.push({ lineUserId, notice });
+      await new Promise((r) => setTimeout(r, 40));
+    };
+    const t0 = Date.now();
+    expect((await p.delAs("c")).statusCode).toBe(204);
+    expect(Date.now() - t0).toBeLessThan(2 * 50 + 150);
+    expect(calls.length).toBeGreaterThanOrEqual(1);
+    expect(calls.length).toBeLessThan(6);
+    expect(logs).toContain("skipped after timeout");
+  });
 });

@@ -372,6 +372,15 @@ def test_withdrawn_notice_by_coach_action() -> None:
     assert _notice_lines(card)[0][2] == "王教練撤回了這個邀請"
 
 
+def test_withdrawn_notice_deleted_reason() -> None:
+    card = messages.booking_notice(
+        _notice(event="cancelled", kind="withdrawn", reason="deleted", expiresAt=None),
+        "1234-abcd",
+    )
+    lines, _ = _notice_lines(card)
+    assert lines == ["邀請已撤回", "12/3（四）19:00–20:00", "王教練已刪除帳號"]
+
+
 def test_cancelled_notice_deleted_reason() -> None:
     card = messages.booking_notice(
         _notice(event="cancelled", kind="cancelled", reason="deleted", expiresAt=None),

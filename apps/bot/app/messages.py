@@ -1013,11 +1013,12 @@ def booking_notice(payload: dict[str, Any], liff_id: str) -> Message:
             liff_id,
         )
     if kind == "withdrawn":
-        note = (
-            f"{payload['studentName']}已改加入其他教練"
-            if reason == "switched"
-            else f"{payload['coachName']}撤回了這個邀請"
-        )
+        if reason == "switched":
+            note = f"{payload['studentName']}已改加入其他教練"
+        elif reason == "deleted":
+            note = f"{payload['otherName']}已刪除帳號"
+        else:
+            note = f"{payload['coachName']}撤回了這個邀請"
         return _booking_card(
             "邀請已撤回", "邀請已撤回", DANGER, [time_line, note], "看我的課表", liff_id
         )
