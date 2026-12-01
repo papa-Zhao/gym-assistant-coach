@@ -9,7 +9,11 @@ interface ApiConfig {
 
 /** The API answered with a non-2xx status (other than a recoverable 401). */
 export class ApiHttpError extends Error {
-  constructor(readonly status: number) {
+  /** `code` is the body's `error` string when the API sent one. */
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
     super(`API request failed with status ${status}`);
     this.name = "ApiHttpError";
   }
@@ -36,6 +40,16 @@ let config: ApiConfig | null = null;
 
 export function configureApi(next: ApiConfig): void {
   config = next;
+}
+
+/** The `error` string of a JSON error body, if any. */
+async function errorCode(res: Response): Promise<string | undefined> {
+  try {
+    const body = (await res.json()) as { error?: unknown } | null;
+    return typeof body?.error === "string" ? body.error : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -69,7 +83,7 @@ export async function apiFetch<T>(
     res = await send();
     if (res.status === 401) throw new AuthExpiredError();
   }
-  if (!res.ok) throw new ApiHttpError(res.status);
+  if (!res.ok) throw new ApiHttpError(res.status, await errorCode(res));
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

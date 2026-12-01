@@ -118,6 +118,20 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
     );
   }, []);
 
+  // Keeps the list badge in step with a 403 seen on the detail page.
+  const markUnshared = useCallback((userId: string) => {
+    setData((d) =>
+      d.kind === "ready"
+        ? {
+            ...d,
+            students: d.students.map((s) =>
+              s.userId === userId ? { ...s, dataShared: false } : s,
+            ),
+          }
+        : d,
+    );
+  }, []);
+
   if (data.kind === "loading")
     return (
       <main>
@@ -167,6 +181,7 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
               student={openStudentRow}
               onBack={closeStudent}
               onGone={dropStudent}
+              onUnshared={markUnshared}
               onRemove={(userId) =>
                 guard(async () => {
                   try {

@@ -1,20 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { CoachStudent, CoachStudentOverview } from "@gac/shared";
 import { ApiHttpError } from "../../api";
 import { getStudentOverview } from "../../coachApi";
 import { Icon } from "../../components/Icon";
 import { Skeleton } from "../../components/Skeleton";
 import { ConfirmRow } from "../workout/ConfirmRow";
+import { LoadError } from "./LoadError";
 import { isAuthExpired } from "../workout/fields";
 import { StudentMeals } from "./StudentMeals";
 import { StudentOverview, type Range } from "./StudentOverview";
 import { StudentWorkouts } from "./StudentWorkouts";
 
 /**
- * Reports a failed load. 403 and 404 are handled by the detail page; other
- * errors go to `soft` when given (shown inline), otherwise they are fatal.
+ * Reports a failed load. A 403 and an unlink 404 are handled by the detail
+ * page and an expired session is fatal; anything else goes to `soft`, which
+ * shows it inline.
  */
-export type ReportError = (err: unknown, soft?: () => void) => void;
+export type ReportError = (err: unknown, soft: () => void) => void;
 
 interface StudentDetailProps {
   student: CoachStudent;
@@ -22,6 +24,8 @@ interface StudentDetailProps {
   onBack: () => void;
   /** The student is no longer linked (404); drop them from the list. */
   onGone: (userId: string) => void;
+  /** The student stopped sharing (403); update the list badge. */
+  onUnshared: (userId: string) => void;
   /** Resolve on success; reject to show a failure message. */
   onRemove: (userId: string) => Promise<void>;
   onFatal: (err?: unknown) => void;
@@ -103,10 +107,16 @@ export function StudentDetail({
   student,
   onBack,
   onGone,
+  onUnshared,
   onRemove,
   onFatal,
 }: StudentDetailProps) {
   const [tab, setTab] = useState<Tab>("overview");
+  // Panels mount on first view and then stay, so switching back keeps their
+  // state (the meals date) and does not fetch again.
+  const [visited, setVisited] = useState<ReadonlySet<Tab>>(
+    () => new Set<Tab>(["overview"]),
+  );
   // null until the first overview answer says whether data is shared.
   const [shared, setShared] = useState<boolean | null>(null);
   // A new object per request, so retrying the same range fetches again.
@@ -116,20 +126,27 @@ export function StudentDetail({
   const [pendingDays, setPendingDays] = useState<Range | null>(null);
   const [overview, setOverview] = useState<CoachStudentOverview | null>(null);
   const [overviewFailed, setOverviewFailed] = useState(false);
-  const overviewLoaded = useRef(false);
   const { userId } = student;
 
   const report = useCallback<ReportError>(
     (err, soft) => {
-      // Sticky: no later success may bring the data back after a 403.
-      if (err instanceof ApiHttpError && err.status === 403) setShared(false);
-      else if (err instanceof ApiHttpError && err.status === 404) {
+      if (err instanceof ApiHttpError && err.status === 403) {
+        // Sticky: no later success may bring the data back after a 403.
+        setShared(false);
+        onUnshared(userId);
+      } else if (
+        err instanceof ApiHttpError &&
+        err.status === 404 &&
+        err.code === "not_found"
+      ) {
+        // Only the API's own "no link" answer means unlinked; any other 404
+        // (say, a route missing mid-deploy) is an ordinary failure.
         onGone(userId);
         onBack();
-      } else if (soft && !isAuthExpired(err)) soft();
-      else onFatal(err);
+      } else if (isAuthExpired(err)) onFatal(err);
+      else soft();
     },
-    [userId, onBack, onGone, onFatal],
+    [userId, onBack, onGone, onUnshared, onFatal],
   );
 
   useEffect(() => {
@@ -138,7 +155,6 @@ export function StudentDetail({
     getStudentOverview(userId, days).then(
       (res) => {
         if (!live) return;
-        overviewLoaded.current = true;
         setOverview(res);
         setShownDays(days);
         setShared((s) => s ?? true);
@@ -148,11 +164,9 @@ export function StudentDetail({
       (err: unknown) => {
         if (!live) return;
         setPendingDays(null);
-        // A range change that fails keeps the old chart and says so.
-        report(
-          err,
-          overviewLoaded.current ? () => setOverviewFailed(true) : undefined,
-        );
+        // A failed first load offers a retry; a failed range change keeps
+        // the old chart and says so.
+        report(err, () => setOverviewFailed(true));
       },
     );
     return () => {
@@ -166,6 +180,29 @@ export function StudentDetail({
     setOverviewFailed(false);
     setRequest({ days: next });
   };
+
+  const retryOverview = () => {
+    setOverviewFailed(false);
+    setRequest((r) => ({ ...r }));
+  };
+
+  const openTab = (next: Tab) => {
+    setTab(next);
+    setVisited((v) => (v.has(next) ? v : new Set(v).add(next)));
+  };
+
+  const panel = (id: Tab, content: ReactNode) =>
+    visited.has(id) && (
+      <div
+        key={id}
+        id={`student-panel-${id}`}
+        role="tabpanel"
+        aria-labelledby={`student-tab-${id}`}
+        hidden={tab !== id}
+      >
+        {content}
+      </div>
+    );
 
   // While the first answer is pending, trust the list's share flag.
   const showTabs = shared ?? student.dataShared;
@@ -196,7 +233,11 @@ export function StudentDetail({
           </p>
         </section>
       ) : !showTabs ? (
-        <Skeleton layout="body" />
+        overviewFailed ? (
+          <LoadError onRetry={retryOverview} />
+        ) : (
+          <Skeleton layout="body" />
+        )
       ) : (
         <>
           <div className="seg detail-tabs" role="tablist" aria-label="學員資料">
@@ -207,41 +248,43 @@ export function StudentDetail({
                 type="button"
                 role="tab"
                 aria-selected={tab === t.id}
-                aria-controls="student-panel"
-                onClick={() => setTab(t.id)}
+                aria-controls={`student-panel-${t.id}`}
+                onClick={() => openTab(t.id)}
               >
                 {t.label}
               </button>
             ))}
           </div>
-          <div
-            id="student-panel"
-            role="tabpanel"
-            aria-labelledby={`student-tab-${tab}`}
-          >
-            {tab === "overview" &&
-              (overview === null ? (
-                <Skeleton layout="body" />
+          {panel(
+            "overview",
+            overview === null ? (
+              overviewFailed ? (
+                <LoadError onRetry={retryOverview} />
               ) : (
-                <StudentOverview
-                  overview={overview}
-                  days={shownDays}
-                  pending={pendingDays}
-                  onDays={changeDays}
-                  failed={overviewFailed}
-                />
-              ))}
-            {tab === "workouts" && (
-              <StudentWorkouts studentId={userId} report={report} />
-            )}
-            {tab === "meals" && (
-              <StudentMeals
-                studentId={userId}
-                targets={overview?.targets ?? null}
-                report={report}
+                <Skeleton layout="body" />
+              )
+            ) : (
+              <StudentOverview
+                overview={overview}
+                days={shownDays}
+                pending={pendingDays}
+                onDays={changeDays}
+                failed={overviewFailed}
               />
-            )}
-          </div>
+            ),
+          )}
+          {panel(
+            "workouts",
+            <StudentWorkouts studentId={userId} report={report} />,
+          )}
+          {panel(
+            "meals",
+            <StudentMeals
+              studentId={userId}
+              targets={overview?.targets ?? null}
+              report={report}
+            />,
+          )}
         </>
       )}
 

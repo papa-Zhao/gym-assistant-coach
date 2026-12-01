@@ -198,7 +198,9 @@ describe("CoachHome", () => {
   });
 
   it("drops a student whose link is gone when the detail gets a 404", async () => {
-    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(404));
+    vi.mocked(getStudentOverview).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
     await renderStudents();
     fireEvent.click(await screen.findByRole("button", { name: "小明" }));
     expect(
@@ -331,7 +333,9 @@ describe("CoachHome", () => {
             rejectMore = reject;
           }),
       );
-    vi.mocked(getStudentMeals).mockRejectedValue(new ApiHttpError(404));
+    vi.mocked(getStudentMeals).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
     await renderStudents();
     fireEvent.click(await screen.findByRole("button", { name: "小華" }));
     fireEvent.click(await screen.findByRole("tab", { name: "訓練" }));
@@ -340,10 +344,28 @@ describe("CoachHome", () => {
     fireEvent.click(screen.getByRole("tab", { name: "飲食" }));
     await screen.findByRole("heading", { level: 1, name: "學員" });
     await act(async () => {
-      rejectMore(new ApiHttpError(404));
+      rejectMore(new ApiHttpError(404, "not_found"));
       await Promise.resolve();
     });
     expect(back).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("小華")).toBeNull();
+  });
+
+  it("marks the row unshared after the detail gets a 403", async () => {
+    vi.spyOn(history, "back").mockImplementation(() => undefined);
+    await renderStudents();
+    const row = (await screen.findByRole("button", { name: "小華" })).closest(
+      ".student-row",
+    ) as HTMLElement;
+    expect(within(row).getByText("已分享")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "小華" }));
+    expect(
+      await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "返回學員清單" }));
+    const back = screen
+      .getByRole("button", { name: "小華" })
+      .closest(".student-row") as HTMLElement;
+    expect(within(back).getByText("未分享")).toBeInTheDocument();
   });
 });

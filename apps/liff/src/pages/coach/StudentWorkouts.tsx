@@ -3,6 +3,7 @@ import type { WorkoutHistoryEntry } from "@gac/shared";
 import { getStudentWorkouts } from "../../coachApi";
 import { Skeleton } from "../../components/Skeleton";
 import { HistoryEntryCard } from "../workout/HistoryEntryCard";
+import { LoadError } from "./LoadError";
 import type { ReportError } from "./StudentDetail";
 
 interface StudentWorkoutsProps {
@@ -16,6 +17,9 @@ export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
+  // A failed first load; `attempt` refetches it.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // A load-more that settles after the tab closed must not report.
   const mounted = useRef(true);
   useEffect(() => {
@@ -34,13 +38,13 @@ export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
         setNextBefore(res.nextBefore);
       },
       (err: unknown) => {
-        if (live) report(err);
+        if (live) report(err, () => setLoadFailed(true));
       },
     );
     return () => {
       live = false;
     };
-  }, [studentId, report]);
+  }, [studentId, attempt, report]);
 
   const loadMore = async () => {
     if (nextBefore === null) return;
@@ -58,7 +62,17 @@ export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
     }
   };
 
-  if (entries === null) return <Skeleton layout="rows" />;
+  if (entries === null)
+    return loadFailed ? (
+      <LoadError
+        onRetry={() => {
+          setLoadFailed(false);
+          setAttempt((a) => a + 1);
+        }}
+      />
+    ) : (
+      <Skeleton layout="rows" />
+    );
 
   return (
     <div className="history" aria-busy={loadingMore || undefined}>

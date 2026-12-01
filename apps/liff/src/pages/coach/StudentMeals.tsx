@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   MEAL_TYPE_LABELS,
   addDays,
@@ -12,6 +12,7 @@ import { shortDate } from "../../bodyMetricsView";
 import { getStudentMeals } from "../../coachApi";
 import { Icon } from "../../components/Icon";
 import { Skeleton } from "../../components/Skeleton";
+import { LoadError } from "./LoadError";
 import type { ReportError } from "./StudentDetail";
 
 interface StudentMealsProps {
@@ -120,14 +121,14 @@ export function StudentMeals({
   const [day, setDay] = useState<CoachStudentMealsDay | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const loaded = useRef(false);
+  // Bumped by 重試 to fetch the same date again.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
     getStudentMeals(studentId, date).then(
       (res) => {
         if (!live) return;
-        loaded.current = true;
         setDay(res);
         setBusy(false);
         setFailed(false);
@@ -135,13 +136,13 @@ export function StudentMeals({
       (err: unknown) => {
         if (!live) return;
         setBusy(false);
-        report(err, loaded.current ? () => setFailed(true) : undefined);
+        report(err, () => setFailed(true));
       },
     );
     return () => {
       live = false;
     };
-  }, [studentId, date, report]);
+  }, [studentId, date, attempt, report]);
 
   const step = (n: number) => {
     setBusy(true);
@@ -178,12 +179,15 @@ export function StudentMeals({
           <Icon name="chevronRight" size={24} />
         </button>
       </div>
-      {failed && (
-        <p className="error-text" role="alert">
-          載入失敗，請再試一次。
-        </p>
-      )}
-      {day === null ? (
+      {failed ? (
+        <LoadError
+          onRetry={() => {
+            setFailed(false);
+            setBusy(true);
+            setAttempt((a) => a + 1);
+          }}
+        />
+      ) : day === null ? (
         <Skeleton layout="rows" />
       ) : (
         shown && (

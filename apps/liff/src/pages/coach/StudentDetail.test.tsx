@@ -16,7 +16,7 @@ import {
   type MuscleGroup,
   type WorkoutHistoryEntry,
 } from "@gac/shared";
-import { ApiHttpError } from "../../api";
+import { ApiHttpError, AuthExpiredError } from "../../api";
 import {
   getStudentMeals,
   getStudentOverview,
@@ -97,10 +97,12 @@ const MEALS: CoachStudentMealsDay = {
 describe("StudentDetail", () => {
   const onBack = vi.fn();
   const onGone = vi.fn();
+  const onUnshared = vi.fn();
   const onRemove = vi.fn();
   const onFatal = vi.fn();
 
   beforeEach(() => {
+    onUnshared.mockReset();
     vi.useFakeTimers({ toFake: ["Date"] });
     // 2026-12-01 12:00 in Taipei.
     vi.setSystemTime(new Date("2026-12-01T04:00:00Z"));
@@ -110,6 +112,7 @@ describe("StudentDetail", () => {
       getStudentMeals,
       onBack,
       onGone,
+      onUnshared,
       onRemove,
       onFatal,
     ])
@@ -132,6 +135,7 @@ describe("StudentDetail", () => {
         student={student}
         onBack={onBack}
         onGone={onGone}
+        onUnshared={onUnshared}
         onRemove={onRemove}
         onFatal={onFatal}
       />,
@@ -261,6 +265,7 @@ describe("StudentDetail", () => {
   it("shows the not-shared state on a 403 without tabs", async () => {
     vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(403));
     renderDetail();
+    await waitFor(() => expect(onUnshared).toHaveBeenCalledWith("u1"));
     expect(
       await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
     ).toBeInTheDocument();
@@ -284,19 +289,62 @@ describe("StudentDetail", () => {
     expect(onFatal).not.toHaveBeenCalled();
   });
 
-  it("goes back on a 404", async () => {
-    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(404));
+  it("goes back on an unlink 404", async () => {
+    vi.mocked(getStudentOverview).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
     renderDetail();
     await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
     expect(onGone).toHaveBeenCalledWith("u1");
     expect(onFatal).not.toHaveBeenCalled();
   });
 
-  it("passes other errors to onFatal", async () => {
-    const err = new Error("boom");
+  it("treats a 404 without the not_found code as an ordinary failure", async () => {
+    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(404));
+    renderDetail();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "沒有成功，請稍後再試。",
+    );
+    expect(onBack).not.toHaveBeenCalled();
+    expect(onGone).not.toHaveBeenCalled();
+    expect(onFatal).not.toHaveBeenCalled();
+  });
+
+  it("passes an expired session to onFatal", async () => {
+    const err = new AuthExpiredError();
     vi.mocked(getStudentOverview).mockRejectedValue(err);
     renderDetail();
     await waitFor(() => expect(onFatal).toHaveBeenCalledWith(err));
+  });
+
+  it("shows a retry instead of the fatal page when a first load fails", async () => {
+    vi.mocked(getStudentWorkouts)
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValueOnce({ entries: [ENTRY], nextBefore: null });
+    renderDetail();
+    await openTab("訓練");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "沒有成功，請稍後再試。",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "重試" }));
+    expect(await screen.findByText("11/30・推日")).toBeInTheDocument();
+    expect(getStudentWorkouts).toHaveBeenCalledTimes(2);
+    expect(onFatal).not.toHaveBeenCalled();
+  });
+
+  it("keeps the meals panel and its date when switching tabs", async () => {
+    renderDetail();
+    await openTab("飲食");
+    await screen.findByText("白飯 180g・234 kcal");
+    fireEvent.click(screen.getByRole("button", { name: "前一天" }));
+    await waitFor(() =>
+      expect(getStudentMeals).toHaveBeenLastCalledWith("u1", "2026-11-30"),
+    );
+    await screen.findByText("11/30");
+    await openTab("概況");
+    await openTab("飲食");
+    expect(screen.getByText("11/30")).toBeVisible();
+    expect(getStudentMeals).toHaveBeenCalledTimes(2);
   });
 
   it("goes back with the back button", async () => {

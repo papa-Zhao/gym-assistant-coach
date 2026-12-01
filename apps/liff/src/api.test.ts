@@ -169,10 +169,19 @@ describe("apiFetch", () => {
     setup(() => json({ error: "conflict" }, 409));
     await expect(apiFetch("/profile/targets")).rejects.toMatchObject({
       status: 409,
+      code: "conflict",
     });
     await expect(apiFetch("/profile/targets")).rejects.toBeInstanceOf(
       ApiHttpError,
     );
+  });
+
+  it("leaves the code empty for a body without an error string", async () => {
+    setup(() => new Response("oops", { status: 404 }));
+    await expect(apiFetch("/x")).rejects.toMatchObject({
+      status: 404,
+      code: undefined,
+    });
   });
 });
 
