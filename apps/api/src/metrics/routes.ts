@@ -14,11 +14,18 @@ import { listMetrics, recordMetrics } from "./repo";
 
 const KEYS: MetricKey[] = ["weightKg", "bodyFatPct", "waistCm"];
 
+/** The `days` window shared with the coach's overview route. */
+export const daysProperty = {
+  type: "integer",
+  enum: [7, 30, 90],
+  default: 30,
+} as const;
+
 const querySchema = {
   querystring: {
     type: "object",
     additionalProperties: false,
-    properties: { days: { type: "integer", enum: [7, 30, 90], default: 30 } },
+    properties: { days: daysProperty },
   },
 } as const;
 

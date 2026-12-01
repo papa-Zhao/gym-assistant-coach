@@ -1,6 +1,24 @@
 import { sumNutrition, type Meal, type Nutrition } from "@gac/shared";
-import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import { coachStudents, dataAccessLog, mealPhotos, users } from "../db/schema";
+import {
+  and,
+  desc,
+  isNotNull,
+  max,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
+import {
+  coachStudents,
+  dataAccessLog,
+  mealPhotos,
+  meals,
+  users,
+  workoutSessions,
+} from "../db/schema";
 import { dayMealRows, loadMeals } from "../meals/repo";
 import type { Db } from "../users/repo";
 import { activeGrant } from "./data-share-repo";
@@ -92,4 +110,36 @@ export async function listConfirmedMeals(
     meals: list.map((m) => ({ ...m, photoKey: photoKeys.get(m.id) ?? null })),
     consumed: sumNutrition(list.map((m) => m.total)),
   };
+}
+
+/** Newest finished-session day and newest confirmed-meal day; drafts and unfinished sessions never count. */
+export async function lastActivityDates(
+  db: Db,
+  studentUserId: string,
+): Promise<{ lastWorkoutOn: string | null; lastMealOn: string | null }> {
+  const [workout] = await db
+    .select({ on: max(workoutSessions.performedOn) })
+    .from(workoutSessions)
+    .where(
+      and(
+        eq(workoutSessions.userId, studentUserId),
+        isNotNull(workoutSessions.endedAt),
+      ),
+    );
+  const [meal] = await db
+    .select({ on: max(meals.eatenOn) })
+    .from(meals)
+    .where(and(eq(meals.userId, studentUserId), eq(meals.status, "confirmed")));
+  return { lastWorkoutOn: workout?.on ?? null, lastMealOn: meal?.on ?? null };
+}
+
+export async function studentDisplayName(
+  db: Db,
+  studentUserId: string,
+): Promise<string> {
+  const [row] = await db
+    .select({ displayName: users.displayName })
+    .from(users)
+    .where(eq(users.id, studentUserId));
+  return row?.displayName ?? FALLBACK_NAME;
 }

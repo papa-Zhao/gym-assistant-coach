@@ -45,11 +45,14 @@ const index = { type: "integer", minimum: 1, maximum: 1000 } as const;
 const range = (r: { min: number; max: number }, type = "number") =>
   ({ type, minimum: r.min, maximum: r.max }) as const;
 
+/** The `before` cursor shared with the coach's workouts route. */
+export const beforeProperty = { type: "string", format: "date-time" } as const;
+
 const historySchema = {
   querystring: {
     type: "object",
     additionalProperties: false,
-    properties: { before: { type: "string", format: "date-time" } },
+    properties: { before: beforeProperty },
   },
 } as const;
 

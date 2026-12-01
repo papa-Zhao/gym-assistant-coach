@@ -38,6 +38,10 @@ export interface CoachStudentOverview {
   targets: Targets | null;
   metrics: BodyMetricsResponse;
   week: WeekStats;
+  /** performed_on of the newest finished session; null when none. */
+  lastWorkoutOn: string | null;
+  /** eaten_on of the newest confirmed meal; null when none. Drafts never count. */
+  lastMealOn: string | null;
 }
 
 export interface CoachStudentMealsDay {
