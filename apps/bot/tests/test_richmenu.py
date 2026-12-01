@@ -17,12 +17,19 @@ def test_areas_cover_grid_without_overlap():
     menu = build_rich_menu(LIFF)
     assert menu["size"] == {"width": 2500, "height": 1686}
     assert menu["selected"] is True
-    assert menu["name"] == "gac-main-v1"
+    assert menu["name"] == "gac-main-v2"
     assert menu["chatBarText"] == "選單"
     bounds = [a["bounds"] for a in menu["areas"]]
-    assert len(bounds) == 6
-    assert [(b["x"], b["width"]) for b in bounds[:3]] == [(0, 833), (833, 834), (1667, 833)]
-    assert [(b["y"], b["height"]) for b in bounds[::3]] == [(0, 843), (843, 843)]
+    assert len(bounds) == 7
+    assert [(b["x"], b["width"], b["y"], b["height"]) for b in bounds] == [
+        (0, 833, 0, 843),
+        (833, 834, 0, 843),
+        (1667, 833, 0, 843),
+        (0, 625, 843, 843),
+        (625, 625, 843, 843),
+        (1250, 625, 843, 843),
+        (1875, 625, 843, 843),
+    ]
     # every pixel covered exactly once
     covered = sum(b["width"] * b["height"] for b in bounds)
     assert covered == 2500 * 1686
@@ -49,6 +56,7 @@ def test_actions_match_design():
         ("問 AI", "postback", "action=ask"),
         ("今日總覽", "postback", "action=today"),
         ("我的紀錄", "uri", f"{base}/records"),
+        ("約課", "uri", f"{base}/bookings"),
         ("設定", "uri", f"{base}/settings"),
     ]
 
@@ -68,12 +76,13 @@ def test_postbacks_have_display_text():
 
 def test_old_menus_selected_for_deletion():
     menus = [
-        {"id": "new", "name": "gac-main-v1"},
+        {"id": "new", "name": "gac-main-v2"},
         {"id": "old1", "name": "gac-main-v0"},
-        {"id": "old2", "name": "gac-main-v1"},
+        {"id": "v1", "name": "gac-main-v1"},
+        {"id": "old2", "name": "gac-main-v2"},
         {"id": "other", "name": "someone-else"},
     ]
-    assert menus_to_delete(menus, "new") == ["old1", "old2"]
+    assert menus_to_delete(menus, "new") == ["old1", "v1", "old2"]
 
 
 class FakeApi:
@@ -103,8 +112,8 @@ class FakeApi:
         self._step("list")
         return SimpleNamespace(
             richmenus=[
-                SimpleNamespace(rich_menu_id="new", name="gac-main-v1"),
-                SimpleNamespace(rich_menu_id="old", name="gac-main-v0"),
+                SimpleNamespace(rich_menu_id="new", name="gac-main-v2"),
+                SimpleNamespace(rich_menu_id="old", name="gac-main-v1"),
                 SimpleNamespace(rich_menu_id="x", name="unrelated"),
             ]
         )
