@@ -138,10 +138,10 @@
   - (a) 學員詳細頁子分頁「概況／訓練／飲食／課表」。未分享時四個都顯示，前三個顯示鎖頭卡片，「課表」正常可用。
   - (b) 課表清單：每份顯示名稱、N 個動作、建立日期；「編輯」「刪除」（刪除走 `ConfirmRow`）；「新增課表」按鈕，達 20 份時 disabled 並說明；空狀態「還沒有指派課表」。
   - (c) 編輯器：名稱輸入（30 字計數）；動作列（名稱、組數、次數、上移／下移、移除）；「加入動作」；底部「儲存」「取消」；未儲存就離開時確認。
-  - (d) 動作挑選：搜尋框＋肌群 chips，列出內建重訓動作，已在課表中的顯示「已加入」並 disabled。
+  - (d) 動作挑選：搜尋框＋肌群 chips，列出內建重訓動作，可多選；已在課表中的 disabled。
   - (e) 學員端「我的範本」：教練指派的列加「教練指派」標記與教練名稱。
 - [ ] **Step 2:** **等使用者確認後才做 Task 4、5。** 確認時的修改記進交接備註。
-  - 2026-12-01：設計稿 https://claude.ai/artifact/4g4ABsamNhe4GFkrM4EKjf ，等待確認。
+  - 2026-12-01：設計稿 https://claude.ai/artifact/4g4ABsamNhe4GFkrM4EKjf 。使用者要求做 UX 檢查，採用 8 點調整，已改進稿（新增 (b2) 已達上限、(c2) 未儲存就離開），規則寫進 Task 4 的「設計稿確認的規則」。
 
 ### Task 4: LIFF 教練課表
 
@@ -155,9 +155,21 @@
 - `StudentDetail`：`Tab` 加 `"programs"`；未分享（`shared === false`）時子分頁仍顯示，前三個面板顯示原本的鎖頭卡片，「課表」面板正常。403 只會出現在前三個，不影響「課表」。404 `not_found` 沿用 `report` → `onGone` + `onBack`。
 - `ProgramEditor` props：`{ studentId; program: Template | null; exercises: Exercise[]; onSaved(t: Template); onCancel(); report: ReportError }`。409 `program_limit` 顯示「已達 20 份上限」；404 在編輯既有範本時顯示「這份課表已被學員刪除」並回清單重讀（但綁定已解除的 404 走 `report`：先 `GET programs` 確認，`GET` 也 404 才是解除綁定）。
 
+- 設計稿確認的規則（使用者 2026-12-01 採用 UX 檢查的 8 點）：
+  1. 動作挑選可多選：點一下標「已選」並留在挑選畫面，再點取消；已在課表中的列不可點、標「已在課表中」；底部「完成（已選 N 個）」一次加入，每個預設 3 組 × 10 下，總數不超過 20（滿了其餘列 disabled 並說明）。
+  2. 肌群 chips 換行顯示全部 10 個＋「全部」（沿用 `.chips`）。搜尋無結果顯示「找不到動作，換個關鍵字或肌群」。
+  3. 編輯器「取消／儲存」固定在底部（沿用 `.bottom-bar`，含 `env(safe-area-inset-bottom)`），內容底部留出同高的 padding。
+  4. 有未儲存的修改時，按畫面返回、「取消」或手機返回手勢（編輯器開啟時 `history.pushState`，`popstate` 時若 dirty 就重新 push 並顯示確認）→ 底部列換成「還沒儲存，確定離開？」與「繼續編輯／放棄修改」（`role="alertdialog"`）。沒改過直接離開。
+  5. 每個動作：名稱旁只有上移／下移（第一個不能上移、最後一個不能下移）；「移除」是組數／次數那一行右側的文字按鈕。
+  6. 欄位錯誤顯示在該欄位下方（`aria-invalid`、`aria-describedby`、圖示＋文字），例如「次數 1–100」「組數 1–20」「請輸入課表名稱」；按儲存時若有錯，焦點移到第一個錯誤欄位，不送出。
+  7. 已達 20 份：「新增課表」disabled，下方粗體寫「已達 20 份上限，刪除舊的課表才能新增。」並用 `aria-describedby` 連到按鈕；數字標記改用主色。
+  8. 儲存成功回到清單，清單頂部顯示 `role="status"` 提示「已儲存，學員的「我的範本」已更新」，數秒後消失。
+  - 顏色一律用 `var(--color-*)`，深色模式另外檢查。
+
 - [ ] **Step 1: 寫失敗的測試**（mock `coachApi`）
   - `StudentPrograms`：列出名稱與動作數；空狀態；20 份時「新增課表」disabled；刪除確認後呼叫 `deleteStudentProgram` 並從清單移除。
   - `ProgramEditor`：加入兩個動作、改組數次數、上移，存檔送出的 `items` 順序與數值正確；名稱空白時「儲存」disabled；已加入的動作在挑選清單 disabled；409 顯示上限訊息；PUT 404 而 `GET programs` 成功 → 顯示「這份課表已被學員刪除」並回清單；PUT 404 且 `GET programs` 也 404 → 呼叫 `report`（走 `onGone`）。（Review Focus 1、2）
+  - 依上面 8 點各至少一個案例：多選後「完成」帶入正確順序與預設值、已在課表中的列 disabled、肌群 chips 有 11 個、dirty 時返回出現確認且 `popstate` 不離開、移除按鈕在組數列、錯誤訊息掛在欄位且儲存不送出、20 份時說明文字存在且被 `aria-describedby` 指到、儲存後出現 status 提示。
   - `StudentDetail`：未分享時有四個 `role="tab"`，「課表」可點且呼叫 `getStudentPrograms`；概況 403 後「課表」仍可用。
 - [ ] **Step 2:** `npm test -w @gac/liff -- StudentPrograms ProgramEditor StudentDetail` → FAIL。
 - [ ] **Step 3:** 實作。
