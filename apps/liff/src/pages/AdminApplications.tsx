@@ -102,7 +102,12 @@ export function AdminApplications({ onFatal }: AdminApplicationsProps) {
         </section>
       ) : (
         data.applications.map((a) => (
-          <ApplicationCard key={a.userId} application={a} act={act} />
+          // A resubmission is a new card: no confirm step or draft carries over.
+          <ApplicationCard
+            key={`${a.userId}:${a.submittedAt}`}
+            application={a}
+            act={act}
+          />
         ))
       )}
     </main>

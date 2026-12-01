@@ -127,6 +127,24 @@ describe("AdminApplications", () => {
     expect(await screen.findByText("目前沒有待審核的申請")).toBeInTheDocument();
   });
 
+  it("resets the card when a 409 reload brings back a resubmission", async () => {
+    const resubmitted = {
+      ...APP,
+      intro: "重送的簡介",
+      submittedAt: "2026-12-01T06:00:00.000Z",
+    };
+    vi.mocked(getAdminApplications)
+      .mockResolvedValueOnce({ applications: [APP] })
+      .mockResolvedValueOnce({ applications: [resubmitted] });
+    vi.mocked(approveApplication).mockRejectedValue(new ApiHttpError(409));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "通過" }));
+    fireEvent.click(screen.getByRole("button", { name: "確認通過" }));
+    expect(await screen.findByText("重送的簡介")).toBeInTheDocument();
+    expect(screen.queryByText("確定通過王小明？")).toBeNull();
+    expect(screen.getByRole("button", { name: "通過" })).toBeEnabled();
+  });
+
   it("keeps the card on other errors", async () => {
     vi.mocked(getAdminApplications).mockResolvedValue({ applications: [APP] });
     vi.mocked(approveApplication).mockRejectedValue(new ApiHttpError(500));
