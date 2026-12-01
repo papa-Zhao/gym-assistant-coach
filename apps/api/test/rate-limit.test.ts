@@ -46,6 +46,7 @@ describe("rate limit", () => {
       verifyLineIdToken: async () => ({ sub: "U", name: null }),
       notifyWorkoutFinished: async () => {},
       notifyBooking: async () => {},
+      notifyCoachApplication: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,

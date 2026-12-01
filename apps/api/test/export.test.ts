@@ -441,6 +441,7 @@ describe("GET /me/export", () => {
       },
       notifyWorkoutFinished: async () => {},
       notifyBooking: async () => {},
+      notifyCoachApplication: async () => {},
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,

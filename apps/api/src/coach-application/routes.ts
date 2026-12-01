@@ -9,6 +9,7 @@ import { verifyActiveSession } from "../auth/session";
 import { err } from "../coach/guards";
 import type { AppDeps } from "../deps.js";
 import { apiErrorHandler, bearerAuth } from "../http.js";
+import { sendCoachApplicationNotice } from "./notify";
 import {
   getApplication,
   isAdmin,
@@ -154,6 +155,12 @@ export const coachApplicationRoutes =
         now: now(),
       });
       if (!ok) return err(reply, 409, "conflict");
+      await sendCoachApplicationNotice(
+        deps,
+        req.params.userId,
+        { result: decision, reason },
+        req.log,
+      );
       return reply.code(204).send();
     };
 

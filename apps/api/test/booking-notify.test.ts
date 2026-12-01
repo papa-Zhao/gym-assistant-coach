@@ -81,6 +81,7 @@ describe("booking notifications", () => {
         verifyLineIdToken: unused,
         notifyWorkoutFinished: async () => {},
         notifyBooking: (...args) => notify(...args),
+        notifyCoachApplication: async () => {},
         notifyTimeoutMs: 50,
         mealParser: unusedMealParser,
         equipmentIdentifier: unusedEquipmentIdentifier,

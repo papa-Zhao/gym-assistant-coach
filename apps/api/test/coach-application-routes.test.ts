@@ -31,6 +31,8 @@ describe("coach application routes", () => {
   let ids: Record<Who, string>;
   let h: Record<Who, Record<string, string>>;
   let clock = NOW;
+  let pushes: Parameters<AppDeps["notifyCoachApplication"]>[];
+  let pushImpl: AppDeps["notifyCoachApplication"];
 
   beforeAll(async () => {
     const t = await createTestDb();
@@ -65,6 +67,11 @@ describe("coach application routes", () => {
       verifyLineIdToken: unused,
       notifyWorkoutFinished: async () => {},
       notifyBooking: async () => {},
+      notifyCoachApplication: (...args) => {
+        pushes.push(args);
+        return pushImpl(...args);
+      },
+      notifyTimeoutMs: 20,
       mealParser: unusedMealParser,
       equipmentIdentifier: unusedEquipmentIdentifier,
       advisor: unusedAdvisor,
@@ -82,6 +89,8 @@ describe("coach application routes", () => {
   });
   beforeEach(async () => {
     clock = NOW;
+    pushes = [];
+    pushImpl = async () => {};
     await db.delete(coachProfiles);
     await db.update(users).set({ role: "user" }).where(eq(users.id, ids.u));
   });
@@ -265,6 +274,55 @@ describe("coach application routes", () => {
     });
     expect((await call("GET", "/me", "u")).json()).toMatchObject({
       isAdmin: false,
+    });
+  });
+
+  describe("push", () => {
+    beforeEach(async () => {
+      await call("PUT", "/coach-application", "u", INPUT);
+    });
+
+    it("tells the applicant about an approval", async () => {
+      await call("POST", approveUrl(ids.u), "admin", { submittedAt });
+      expect(pushes).toEqual([["UU", { result: "approved", reason: null }]]);
+    });
+
+    it("tells the applicant about a rejection with its reason", async () => {
+      await call("POST", rejectUrl(ids.u), "admin", {
+        submittedAt,
+        reason: "請補證明",
+      });
+      expect(pushes).toEqual([
+        ["UU", { result: "rejected", reason: "請補證明" }],
+      ]);
+    });
+
+    it("does not push on 409", async () => {
+      await call("POST", approveUrl(ids.u), "admin", { submittedAt });
+      pushes = [];
+      await call("POST", approveUrl(ids.u), "admin", { submittedAt });
+      expect(pushes).toEqual([]);
+    });
+
+    it("keeps the review when the push fails", async () => {
+      pushImpl = async () => {
+        throw new Error("boom");
+      };
+      const res = await call("POST", approveUrl(ids.u), "admin", {
+        submittedAt,
+      });
+      expect(res.statusCode).toBe(204);
+      expect((await call("GET", "/coach-application", "u")).json().status).toBe(
+        "approved",
+      );
+    });
+
+    it("does not wait past the timeout", async () => {
+      pushImpl = () => new Promise<never>(() => {});
+      const res = await call("POST", rejectUrl(ids.u), "admin", {
+        submittedAt,
+      });
+      expect(res.statusCode).toBe(204);
     });
   });
 });
