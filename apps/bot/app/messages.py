@@ -953,6 +953,7 @@ def _booking_card(
     lines: list[str],
     label: str,
     liff_id: str,
+    path: str = "bookings",
 ) -> Message:
     body: list[dict[str, Any]] = [
         {"type": "text", "text": title, "weight": "bold", "size": "md", "color": title_color},
@@ -986,13 +987,25 @@ def _booking_card(
                         "action": {
                             "type": "uri",
                             "label": label,
-                            "uri": f"https://liff.line.me/{liff_id}/bookings",
+                            "uri": f"https://liff.line.me/{liff_id}/{path}",
                         },
                     },
                 ],
             },
         },
     }
+
+
+def coach_application_notice(result: str, reason: str | None, liff_id: str) -> Message:
+    """Flex card telling an applicant the review result."""
+    if result == "approved":
+        title = "你的教練申請通過了"
+        return _booking_card(
+            title, title, TEXT, ["現在可以設定時段、邀請學員"], "打開教練頁", liff_id, "coach"
+        )
+    title = "你的教練申請沒有通過"
+    line = f"原因：{reason}" if reason else "可以修改後重新送出"
+    return _booking_card(title, title, DANGER, [line], "修改後重送", liff_id, "apply")
 
 
 def booking_notice(payload: dict[str, Any], liff_id: str) -> Message:

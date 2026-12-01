@@ -409,3 +409,34 @@ def test_booking_entry_links_bookings() -> None:
     assert action["label"] == "打開約課頁"
     assert action["uri"] == "https://liff.line.me/1234-abcd/bookings"
     assert isinstance(_to_sdk(card), FlexMessage)
+
+
+def test_coach_application_notice_approved() -> None:
+    lines, action = _notice_lines(messages.coach_application_notice("approved", None, "1234-abcd"))
+    assert lines == ["你的教練申請通過了", "現在可以設定時段、邀請學員"]
+    assert action["label"] == "打開教練頁"
+    assert action["uri"] == "https://liff.line.me/1234-abcd/coach"
+
+
+def test_coach_application_notice_rejected_with_reason() -> None:
+    card = messages.coach_application_notice("rejected", "請補場館", "1234-abcd")
+    lines, action = _notice_lines(card)
+    assert card["altText"] == "你的教練申請沒有通過"
+    assert lines == ["你的教練申請沒有通過", "原因：請補場館"]
+    assert action["label"] == "修改後重送"
+    assert action["uri"] == "https://liff.line.me/1234-abcd/apply"
+
+
+def test_coach_application_notice_rejected_without_reason() -> None:
+    lines, _ = _notice_lines(messages.coach_application_notice("rejected", None, "1234-abcd"))
+    assert lines == ["你的教練申請沒有通過", "可以修改後重新送出"]
+
+
+def test_coach_application_notice_is_valid_for_sdk() -> None:
+    card = messages.coach_application_notice("approved", None, "1234-abcd")
+    assert isinstance(_to_sdk(card), FlexMessage)
+
+
+def test_booking_notice_still_links_bookings() -> None:
+    _, action = _notice_lines(messages.booking_notice(_notice(), "1234-abcd"))
+    assert action["uri"] == "https://liff.line.me/1234-abcd/bookings"
