@@ -415,13 +415,28 @@ git commit -m "feat(liff): schedule changes summary and 約課 entry in settings
 
 ## 狀態
 
-- 計畫（2026-12-02），尚未實作。分支 `pr13-5-notifications`，從 `pr13-4-coach-invites` 開出。
+- 已實作（2026-12-02），Task 1–5 全部完成並通過逐任務審查。分支 `pr13-5-notifications`，從 `pr13-4-coach-invites` 開出；#41 合併後需要 rebase 到 `main`。
+- 測試：bot 243、api 650、shared 103、liff 364 全數通過；typecheck、eslint、prettier、LIFF build 皆乾淨。
+- 瀏覽器預覽（375px、淺色與深色）已確認變化摘要卡片與設定頁「約課」列。
 
 ## 交接備註
 
-（實作完成後填寫）
+- **bot**：`POST /internal/notify/booking` 的 pydantic `BookingNotice` 要求每個欄位都存在（`expiresAt` 可以是 null，但 key 必須在），時間必須帶時區。「約課」關鍵字放在同意條款檢查之後，不會觸發長時間的 loading 動畫。
+- **api 推播**：一律在 transaction 提交後送出，透過 `bookings/notify.ts` 的 `sendBookingNotices`；失敗、逾時、找不到收件人都只記錯誤名稱，不影響回應狀態。推播會在回應前 await（和訓練完成通知一致），bot 很慢時回應最多延遲 `notifyTimeoutMs`。這是刻意的決定：Cloud Run 在回應後會降低 CPU，fire-and-forget 可能讓推播遺失。
+- `deadline` 逾時工具移到 `apps/api/src/notify/deadline.ts`，訓練完成通知和約課推播共用。
+- `cancelByCoach` 改成在 transaction 裡用 `FOR UPDATE` 讀出原本狀態，再決定推 `withdrawn` 還是 `cancelled`。
+- `joinCoach` 回傳 `{ result, withdrawn }`；`unlinkStudent` 回傳 `CancelledBooking[] | null`（null 代表沒有綁定，路由回 404）。過期但還沒被掃掉的 pending 照樣改成 cancelled，但不推播。
+- **變化摘要**：`listScheduleChanges` 用參數化的 raw SQL `UNION ALL`，全部條件「嚴格大於 `schedule_seen_at`」，`expired` 用 `expires_at` 當時間。`markScheduleSeen` 在沒有 `coach_settings` 時會建立一筆（同 `getOrCreateCoachSettings`）。
+- **LIFF**：`CoachSchedule` 只保留第一次載入的 `changes`，之後重新載入（取消、排課後）不會讓卡片消失；`markScheduleSeen` 只呼叫一次。名字和動詞之間不加空格（遵守「名字前後不加空格」的全域規則，優先於設計稿）。時間標籤用 `.change-time` 保持不換行。
+- 設定頁「約課」列暫時用 `timer` 圖示，因為 `Icon.tsx` 還沒有日曆圖示。
 
 ## 下一個 PR 需要知道的事
 
 - rich menu 的「約課」格子需要新的選單圖片，等美術稿確定後另外開 PR，並更新 `richmenu.py` 和 workflow 用的圖片。
 - 13.4 延後處理的問題：「教練撤回前學員剛好接受」的時間差仍然存在。13.5 之後，這種情況會推播「課程已取消」，內容至少是正確的。
+- 逐任務審查留下的小問題（未修）：
+  - `findLineUserId` 不檢查帳號狀態，已刪除帳號的 `line_user_id` 是 `deleted:<id>`；目前刪除帳號會先取消對方的課，所以走不到。
+  - `listScheduleChanges` 依 `at` 排序時沒有第二排序鍵，同一時間的變化順序可能每次不同。
+  - 尚未有測試：pending 的 `expires_at` 為 null、`needs_replace` / `already_linked` / 解除綁定 404 不推播、`accepted` 排除學員自己預約、`student_cancelled` 排除教練取消、`createBookingNotifier` 本身的 URL 與 header。
+  - `findLineUserId` 在推播逾時計時之外；`cancelByCoach` 先 SELECT 再 UPDATE，可以合成一個查詢。
+  - 設定頁需要日曆圖示時再換掉 `timer`。
