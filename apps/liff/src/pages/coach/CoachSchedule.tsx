@@ -140,7 +140,8 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
             {changes.map((c, i) => (
               <li key={`${c.kind}-${c.at}-${i}`}>
                 <strong>{c.studentName}</strong>
-                {CHANGE_VERB[c.kind]} {bookingLabel(c.startsAt)}
+                {CHANGE_VERB[c.kind]}{" "}
+                <span className="change-time">{bookingLabel(c.startsAt)}</span>
               </li>
             ))}
           </ul>

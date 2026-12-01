@@ -345,6 +345,9 @@ describe("CoachSchedule", () => {
         `林小美自己預約了 ${bookingLabel(confirmed.startsAt)}`,
       );
       expect(card.getByText("林小美").tagName).toBe("STRONG");
+      const time = card.getByText(bookingLabel(confirmed.startsAt));
+      expect(time).toHaveClass("change-time");
+      expect(time.parentElement).toBe(booked);
       const declined = card.getByText("王大明").closest("li")!;
       expect(declined.textContent).toBe(
         `王大明婉拒了 ${bookingLabel(pending.startsAt)}`,

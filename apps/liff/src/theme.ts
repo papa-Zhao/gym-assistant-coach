@@ -956,6 +956,7 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
 .changes-card h2 { margin: 0; color: var(--color-primary-strong); font-size: 13px; font-weight: 700; }
 .changes-card ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .changes-card li { overflow-wrap: anywhere; line-height: 1.5; }
+.changes-card .change-time { white-space: nowrap; }
 .changes-card strong { font-weight: 700; }
 .section-label { margin: 0; color: var(--color-text-muted); font-size: var(--font-size-caption); font-weight: 700; }
 .lesson-list { list-style: none; margin: 0; padding: 0; }
