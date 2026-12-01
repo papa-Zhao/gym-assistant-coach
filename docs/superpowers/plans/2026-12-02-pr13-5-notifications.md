@@ -416,17 +416,21 @@ git commit -m "feat(liff): schedule changes summary and 約課 entry in settings
 ## 狀態
 
 - 已實作（2026-12-02），Task 1–5 全部完成並通過逐任務審查。分支 `pr13-5-notifications`，從 `pr13-4-coach-invites` 開出；#41 合併後需要 rebase 到 `main`。
-- 測試：bot 243、api 650、shared 103、liff 364 全數通過；typecheck、eslint、prettier、LIFF build 皆乾淨。
+- 整個分支經過最終審查（opus），一輪修正後再審查通過。
+- 測試：bot 244、api 664、shared 103、liff 365 全數通過；typecheck、eslint、prettier、LIFF build 皆乾淨。
 - 瀏覽器預覽（375px、淺色與深色）已確認變化摘要卡片與設定頁「約課」列。
 
 ## 交接備註
 
 - **bot**：`POST /internal/notify/booking` 的 pydantic `BookingNotice` 要求每個欄位都存在（`expiresAt` 可以是 null，但 key 必須在），時間必須帶時區。「約課」關鍵字放在同意條款檢查之後，不會觸發長時間的 loading 動畫。
 - **api 推播**：一律在 transaction 提交後送出，透過 `bookings/notify.ts` 的 `sendBookingNotices`；失敗、逾時、找不到收件人都只記錯誤名稱，不影響回應狀態。推播會在回應前 await（和訓練完成通知一致），bot 很慢時回應最多延遲 `notifyTimeoutMs`。這是刻意的決定：Cloud Run 在回應後會降低 CPU，fire-and-forget 可能讓推播遺失。
+- 同一個請求要送多則推播時（例如教練刪除帳號），整批有 `2 × notifyTimeoutMs` 的總時限；逾時或任一則逾時後，剩下的不送，只記一行被略過的數量。被略過的推播不會重試。
 - `deadline` 逾時工具移到 `apps/api/src/notify/deadline.ts`，訓練完成通知和約課推播共用。
 - `cancelByCoach` 改成在 transaction 裡用 `FOR UPDATE` 讀出原本狀態，再決定推 `withdrawn` 還是 `cancelled`。
 - `joinCoach` 回傳 `{ result, withdrawn }`；`unlinkStudent` 回傳 `CancelledBooking[] | null`（null 代表沒有綁定，路由回 404）。過期但還沒被掃掉的 pending 照樣改成 cancelled，但不推播。
-- **變化摘要**：`listScheduleChanges` 用參數化的 raw SQL `UNION ALL`，全部條件「嚴格大於 `schedule_seen_at`」，`expired` 用 `expires_at` 當時間。`markScheduleSeen` 在沒有 `coach_settings` 時會建立一筆（同 `getOrCreateCoachSettings`）。
+- **變化摘要**：`listScheduleChanges` 用參數化的 raw SQL `UNION ALL`，全部條件「嚴格大於 `schedule_seen_at`」，`expired` 用 `expires_at` 當時間，依 `at desc, starts_at desc, kind` 排序，最多 20 筆（`SCHEDULE_CHANGES_LIMIT`，達上限時標題顯示「20+」）。
+- `GET /coach/bookings` 回傳 `seenUpTo`（計算變化時用的時間）；`POST /coach/schedule-seen` 可帶 `{ seenUpTo }`，設成 `greatest(原值, min(seenUpTo, now))`，所以載入和標記之間發生的變化不會漏掉。body 是手動驗證的，因為舊版 LIFF 不送 body；不帶 body 時用 `now`。
+- `markScheduleSeen` 只更新、不新增。沒有 `coach_settings` 的教練永遠不會有變化摘要；教練產生邀請碼時就會建立這一筆，所以實際上不影響有學員的教練。
 - **LIFF**：`CoachSchedule` 只保留第一次載入的 `changes`，之後重新載入（取消、排課後）不會讓卡片消失；`markScheduleSeen` 只呼叫一次。名字和動詞之間不加空格（遵守「名字前後不加空格」的全域規則，優先於設計稿）。時間標籤用 `.change-time` 保持不換行。
 - 設定頁「約課」列暫時用 `timer` 圖示，因為 `Icon.tsx` 還沒有日曆圖示。
 
@@ -436,7 +440,7 @@ git commit -m "feat(liff): schedule changes summary and 約課 entry in settings
 - 13.4 延後處理的問題：「教練撤回前學員剛好接受」的時間差仍然存在。13.5 之後，這種情況會推播「課程已取消」，內容至少是正確的。
 - 逐任務審查留下的小問題（未修）：
   - `findLineUserId` 不檢查帳號狀態，已刪除帳號的 `line_user_id` 是 `deleted:<id>`；目前刪除帳號會先取消對方的課，所以走不到。
-  - `listScheduleChanges` 依 `at` 排序時沒有第二排序鍵，同一時間的變化順序可能每次不同。
-  - 尚未有測試：pending 的 `expires_at` 為 null、`needs_replace` / `already_linked` / 解除綁定 404 不推播、`accepted` 排除學員自己預約、`student_cancelled` 排除教練取消、`createBookingNotifier` 本身的 URL 與 header。
-  - `findLineUserId` 在推播逾時計時之外；`cancelByCoach` 先 SELECT 再 UPDATE，可以合成一個查詢。
+  - 尚未有測試：pending 的 `expires_at` 為 null、`needs_replace` / `already_linked` / 解除綁定 404 不推播、`accepted` 排除學員自己預約、`student_cancelled` 排除教練取消、卡片和成功訊息的上下順序。
+  - `cancelByCoach` 先 SELECT 再 UPDATE，可以合成一個查詢。
+  - 批次推播用錯誤訊息字串 `"timeout"` 判斷逾時，改成專用的錯誤類別會更穩；逾時時會記兩行 log（單則失敗 + 略過數量）。
   - 設定頁需要日曆圖示時再換掉 `timer`。
