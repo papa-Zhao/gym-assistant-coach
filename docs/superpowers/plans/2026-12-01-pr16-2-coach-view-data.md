@@ -117,6 +117,13 @@
   - `GET /coach/students/:studentId/overview?days=7|30|90`（預設 30）→ `CoachStudentOverview`；`resource = "overview"`
   - `GET /coach/students/:studentId/workouts?before=<ISO>` → `WorkoutHistoryPage`；`resource = "workouts"`
   - `GET /coach/students/:studentId/meals?date=YYYY-MM-DD`（預設台北今天）→ `CoachStudentMealsDay`；`resource = "meals:<date>"`
+  - `CoachStudentOverview`（`packages/shared/src/coach.ts`）加兩個欄位（使用者 2026-12-01 決定採用設計稿建議第 5 點）：
+    ```ts
+    /** performed_on of the newest finished session; null when none. */
+    lastWorkoutOn: string | null;
+    /** eaten_on of the newest confirmed meal; null when none. Drafts never count. */
+    lastMealOn: string | null;
+    ```
   - `studentId` 用 `format: "uuid"`，querystring `additionalProperties: false`。
   - 共用一個 preHandler（或 helper）做 404／403 判斷，三條路由不各自重寫。
 
@@ -132,7 +139,7 @@
     - 學員已申請刪除帳號 → 404
     - 每種非 200 的情況，`data_access_log` 沒有新增列。
   - `writes one access row per request`：已授權時三條各打一次 → 3 列，`resource` 依序 `overview`、`workouts`、`meals:2026-12-01`，`coach_name = "Coach"`。
-  - `overview`：學員有個人檔案（`birthYear: 1996`、`goalNote: "三個月深蹲 100kg"`）、兩筆體重、本週一次完成的訓練 → `profile.age = 30`、沒有 `birthYear` 欄位、`goalNote` 正確、`metrics.points.length = 2`、`week.sessions = 1`；沒填個人檔案 → `profile: null`、`targets: null`。`days=14` → 400。
+  - `overview`：學員有個人檔案（`birthYear: 1996`、`goalNote: "三個月深蹲 100kg"`）、兩筆體重、本週一次完成的訓練 → `profile.age = 30`、沒有 `birthYear` 欄位、`goalNote` 正確、`metrics.points.length = 2`、`week.sessions = 1`；沒填個人檔案 → `profile: null`、`targets: null`。`days=14` → 400。`lastWorkoutOn` 等於最新一次完成訓練的 `performed_on`（進行中的不算）；`lastMealOn` 等於最新一筆 confirmed 餐點的 `eaten_on`（較新的 draft 不算）；都沒有時兩者為 null。
   - `workouts`：回該學員已完成的訓練（不含進行中的），不含別的學員的；`before` 分頁同學員端行為。
   - `meals`：draft 不出現；有照片的餐 `photoUrl = "https://signed/<key>"`；`signedUrl` 丟錯時該餐 `photoUrl: null` 且回 200；`date=2027-06-01` → 200 空陣列並寫紀錄；`date=abc` → 400 不寫紀錄。
   - `no write routes`：`PUT`、`POST`、`DELETE` 打 `/coach/students/:id/meals` → 404（Fastify 沒有路由）。
@@ -151,6 +158,7 @@
   - (e) 飲食：日期切換（前一天／後一天，不能超過今天）、當日合計對照目標、每餐卡片（餐別、品項與份量、營養、照片）。
   - (f) 未分享狀態：三個子分頁都顯示「學員尚未開啟分享」與一句說明（學員可在「設定」開啟）。
 - [ ] **Step 2:** **等使用者確認後才做 Task 4。** 確認時的修改記進交接備註。
+  - 2026-12-01：設計稿 https://claude.ai/artifact/NG3F9mXs4uCuP5S3vpm6Sn ；使用者採用全部 8 點建議，已寫進 Task 2（`lastWorkoutOn`、`lastMealOn`）與 Task 4 的 Interfaces。
 
 ### Task 4: LIFF 學員詳細頁
 
@@ -168,9 +176,18 @@
     - `getStudentOverview(studentId: string, days: 7 | 30 | 90): Promise<CoachStudentOverview>`
     - `getStudentWorkouts(studentId: string, before?: string): Promise<WorkoutHistoryPage>`
     - `getStudentMeals(studentId: string, date: string): Promise<CoachStudentMealsDay>`
-  - `CoachStudents` 新增 prop `onOpen: (userId: string) => void`。
-  - `StudentDetail` props：`{ student: CoachStudent; onBack: () => void; onFatal: (err?: unknown) => void }`。
-  - 403 處理：任一子分頁收到 `ApiHttpError` 403 → 整個詳細頁切到未分享狀態。404 → 呼叫 `onBack()` 並讓 `CoachHome` 從清單移除該學員（已被解除綁定）。其他錯誤沿用 `isAuthExpired` / `onFatal` 的現有寫法。
+  - `CoachStudents` 新增 prop `onOpen: (userId: string) => void`，**拿掉**清單上的「移除」按鈕與 `onRemove` prop（使用者決定，設計稿建議第 3 點）。
+  - `StudentDetail` props：`{ student: CoachStudent; onBack: () => void; onRemove: (userId: string) => Promise<void>; onFatal: (err?: unknown) => void }`。「移除學員」放在詳細頁最下方（分享與否都顯示），沿用 `ConfirmRow` 與原本的確認文字「移除後他的待接受邀請會一併取消」；成功後回到清單且該學員消失。`CoachHome` 原本的移除邏輯（含 404 視為已移除）搬過去用。
+  - 403 處理：任一子分頁收到 `ApiHttpError` 403 → 整個詳細頁切到未分享狀態，**隱藏**子分頁，只顯示說明卡片與「移除學員」。404 → 呼叫 `onBack()` 並讓 `CoachHome` 從清單移除該學員（已被解除綁定）。其他錯誤沿用 `isAuthExpired` / `onFatal` 的現有寫法。
+  - 返回：開詳細頁時 `history.pushState({ coachStudent: userId }, "")`；`popstate` 時關閉詳細頁。畫面上的「‹」按鈕呼叫 `history.back()`。重新整理不需要回到詳細頁。
+  - 設計稿確認的其他規則（使用者 2026-12-01 採用建議 1、2、4、6、7、8）：
+    - 子分頁、7／30／90 天按鈕、日期前後按鈕都至少 44px 高（`minTouchTarget`）。
+    - 子分頁用 `role="tablist"`／`role="tab"`／`aria-selected`。
+    - 概況頂部一行「最近訓練 M/D・最近記錄飲食 M/D」，null 顯示「—」。
+    - 空狀態：訓練「還沒有訓練紀錄」；飲食「這天沒有已確認的餐點」；身體數據沒有點時「還沒有記錄」、不畫圖；`profile: null` 時基本資料與每日目標合成一張「學員還沒填個人檔案」。
+    - 讀取中用 `Skeleton`；切換日期或天數時舊內容保留並加 `aria-busy`，新資料到再替換。
+    - 趨勢圖標出範圍內最高、最低值；餐點照片可點開放大（新分頁或全螢幕 `<dialog>` 擇一，沿用現有元件若有）。
+    - 顏色只用 `var(--color-*)`。
 
 - [ ] **Step 1: 寫失敗的測試 `StudentDetail.test.tsx`**（mock `coachApi`）
   - 預設顯示「概況」：顯示 `goalNote`、`30 歲`、本週訓練次數。
@@ -179,7 +196,10 @@
   - `getStudentOverview` 回 403 → 顯示「學員尚未開啟分享」，不呼叫 `onFatal`。
   - 先顯示概況，切到飲食時回 403（學員剛關掉分享）→ 切到未分享畫面。（Review Focus 1）
   - 回 404 → 呼叫 `onBack`。
-- [ ] **Step 2:** `CoachStudents` 測試（`CoachHome.test.tsx`）：列上顯示「已分享」／「未分享」；點學員名稱進入詳細頁，按返回回到清單；「移除」按鈕不會觸發進入詳細頁。
+  - 未分享狀態不顯示 `role="tab"`，但有「移除學員」。
+  - 「移除學員」→ 確認 → 呼叫 `onRemove(id)`；取消不呼叫。
+  - 概況 `lastWorkoutOn: null` 顯示「—」；訓練回空陣列顯示「還沒有訓練紀錄」；飲食回空陣列顯示「這天沒有已確認的餐點」。
+- [ ] **Step 2:** `CoachHome.test.tsx`：列上顯示「已分享」／「未分享」，清單沒有「移除」按鈕；點學員進入詳細頁時呼叫 `history.pushState`；觸發 `popstate` 回到清單；在詳細頁移除成功後回到清單且該學員不在清單中。
 - [ ] **Step 3:** `npm test -w @gac/liff -- StudentDetail CoachHome WorkoutHistory` → 新測試 FAIL、`WorkoutHistory` 既有測試 PASS。
 - [ ] **Step 4:** 實作（先抽 `HistoryEntryCard` 並確認 `WorkoutHistory` 測試仍過，再做新畫面）。
 - [ ] **Step 5:** `npm test -w @gac/liff` PASS；`npm run lint && npm run typecheck`。
