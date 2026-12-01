@@ -319,6 +319,8 @@ export interface Template {
   id: string;
   name: string;
   items: { exercise: Exercise; targetSets: number; targetReps: number }[];
+  /** Name of the coach who assigned it; null for the user's own templates. */
+  assignedBy: string | null;
 }
 
 export interface WeekStats {

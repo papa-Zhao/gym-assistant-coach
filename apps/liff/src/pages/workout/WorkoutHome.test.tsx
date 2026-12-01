@@ -27,6 +27,7 @@ const TEMPLATES: Template[] = [
     id: "t1",
     name: "推日",
     items: [{ exercise: BENCH, targetSets: 3, targetReps: 8 }],
+    assignedBy: null,
   },
 ];
 

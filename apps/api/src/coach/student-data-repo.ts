@@ -34,8 +34,9 @@ export async function studentAccess(
   db: Db,
   coachUserId: string,
   studentUserId: string,
+  opts: { lock?: boolean } = {},
 ): Promise<StudentAccess> {
-  const [row] = await db
+  const query = db
     .select({ granted: sql<boolean>`coalesce(${activeGrant}, false)` })
     .from(coachStudents)
     .innerJoin(users, eq(users.id, coachStudents.studentUserId))
@@ -47,6 +48,11 @@ export async function studentAccess(
         ne(users.status, "deleted"),
       ),
     );
+  // Inside a transaction, `lock` holds the link row so an unlink (or another
+  // write that takes the same lock) waits until this one commits.
+  const [row] = await (opts.lock
+    ? query.for("update", { of: coachStudents })
+    : query);
   if (!row) return "none";
   return row.granted ? "granted" : "linked";
 }

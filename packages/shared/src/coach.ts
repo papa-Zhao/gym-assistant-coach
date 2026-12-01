@@ -1,7 +1,7 @@
 import type { BodyMetricsResponse } from "./metrics";
 import type { MealDetail, Nutrition } from "./meals";
 import type { ActivityLevel, Goal, Sex, Targets } from "./targets";
-import type { WeekStats } from "./workouts";
+import type { Template, WeekStats } from "./workouts";
 import type {
   AvailabilityException,
   ConflictBooking,
@@ -50,6 +50,26 @@ export interface CoachStudentMealsDay {
   meals: MealDetail[];
   /** Sum of the confirmed meals. */
   consumed: Nutrition;
+}
+
+/** Bounds on what a coach may assign; reps follow `SET_LIMITS.reps`. */
+export const PROGRAM_LIMITS = {
+  /** Templates one coach may have assigned to one student at a time. */
+  perStudent: 20,
+  items: 20,
+  sets: { min: 1, max: 20 },
+  nameMax: 30,
+} as const;
+
+/** A coach-assigned template: built-in strength exercises in order. */
+export interface ProgramInput {
+  name: string;
+  items: { exerciseId: string; sets: number; reps: number }[];
+}
+
+export interface CoachProgramsResponse {
+  /** Only the templates this coach assigned to this student, newest first. */
+  programs: Template[];
 }
 
 export interface CoachStudentsResponse {
