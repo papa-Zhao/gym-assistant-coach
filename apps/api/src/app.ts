@@ -7,6 +7,7 @@ import type { AppDeps } from "./deps.js";
 import { apiErrorHandler } from "./http.js";
 import { authRoutes } from "./auth/routes.js";
 import { coachRoutes } from "./coach/routes.js";
+import { coachApplicationRoutes } from "./coach-application/routes.js";
 import { availabilityRoutes } from "./coach/availability-routes.js";
 import { bookingRoutes } from "./bookings/routes.js";
 import { coachBookingRoutes } from "./bookings/coach-routes.js";
@@ -77,6 +78,7 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.register(authRoutes(deps));
   app.register(profileRoutes(deps));
   app.register(coachRoutes(deps));
+  app.register(coachApplicationRoutes(deps));
   app.register(availabilityRoutes(deps));
   app.register(bookingRoutes(deps));
   app.register(coachBookingRoutes(deps));

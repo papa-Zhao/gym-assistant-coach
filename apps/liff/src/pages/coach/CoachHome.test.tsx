@@ -59,7 +59,11 @@ describe("CoachHome", () => {
     ])
       vi.mocked(fn).mockReset();
     onFatal.mockReset();
-    vi.mocked(getMe).mockResolvedValue({ displayName: "教練", role: "coach" });
+    vi.mocked(getMe).mockResolvedValue({
+      displayName: "教練",
+      role: "coach",
+      isAdmin: false,
+    });
     vi.mocked(getCoachSettings).mockResolvedValue({
       selfBookingEnabled: true,
       inviteCode: "CODE1",
@@ -80,7 +84,11 @@ describe("CoachHome", () => {
   };
 
   it("shows the coach-only message for role user and does not call coach endpoints", async () => {
-    vi.mocked(getMe).mockResolvedValue({ displayName: "x", role: "user" });
+    vi.mocked(getMe).mockResolvedValue({
+      displayName: "x",
+      role: "user",
+      isAdmin: false,
+    });
     renderHome();
     expect(
       await screen.findByText("這個頁面只有教練能使用"),

@@ -180,12 +180,14 @@ export async function findById(
   id: string;
   displayName: string | null;
   role: UserRole;
+  isAdmin: boolean;
 } | null> {
   const [row] = await db
     .select({
       id: users.id,
       displayName: users.displayName,
       role: users.role,
+      isAdmin: users.isAdmin,
     })
     .from(users)
     .where(eq(users.id, userId));
