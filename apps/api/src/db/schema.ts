@@ -47,6 +47,8 @@ export const users = pgTable(
     lineUserId: text("line_user_id").notNull().unique(),
     displayName: text("display_name"),
     role: text("role").notNull().default("user"),
+    /** Can review coach applications; set by hand in the database. */
+    isAdmin: boolean("is_admin").notNull().default(false),
     status: text("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -664,5 +666,31 @@ export const bookings = pgTable(
     ),
     index("bookings_coach_idx").on(t.coachUserId),
     index("bookings_student_idx").on(t.studentUserId),
+  ],
+);
+
+/** One coach application per user; a resubmission overwrites the row. */
+export const coachProfiles = pgTable(
+  "coach_profiles",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    status: text("status").notNull(),
+    fullName: text("full_name").notNull(),
+    gym: text("gym").notNull(),
+    intro: text("intro").notNull(),
+    rejectReason: text("reject_reason"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewedBy: uuid("reviewed_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    check(
+      "coach_profiles_status_check",
+      sql`${t.status} in ('pending', 'approved', 'rejected')`,
+    ),
   ],
 );
