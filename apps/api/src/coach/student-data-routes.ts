@@ -95,7 +95,9 @@ export const studentDataRoutes =
         typeof overviewSchema | typeof workoutsSchema | typeof mealsSchema,
     ) => ({
       onRequest: coachOnly.onRequest,
-      preHandler: [coachOnly.preHandler, checkAccess],
+      // Role first: a non-coach gets 403 whatever else is wrong with the request.
+      preValidation: coachOnly.preHandler,
+      preHandler: checkAccess,
       schema,
     });
     // Logged after the read succeeded; a failed write fails the request.

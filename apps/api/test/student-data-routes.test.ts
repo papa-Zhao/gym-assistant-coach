@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { issueSession } from "../src/auth/session";
@@ -124,7 +124,11 @@ describe("coach student data routes", () => {
   const url = (resource: string, id = S) => `/coach/students/${id}/${resource}`;
   const getAs = (path: string, headers = coachH) =>
     app.inject({ method: "GET", url: path, headers });
-  const logRows = () => t.db.select().from(dataAccessLog);
+  const logRows = () =>
+    t.db
+      .select()
+      .from(dataAccessLog)
+      .orderBy(asc(dataAccessLog.accessedAt), asc(dataAccessLog.id));
 
   async function meal(
     status: "confirmed" | "draft",
@@ -225,7 +229,14 @@ describe("coach student data routes", () => {
       await grant();
       const res = await getAs(url(path), studentH);
       expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({ error: "not_allowed" });
       expect(await logRows()).toEqual([]);
+    });
+
+    it("a non-coach with a bad id gets 403, not 400", async () => {
+      const res = await getAs(url(path, "nope"), studentH);
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toEqual({ error: "not_allowed" });
     });
 
     it("granted: 200", async () => {
@@ -246,10 +257,11 @@ describe("coach student data routes", () => {
     await grant();
     for (const [path] of resources) await getAs(url(path));
     const rows = await logRows();
-    expect(rows.map((r) => r.resource)).toEqual([
+    // The clock is fixed, so the rows share a timestamp: compare as a set.
+    expect(rows.map((r) => r.resource).sort()).toEqual([
+      "meals:2026-12-01",
       "overview",
       "workouts",
-      "meals:2026-12-01",
     ]);
     for (const r of rows) {
       expect(r.coachName).toBe("Coach");
@@ -391,6 +403,28 @@ describe("coach student data routes", () => {
       expect((await getAs(`${url("meals")}?date=abc`)).statusCode).toBe(400);
       expect(await logRows()).toEqual([]);
     });
+  });
+
+  it("a failed access-log write fails the request and returns no data", async () => {
+    await grant();
+    await meal("confirmed");
+    await t.db.execute(sql`
+      create function fail_access_log() returns trigger as $$
+      begin raise exception 'log down'; end $$ language plpgsql`);
+    await t.db.execute(sql`
+      create trigger fail_access_log before insert on data_access_log
+      for each row execute function fail_access_log()`);
+    try {
+      for (const [path] of resources) {
+        const res = await getAs(url(path));
+        expect(res.statusCode).toBe(500);
+        expect(res.body).not.toContain("kcal");
+      }
+    } finally {
+      await t.db.execute(sql`drop trigger fail_access_log on data_access_log`);
+      await t.db.execute(sql`drop function fail_access_log()`);
+    }
+    expect(await logRows()).toEqual([]);
   });
 
   it("has no write routes", async () => {
