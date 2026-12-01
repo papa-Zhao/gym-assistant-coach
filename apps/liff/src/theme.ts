@@ -87,6 +87,7 @@ legend { padding: 0; margin-bottom: var(--space-2); font-weight: 700; }
 .application-summary { margin: 0; }
 .application-summary dt { color: var(--color-text-muted); font-size: var(--font-size-caption); }
 .application-summary dd { margin: 0 0 var(--space-3); white-space: pre-wrap; }
+.application-intro { white-space: pre-wrap; }
 .kcal { text-align: center; }
 .kcal-num {
   font-family: var(--font-display);
