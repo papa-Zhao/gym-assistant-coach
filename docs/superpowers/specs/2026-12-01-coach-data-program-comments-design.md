@@ -69,13 +69,16 @@ Migration 編號取實作當下的下一號。另一份設計「教練申請與�
 
 | 變更 | 內容 |
 |---|---|
-| `coach_students` 加欄位 | `data_share_granted_at`、`data_share_revoked_at`（timestamptz null） |
-| 新表 `data_access_log` | `id`、`coach_user_id`、`student_user_id`（users，cascade）、`resource` text、`accessed_at` |
+| `coach_students` 加欄位 | `data_share_granted_at`、`data_share_revoked_at`（timestamptz null）。只存最近一次狀態 |
+| 新表 `data_share_events` | `id`、`coach_user_id`（set null）、`coach_name` 快照、`student_user_id`（cascade）、`event`（`granted` / `revoked`）、`privacy_version`、`at`。保留每次開關的歷史，並記下當時看到的政策版本（我的決定） |
+| 新表 `data_access_log` | `id`、`coach_user_id`（set null）、`coach_name` 快照、`student_user_id`（cascade）、`resource` text、`accessed_at`。教練帳號刪除後，學員的存取紀錄仍保留（我的決定） |
 | `user_profiles` 加欄位 | `goal_note` text null，最多 200 字（我的決定） |
 | `workout_templates` 加欄位 | `assigned_by_coach_id` uuid null → users，`on delete set null` |
-| 新表 `coach_comments` | `id`、`coach_user_id`、`student_user_id`、`author_user_id`（users，cascade）、`meal_id` null、`session_id` null（cascade）、`body`（1–1000 字）、`created_at`、`read_at` null |
+| 新表 `coach_comments` | `id`、`coach_user_id`（set null）、`coach_name` 快照、`student_user_id`（cascade）、`author`（`coach` / `student`）、`meal_id` null、`session_id` null（cascade）、`body`（1–1000 字）、`created_at`、`read_at` null（對方讀過的時間） |
 
 `coach_comments` 的 check：`meal_id` 和 `session_id` 最多一個有值；兩個都是 null 代表整體備註。
+
+外鍵刪除方式比照 `bookings`：教練帳號 purge 後，學員那邊的留言和紀錄靠 `coach_name` 快照繼續顯示（我的決定）。學員帳號 purge 時全部 cascade 刪除。
 
 ## 7. 行為
 
@@ -84,6 +87,7 @@ Migration 編號取實作當下的下一號。另一份設計「教練申請與�
 - 預設關閉。學員在 LIFF 自己打開，打開前顯示教練看得到哪些資料。
 - 一個開關涵蓋全部，包含開啟前的歷史紀錄。（我的決定）
 - 隨時可關閉。解除綁定（教練移除、改綁、帳號刪除）時在同一個 transaction 填 `data_share_revoked_at`。重新綁定同一位教練時授權仍是關閉的（`joinCoach` 會復用舊的列，必須清掉舊授權）。
+- 每次開關都寫一筆 `data_share_events`。
 - 每次教練讀取學員資料都寫一筆 `data_access_log`。
 
 ### 7.2 教練看到的內容
@@ -94,9 +98,11 @@ Migration 編號取實作當下的下一號。另一份設計「教練申請與�
 
 ### 7.3 指派課表
 - 只需要有效綁定，不需要數據授權。（我的決定：教練只看得到自己指派的範本）
-- 教練從內建動作挑選，填組數、次數、範本名稱（最多 30 字）。不含任何人的自訂動作。
+- 教練從內建的**重訓**動作挑選，填組數、次數、範本名稱（最多 30 字）。不含有氧動作（範本沒有時間、距離欄位，現有的另存範本也會略過有氧），也不含任何人的自訂動作。
+- 每位學員最多 20 份教練指派的範本，每份最多 20 個動作。（我的決定，防止誤操作灌爆學員的範本清單）
 - 指派＝在學員帳號下建立一份範本。菜單分多天就是多份範本。
-- 教練可編輯或刪除自己指派給目前學員的範本。編輯是原地更新，範本 id 不變，已做過的訓練紀錄不受影響。
+- 教練可編輯或刪除自己指派給目前學員的範本。編輯是原地更新，範本 id 不變；已做過的訓練的動作和組數不受影響。
+- 注意：訓練歷史顯示的名稱是即時 join `workout_templates.name`，所以改名會連帶改掉過去訓練的標題，刪除範本則讓過去訓練失去標題。這是現有行為，學員自己刪範本也一樣。這一版沿用，不做快照。（我的決定）
 - 學員端顯示「教練指派」標記。學員可以刪除；刪除後教練端也看不到。
 - 解除綁定後範本留給學員，教練不能再改。
 
@@ -104,9 +110,10 @@ Migration 編號取實作當下的下一號。另一份設計「教練申請與�
 - 單筆留言掛在一餐或一次已完成的訓練上，需要有效授權。
 - 整體備註每位學員一份清單，按時間排列，只需要有效綁定。（我的決定）
 - 教練和學員都能新增與回覆。不能編輯；作者可以刪除自己的留言。（我的決定）
-- 撤回授權後：教練看不到單筆留言，學員仍看得到自己紀錄上的留言。
-- 解除綁定後：教練看不到任何留言；學員仍可讀，不能再回覆。新教練看不到前任的留言。
+- 撤回授權後：教練看不到單筆留言，學員仍看得到自己紀錄上的留言，但不能新增（對方看不到）。重新授權後雙方又看得到原本的單筆留言。
+- 解除綁定後：教練看不到任何留言；學員仍可讀，不能再回覆。新教練看不到前任的留言。重新綁定同一位教練時，雙方之間原本的留言和備註會重新出現。（我的決定：同一對人，資料本來就是他們的）
 - 紀錄被刪除時，掛在上面的留言一起刪除。
+- 留言和指派範本的寫入套用現有的使用者限流（`@fastify/rate-limit`）。
 - 不推播。LIFF 顯示未讀標記：教練在學員名單上看到哪位有新回覆，學員在約課頁和有留言的紀錄上看到。打開該串即寫 `read_at`。
 
 ## 8. LIFF 畫面
@@ -119,20 +126,22 @@ Migration 編號取實作當下的下一號。另一份設計「教練申請與�
 
 - 改隱私權政策，列出授權後教練看得到的項目、撤回方式、存取紀錄。
 - 不升 `CONSENT_VERSION`。（我的決定）授權本身就是學員主動打開、打開前有說明的同意；升版會讓所有使用者重新同意，包括從來沒有綁定教練的人。這和教練申請那份設計的做法一致。
-- 資料匯出加入：`goal_note`、授權時間、存取紀錄、留言、範本的指派標記。
-- 帳號刪除：依外鍵 cascade；指派的範本在教練帳號 purge 後保留，標記變成 null。
+- 資料匯出加入：`goal_note`、授權開關歷史、存取紀錄、留言、範本的指派教練名稱。
+- 帳號刪除：學員帳號刪除時，`requestAccountDeletion` 已解除綁定，授權隨之失效；purge 時全部 cascade。教練帳號 purge 後，指派的範本、留言和存取紀錄留在學員那邊，教練欄位變成 null，靠名稱快照顯示。
 - Log 不記留言內容和學員健康數據。
 
 ## 10. 測試重點
 
 - 權限矩陣：未綁定、已綁定未授權、已授權、已撤回、已解除、改綁、別人的教練，逐一打每個教練端讀取路由。
-- 重新綁定不會恢復舊授權。
+- 重新綁定不會恢復舊授權（`joinCoach` 的 upsert 要清掉 `data_share_granted_at` 和 `data_share_revoked_at`）。
+- 授權被撤回後，學員不能在單筆紀錄上新增留言。
+- 教練帳號 purge 後，學員的留言和存取紀錄仍在。
 - 教練只能改自己指派給目前學員的範本。
 - 留言目標必須屬於該學員。
 
 ## 11. 拆分 PR
 
-1. **16.1 授權與訓練目標**：開關、`goal_note`、隱私權政策、存取紀錄表。（政策先上，資料到 16.2 才真的讀得到。）
+1. **16.1 授權與訓練目標**：開關、`goal_note`、隱私權政策、授權事件表、存取紀錄表。（政策先上，資料到 16.2 才真的讀得到。）
 2. **16.2 教練看數據**：唯讀 API 和學員詳細頁。
 3. **16.3 指派課表**：教練編輯器、指派、學員端標記。
 4. **16.4 留言**：單筆留言、整體備註、未讀標記。
