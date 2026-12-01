@@ -1,6 +1,8 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import type { AppDeps } from "../src/deps.js";
+import { bodyMetrics } from "../src/db/schema";
 import { issueSession } from "../src/auth/session";
 import { syncUser, type Db } from "../src/users/repo";
 import {
@@ -79,6 +81,7 @@ describe("profile routes", () => {
       ["GET", "/profile"],
       ["PUT", "/profile"],
       ["PUT", "/profile/targets"],
+      ["PUT", "/profile/goal-note"],
     ] as const) {
       const res = await req(m, u, {}, {});
       expect(res.statusCode).toBe(401);
@@ -129,7 +132,11 @@ describe("profile routes", () => {
     const put = await req("PUT", "/profile", h1, valid);
     expect(put.statusCode).toBe(200);
     const body = put.json();
-    expect(body.profile).toEqual({ ...valid, targetsOverridden: false });
+    expect(body.profile).toEqual({
+      ...valid,
+      goalNote: null,
+      targetsOverridden: false,
+    });
     expect(body.targets.kcal).toBeGreaterThan(0);
     expect(body.floorKcal).toBeGreaterThanOrEqual(1500);
     expect(body.belowFloor).toBe(false);
@@ -221,5 +228,138 @@ describe("profile routes", () => {
     const after = (await req("GET", "/profile", a)).json();
     expect(after).toEqual(saved);
     expect(after.profile.targetsOverridden).toBe(false);
+  });
+
+  const noteUser = async () => ({
+    authorization: `Bearer ${await issueSession(
+      SECRET,
+      (await syncUser(db, `U${"e".repeat(32)}`, null)).userId,
+    )}`,
+  });
+  const putNote = async (h: Record<string, string>, goalNote: unknown) =>
+    req("PUT", "/profile", h, { ...valid, goalNote });
+  const getNote = async (h: Record<string, string>) =>
+    (await req("GET", "/profile", h)).json().profile.goalNote;
+
+  it("PUT /profile trims goalNote, keeps it when omitted, clears it", async () => {
+    const h = await noteUser();
+    const put = await putNote(h, "  三個月深蹲 100kg  ");
+    expect(put.statusCode).toBe(200);
+    expect(put.json().profile.goalNote).toBe("三個月深蹲 100kg");
+    expect(await getNote(h)).toBe("三個月深蹲 100kg");
+
+    expect((await req("PUT", "/profile", h, valid)).statusCode).toBe(200);
+    expect(await getNote(h)).toBe("三個月深蹲 100kg");
+
+    for (const empty of ["", "   ", null]) {
+      await putNote(h, "x");
+      expect((await putNote(h, empty)).statusCode).toBe(200);
+      expect(await getNote(h)).toBeNull();
+    }
+  });
+
+  it("PUT /profile limits goalNote to 200 characters after trimming", async () => {
+    const h = await noteUser();
+    const max = "字".repeat(200);
+    expect((await putNote(h, `  ${max}\n `)).statusCode).toBe(200);
+    expect(await getNote(h)).toBe(max);
+
+    const over = await putNote(h, "a".repeat(201));
+    expect(over.statusCode).toBe(400);
+    expect(over.json()).toEqual({ error: "bad_request" });
+    expect(await getNote(h)).toBe(max);
+  });
+
+  const freshUser = async (c: string) => ({
+    authorization: `Bearer ${await issueSession(
+      SECRET,
+      (await syncUser(db, `U${c.repeat(32)}`, null)).userId,
+    )}`,
+  });
+  const putOnlyNote = (h: Record<string, string>, body: unknown) =>
+    req("PUT", "/profile/goal-note", h, body);
+
+  it("PUT /profile rejects a non-string goalNote and keeps the note", async () => {
+    const h = await freshUser("9");
+    expect((await putNote(h, "keep")).statusCode).toBe(200);
+    for (const bad of [5, 0, false, true, ["x"], [], { a: 1 }]) {
+      expect((await putNote(h, bad)).statusCode, JSON.stringify(bad)).toBe(400);
+    }
+    expect(await getNote(h)).toBe("keep");
+  });
+
+  it("PUT /profile rejects U+0000 in goalNote with 400", async () => {
+    const h = await freshUser("1");
+    await putNote(h, "keep");
+    const res = await putNote(h, "a\u0000b");
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: "bad_request" });
+    expect(await getNote(h)).toBe("keep");
+  });
+
+  it("PUT /profile/goal-note changes only the note", async () => {
+    const h = await freshUser("2");
+    await req("PUT", "/profile", h, valid);
+    await req("PUT", "/profile/targets", h, {
+      kcal: 2222,
+      proteinG: 111,
+      carbG: 0,
+      fatG: 66,
+    });
+    const userId = (await syncUser(db, `U${"2".repeat(32)}`, null)).userId;
+    const weights = () =>
+      db.select().from(bodyMetrics).where(eq(bodyMetrics.userId, userId));
+    const before = (await req("GET", "/profile", h)).json();
+    const weightsBefore = await weights();
+
+    const res = await putOnlyNote(h, { goalNote: "  深蹲 100kg \n" });
+    expect(res.statusCode).toBe(200);
+    const expected = {
+      ...before,
+      profile: { ...before.profile, goalNote: "深蹲 100kg" },
+    };
+    expect(res.json()).toEqual(expected);
+    expect((await req("GET", "/profile", h)).json()).toEqual(expected);
+    expect(expected.profile.targetsOverridden).toBe(true);
+    expect(await weights()).toEqual(weightsBefore);
+
+    for (const empty of ["", "   ", null]) {
+      await putOnlyNote(h, { goalNote: "x" });
+      expect((await putOnlyNote(h, { goalNote: empty })).statusCode).toBe(200);
+      expect(await getNote(h)).toBeNull();
+    }
+  });
+
+  it("PUT /profile/goal-note rejects bad bodies and keeps the note", async () => {
+    const h = await freshUser("3");
+    await putNote(h, "keep");
+    const max = "字".repeat(200);
+    for (const bad of [
+      {},
+      { goalNote: 5 },
+      { goalNote: 0 },
+      { goalNote: false },
+      { goalNote: ["x"] },
+      { goalNote: { a: 1 } },
+      { goalNote: "a".repeat(201) },
+      { goalNote: "a\u0000b" },
+    ]) {
+      const res = await putOnlyNote(h, bad);
+      expect(res.statusCode, JSON.stringify(bad)).toBe(400);
+      expect(res.json()).toEqual({ error: "bad_request" });
+    }
+    expect(await getNote(h)).toBe("keep");
+    expect((await putOnlyNote(h, { goalNote: ` ${max} ` })).statusCode).toBe(
+      200,
+    );
+    expect(await getNote(h)).toBe(max);
+  });
+
+  it("PUT /profile/goal-note without a profile returns 404", async () => {
+    const h = await freshUser("4");
+    const res = await putOnlyNote(h, { goalNote: "x" });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ error: "not_found" });
+    expect((await req("GET", "/profile", h)).json().profile).toBeNull();
   });
 });

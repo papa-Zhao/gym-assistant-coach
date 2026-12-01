@@ -51,3 +51,15 @@ export interface MyCoachAvailabilityResponse {
   /** UTC ISO start of each 60-minute slot. */
   slots: string[];
 }
+
+export interface DataShareStatus {
+  /** null when the student has no active coach. */
+  coach: { name: string } | null;
+  granted: boolean;
+  /** ISO; null unless granted. */
+  grantedAt: string | null;
+}
+
+export interface DataShareInput {
+  granted: boolean;
+}

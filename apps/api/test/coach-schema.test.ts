@@ -1,6 +1,13 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { bookings, coachStudents, users } from "../src/db/schema";
+import {
+  bookings,
+  coachStudents,
+  dataAccessLog,
+  dataShareEvents,
+  userProfiles,
+  users,
+} from "../src/db/schema";
 import { syncUser } from "../src/users/repo";
 import { createTestDb } from "./db";
 
@@ -204,4 +211,85 @@ describe("coach booking schema", () => {
       expect(await t.db.select().from(bookings)).toHaveLength(1);
     },
   );
+
+  /** A fresh coach/student pair with one share event and one access row. */
+  async function seedShareRows(tag: string) {
+    const coach = (await syncUser(t.db, `UC-${tag}`, "Coach")).userId;
+    const student = (await syncUser(t.db, `US-${tag}`, "Student")).userId;
+    const who = {
+      coachUserId: coach,
+      coachName: "Coach",
+      studentUserId: student,
+    };
+    await t.db
+      .insert(dataShareEvents)
+      .values({ ...who, event: "granted", privacyVersion: "v1" });
+    await t.db.insert(dataAccessLog).values({ ...who, resource: "workouts" });
+    return { coach, student };
+  }
+  const shareRows = async (student: string) => [
+    ...(await t.db
+      .select()
+      .from(dataShareEvents)
+      .where(eq(dataShareEvents.studentUserId, student))),
+    ...(await t.db
+      .select()
+      .from(dataAccessLog)
+      .where(eq(dataAccessLog.studentUserId, student))),
+  ];
+
+  it("data_share_events rejects an unknown event", async () => {
+    await expectConstraint(
+      t.db.insert(dataShareEvents).values({
+        coachUserId: C,
+        coachName: "Coach",
+        studentUserId: S1,
+        event: "paused",
+        privacyVersion: "v1",
+      }),
+      "data_share_events_event_check",
+    );
+  });
+
+  it("data share rows survive the coach purge", async () => {
+    const { coach, student } = await seedShareRows("purge");
+    await t.db.delete(users).where(eq(users.id, coach));
+    const rows = await shareRows(student);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.coachUserId).toBeNull();
+      expect(row.coachName).toBe("Coach");
+    }
+  });
+
+  it("data share rows go with the student", async () => {
+    const { student } = await seedShareRows("gone");
+    expect(await shareRows(student)).toHaveLength(2);
+    await t.db.delete(users).where(eq(users.id, student));
+    expect(await shareRows(student)).toHaveLength(0);
+  });
+
+  it("goal_note longer than 200 chars is rejected", async () => {
+    const profile = {
+      userId: S2,
+      sex: "male",
+      birthYear: 1990,
+      heightCm: "175.0",
+      activityLevel: "light",
+      goal: "cut",
+      targetKcal: 2000,
+      targetProteinG: 150,
+      targetCarbG: 200,
+      targetFatG: 60,
+    };
+    await expectConstraint(
+      t.db
+        .insert(userProfiles)
+        .values({ ...profile, goalNote: "字".repeat(201) }),
+      "user_profiles_goal_note_check",
+    );
+    await t.db
+      .insert(userProfiles)
+      .values({ ...profile, goalNote: "字".repeat(200) });
+  });
 });

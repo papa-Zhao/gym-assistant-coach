@@ -58,7 +58,7 @@ export function App({
             />
           );
         case "settings":
-          return <Settings today={today} onClose={onClose} />;
+          return <Settings today={today} onClose={onClose} onFatal={onFatal} />;
         case "records":
           return <Records onFatal={onFatal} />;
         case "body":

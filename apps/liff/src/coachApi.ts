@@ -7,6 +7,7 @@ import type {
   WeeklyRule,
   CoachSettingsResponse,
   CoachStudentsResponse,
+  DataShareStatus,
   JoinPreviewResponse,
   JoinResponse,
   MeResponse,
@@ -44,6 +45,16 @@ export const join = (code: string, replace: boolean) =>
   apiFetch<JoinResponse>(`/join/${encodeURIComponent(code)}`, {
     method: "POST",
     body: JSON.stringify({ replace }),
+  });
+
+export const getDataShare = () =>
+  apiFetch<DataShareStatus>("/my-coach/data-share");
+
+/** The student turns sharing with their coach on or off. */
+export const setDataShare = (granted: boolean) =>
+  apiFetch<DataShareStatus>("/my-coach/data-share", {
+    method: "PUT",
+    body: JSON.stringify({ granted }),
   });
 
 export const getRules = () =>

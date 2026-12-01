@@ -9,6 +9,7 @@ import { authRoutes } from "./auth/routes.js";
 import { coachRoutes } from "./coach/routes.js";
 import { coachApplicationRoutes } from "./coach-application/routes.js";
 import { availabilityRoutes } from "./coach/availability-routes.js";
+import { dataShareRoutes } from "./coach/data-share-routes.js";
 import { bookingRoutes } from "./bookings/routes.js";
 import { coachBookingRoutes } from "./bookings/coach-routes.js";
 import { profileRoutes } from "./profile/routes.js";
@@ -80,6 +81,7 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.register(coachRoutes(deps));
   app.register(coachApplicationRoutes(deps));
   app.register(availabilityRoutes(deps));
+  app.register(dataShareRoutes(deps));
   app.register(bookingRoutes(deps));
   app.register(coachBookingRoutes(deps));
   app.register(metricsRoutes(deps));

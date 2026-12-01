@@ -42,8 +42,15 @@ describe("privacy.html", () => {
     "JSON",
     "無法取消",
     "新加坡",
+    "存取紀錄",
+    "隨時關閉",
+    "在你開啟分享後，讓你綁定的教練查看你的資料以提供指導",
     "教練申請：你填的姓名、任教場館與簡介，僅供管理員審核",
   ])("mentions %s", (text) => {
     expect(pages["privacy.html"]).toContain(text);
+  });
+
+  it("no longer says training data is never shared with a coach", () => {
+    expect(pages["privacy.html"]).not.toContain("不會分享給教練");
   });
 });

@@ -150,6 +150,9 @@ export function Profile({
 }: ProfileProps) {
   const [step, setStep] = useState<Step>("loading");
   const [form, setForm] = useState<Form>(EMPTY_FORM);
+  const [goalNote, setGoalNote] = useState("");
+  // The note as the server has it, to tell whether it needs saving.
+  const [savedNote, setSavedNote] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [hasProfile, setHasProfile] = useState(false);
   const [savedTargets, setSavedTargets] = useState<Targets | null>(null);
@@ -171,8 +174,10 @@ export function Profile({
       .then((res) => {
         if (!live) return;
         if (res.profile) {
-          const { targetsOverridden, ...input } = res.profile;
+          const { targetsOverridden, goalNote, ...input } = res.profile;
           setForm(formFrom(input));
+          setGoalNote(goalNote ?? "");
+          setSavedNote(goalNote ?? "");
           setHasProfile(true);
           setKeepOverride(targetsOverridden && res.targets !== null);
           setSavedTargets(res.targets);
@@ -221,20 +226,45 @@ export function Profile({
     if (bad.length === 0) setStep(2);
   }
 
+  const note = goalNote.trim();
+
+  /** `PUT /profile` recalculates the targets and also stores the note. */
+  async function saveProfile(): Promise<boolean> {
+    const res = await request<ProfileResponse>("/profile", {
+      ...inputFrom(form),
+      goalNote: note || null,
+    });
+    if (res) setSavedNote(note);
+    return res !== null;
+  }
+
+  /** Saves a changed note on its own, leaving manual targets alone. */
+  async function saveNote(): Promise<boolean> {
+    if (note === savedNote) return true;
+    const res = await request<ProfileResponse>(
+      "/profile/goal-note",
+      { goalNote: note || null },
+      "訓練目標格式有誤，請修改後再試。",
+    );
+    if (res) setSavedNote(note);
+    return res !== null;
+  }
+
   async function saveGoal() {
-    const res = await request<ProfileResponse>("/profile", inputFrom(form));
-    if (res) setStep("done");
+    if (await saveProfile()) setStep("done");
+  }
+
+  async function keepTargets() {
+    if (await saveNote()) setStep("done");
   }
 
   async function saveManual() {
     const { targets } = parseManual(manual);
     if (!targets) return;
-    if (!hasProfile) {
-      const created = await request<ProfileResponse>(
-        "/profile",
-        inputFrom(form),
-      );
-      if (!created) return;
+    if (hasProfile) {
+      if (!(await saveNote())) return;
+    } else {
+      if (!(await saveProfile())) return;
       setHasProfile(true);
     }
     const res = await request<ProfileResponse>(
@@ -391,6 +421,21 @@ export function Profile({
             </>
           )}
         </div>
+        <div className="field">
+          <label htmlFor="goal-note">訓練目標（選填）</label>
+          <textarea
+            id="goal-note"
+            rows={3}
+            maxLength={200}
+            placeholder="例如：三個月後深蹲 100 公斤"
+            aria-describedby="goal-note-help"
+            value={goalNote}
+            onChange={(e) => setGoalNote(e.target.value)}
+          />
+          <div id="goal-note-help" className="field-help muted">
+            <span>不影響熱量計算</span> <span>{goalNote.length}/200</span>
+          </div>
+        </div>
         {saveError && (
           <p className="error-text" role="alert">
             {saveError}
@@ -401,7 +446,7 @@ export function Profile({
             <button
               type="button"
               disabled={saving}
-              onClick={() => setStep("done")}
+              onClick={() => void keepTargets()}
             >
               保留目前目標
             </button>

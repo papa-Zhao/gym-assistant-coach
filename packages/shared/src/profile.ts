@@ -1,7 +1,12 @@
 import type { ProfileInput, Targets } from "./targets";
 
 export interface ProfileResponse {
-  profile: (ProfileInput & { targetsOverridden: boolean }) | null;
+  profile:
+    | (ProfileInput & {
+        targetsOverridden: boolean;
+        goalNote: string | null;
+      })
+    | null;
   targets: Targets | null;
   floorKcal: number | null;
   belowFloor: boolean;

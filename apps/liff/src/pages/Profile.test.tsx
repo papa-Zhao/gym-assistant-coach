@@ -21,10 +21,14 @@ const INPUT: ProfileInput = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
-function responseFor(input: ProfileInput, overridden = false): ProfileResponse {
+function responseFor(
+  input: ProfileInput,
+  overridden = false,
+  goalNote: string | null = null,
+): ProfileResponse {
   const calc = calcTargets(input, TODAY);
   return {
-    profile: { ...input, targetsOverridden: overridden },
+    profile: { ...input, goalNote, targetsOverridden: overridden },
     targets: calc.targets,
     floorKcal: calc.floorKcal,
     belowFloor: false,
@@ -43,6 +47,8 @@ type Call = { method: string; path: string; body: unknown };
 describe("Profile", () => {
   let calls: Call[];
   let current: ProfileResponse;
+  /** PUT paths that answer 500. */
+  let failing: Set<string>;
   const onClose = vi.fn();
   const onFatal = vi.fn();
 
@@ -51,15 +57,35 @@ describe("Profile", () => {
     onClose.mockClear();
     onFatal.mockClear();
     current = EMPTY;
+    failing = new Set();
     const fetchImpl = async (url: string, init?: RequestInit) => {
       const path = url.replace("https://api.test", "");
       const method = init?.method ?? "GET";
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ method, path, body });
+      if (method === "PUT" && failing.has(path))
+        return json({ error: "internal" }, 500);
       if (method === "PUT" && path === "/profile") {
-        current = responseFor(body as ProfileInput);
+        const { goalNote, ...input } = body as ProfileInput & {
+          goalNote?: string | null;
+        };
+        const kept = current.profile?.goalNote ?? null;
+        current = responseFor(
+          input,
+          false,
+          goalNote === undefined ? kept : goalNote,
+        );
       } else if (method === "PUT" && path === "/profile/targets") {
-        current = { ...current, targets: body };
+        current = {
+          ...current,
+          profile: { ...current.profile!, targetsOverridden: true },
+          targets: body,
+        };
+      } else if (method === "PUT" && path === "/profile/goal-note") {
+        current = {
+          ...current,
+          profile: { ...current.profile!, goalNote: body.goalNote },
+        };
       }
       return json(current);
     };
@@ -137,7 +163,7 @@ describe("Profile", () => {
     expect(put).toEqual({
       method: "PUT",
       path: "/profile",
-      body: { ...INPUT, goal: "bulk" },
+      body: { ...INPUT, goal: "bulk", goalNote: null },
     });
     fireEvent.click(screen.getByRole("button", { name: "回到聊天室" }));
     expect(onClose).toHaveBeenCalledOnce();
@@ -255,7 +281,7 @@ describe("Profile", () => {
       ).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "保留目前目標" }));
       expect(
-        screen.getByText("完成！回到聊天室按「今日總覽」看看。"),
+        await screen.findByText("完成！回到聊天室按「今日總覽」看看。"),
       ).toBeInTheDocument();
       expect(calls.filter((c) => c.method === "PUT")).toEqual([]);
     });
@@ -273,7 +299,13 @@ describe("Profile", () => {
         await screen.findByText("完成！回到聊天室按「今日總覽」看看。"),
       ).toBeInTheDocument();
       const puts = calls.filter((c) => c.method === "PUT");
-      expect(puts).toEqual([{ method: "PUT", path: "/profile", body: INPUT }]);
+      expect(puts).toEqual([
+        {
+          method: "PUT",
+          path: "/profile",
+          body: { ...INPUT, goalNote: null },
+        },
+      ]);
     });
 
     it("prefills manual with saved targets", async () => {
@@ -296,6 +328,185 @@ describe("Profile", () => {
       expect(
         screen.getByRole("button", { name: "就用這個目標" }),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("goal note", () => {
+    const SAVED = { kcal: 2222, proteinG: 111, carbG: 0, fatG: 66 };
+    const DONE = "完成！回到聊天室按「今日總覽」看看。";
+    const NOTE = "三個月後深蹲 100 公斤";
+    const field = () => screen.getByLabelText("訓練目標（選填）");
+    const type = (value: string) =>
+      fireEvent.change(field(), { target: { value } });
+    const click = (name: string | RegExp) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const puts = () => calls.filter((c) => c.method === "PUT");
+    const notePut = (goalNote: string | null) => ({
+      method: "PUT",
+      path: "/profile/goal-note",
+      body: { goalNote },
+    });
+    const profilePut = (goalNote: string | null) => ({
+      method: "PUT",
+      path: "/profile",
+      body: { ...INPUT, goalNote },
+    });
+
+    const withProfile = (overridden: boolean, note: string | null) => {
+      current = responseFor(INPUT, overridden, note);
+      if (overridden) current = { ...current, targets: SAVED };
+    };
+    async function open() {
+      renderProfile();
+      await screen.findByText("步驟 2／2");
+    }
+    async function openNew() {
+      renderProfile();
+      await fillStepOne();
+      click("下一步");
+    }
+
+    it("has a labelled, limited field with help and a counter", async () => {
+      await openNew();
+      expect(field()).toHaveAttribute("maxlength", "200");
+      expect(field()).toHaveAttribute(
+        "placeholder",
+        "例如：三個月後深蹲 100 公斤",
+      );
+      expect(field()).toHaveAccessibleDescription("不影響熱量計算 0/200");
+      type("深蹲");
+      expect(field()).toHaveAccessibleDescription("不影響熱量計算 2/200");
+    });
+
+    it("就用這個目標 sends the trimmed note with the profile", async () => {
+      await openNew();
+      type(`  ${NOTE} `);
+      click("就用這個目標");
+      await screen.findByText(DONE);
+      expect(puts()).toEqual([profilePut(NOTE)]);
+    });
+
+    it("prefills the stored note and clearing it sends null", async () => {
+      withProfile(false, NOTE);
+      await open();
+      expect(field()).toHaveValue(NOTE);
+      type("");
+      click("就用這個目標");
+      await screen.findByText(DONE);
+      expect(puts()).toEqual([profilePut(null)]);
+      expect(current.profile?.goalNote).toBeNull();
+    });
+
+    it("改回計算值 sends the note with the profile", async () => {
+      withProfile(true, null);
+      await open();
+      type(NOTE);
+      click(/改回計算值/);
+      await screen.findByText(DONE);
+      expect(puts()).toEqual([profilePut(NOTE)]);
+    });
+
+    it("保留目前目標 saves a changed note and keeps manual targets", async () => {
+      withProfile(true, "舊目標");
+      await open();
+      type(NOTE);
+      click("保留目前目標");
+      await screen.findByText(DONE);
+      expect(puts()).toEqual([notePut(NOTE)]);
+      expect(current.targets).toEqual(SAVED);
+      expect(current.profile?.targetsOverridden).toBe(true);
+    });
+
+    it("保留目前目標 clears the note", async () => {
+      withProfile(true, NOTE);
+      await open();
+      type("  ");
+      click("保留目前目標");
+      await screen.findByText(DONE);
+      expect(puts()).toEqual([notePut(null)]);
+      expect(current.targets).toEqual(SAVED);
+    });
+
+    it("保留目前目標 sends nothing when the note is unchanged", async () => {
+      withProfile(true, NOTE);
+      await open();
+      type(`${NOTE} `);
+      click("保留目前目標");
+      await screen.findByText(DONE);
+      expect(puts()).toEqual([]);
+    });
+
+    it("保留目前目標 stays on the page when saving the note fails", async () => {
+      withProfile(true, null);
+      failing.add("/profile/goal-note");
+      await open();
+      type(NOTE);
+      click("保留目前目標");
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "儲存失敗，請稍後再試。",
+      );
+      expect(screen.queryByText(DONE)).not.toBeInTheDocument();
+      expect(field()).toHaveValue(NOTE);
+
+      failing.clear();
+      click("保留目前目標");
+      await screen.findByText(DONE);
+      expect(current.profile?.goalNote).toBe(NOTE);
+      expect(current.targets).toEqual(SAVED);
+    });
+
+    it("儲存調整 on an existing profile saves note and targets", async () => {
+      withProfile(true, null);
+      await open();
+      type(NOTE);
+      click("手動調整數字");
+      click("儲存調整");
+      await screen.findByText(DONE);
+      expect(puts()).toEqual([
+        notePut(NOTE),
+        { method: "PUT", path: "/profile/targets", body: SAVED },
+      ]);
+      expect(current.targets).toEqual(SAVED);
+      expect(current.profile?.goalNote).toBe(NOTE);
+    });
+
+    it("儲存調整 with an unchanged note sends only the targets", async () => {
+      withProfile(true, NOTE);
+      await open();
+      click("手動調整數字");
+      click("儲存調整");
+      await screen.findByText(DONE);
+      expect(puts().map((c) => c.path)).toEqual(["/profile/targets"]);
+      expect(current.profile?.goalNote).toBe(NOTE);
+    });
+
+    it("儲存調整 stops when saving the note fails", async () => {
+      withProfile(true, null);
+      failing.add("/profile/goal-note");
+      await open();
+      type(NOTE);
+      click("手動調整數字");
+      click("儲存調整");
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "儲存失敗，請稍後再試。",
+      );
+      expect(screen.queryByText(DONE)).not.toBeInTheDocument();
+      expect(puts().map((c) => c.path)).toEqual(["/profile/goal-note"]);
+    });
+
+    it("儲存調整 on a new profile sends the note with the profile", async () => {
+      await openNew();
+      type(NOTE);
+      click("手動調整數字");
+      click("儲存調整");
+      await screen.findByText(DONE);
+      expect(puts().map((c) => c.path)).toEqual([
+        "/profile",
+        "/profile/targets",
+      ]);
+      expect(puts()[0]).toEqual(profilePut(NOTE));
+      expect(current.profile?.goalNote).toBe(NOTE);
+      expect(current.profile?.targetsOverridden).toBe(true);
     });
   });
 

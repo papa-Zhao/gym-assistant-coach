@@ -39,6 +39,7 @@ describe("profile repo", () => {
     const p = await getProfile(db, userId);
     expect(p).toEqual({
       ...input,
+      goalNote: null,
       targetsOverridden: false,
       targets: calcTargets(input, "2026-10-19").targets,
     });
