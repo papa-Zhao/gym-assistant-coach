@@ -155,20 +155,39 @@ async function loadMeal(db: Db, row: MealRow | undefined): Promise<Meal> {
   return one((await loadMeals(db, [one(row)]))[0]);
 }
 
+/**
+ * One day's meal rows in day-view order: meal type, then created_at. Shared by
+ * the student's own day view and the coach's read of confirmed meals.
+ */
+export async function dayMealRows(
+  db: Db,
+  userId: string,
+  date: string,
+  opts: { confirmedOnly: boolean },
+): Promise<MealRow[]> {
+  const rows = await db
+    .select()
+    .from(meals)
+    .where(
+      and(
+        eq(meals.userId, userId),
+        eq(meals.eatenOn, date),
+        opts.confirmedOnly ? eq(meals.status, "confirmed") : undefined,
+      ),
+    )
+    .orderBy(asc(meals.createdAt));
+  const typeOrder = (r: MealRow) => MEAL_TYPES.indexOf(r.mealType as MealType);
+  // Array.sort is stable, so created_at order survives within a meal type.
+  return rows.sort((a, b) => typeOrder(a) - typeOrder(b));
+}
+
 export async function listDayMeals(
   db: Db,
   userId: string,
   date: string,
   now: Date,
 ): Promise<DayMeals> {
-  const rows = await db
-    .select()
-    .from(meals)
-    .where(and(eq(meals.userId, userId), eq(meals.eatenOn, date)))
-    .orderBy(asc(meals.createdAt));
-  const typeOrder = (r: MealRow) => MEAL_TYPES.indexOf(r.mealType as MealType);
-  // Array.sort is stable, so created_at order survives within a meal type.
-  rows.sort((a, b) => typeOrder(a) - typeOrder(b));
+  const rows = await dayMealRows(db, userId, date, { confirmedOnly: false });
   const list = await loadMeals(db, rows);
   const createdAt = new Map(rows.map((r) => [r.id, r.createdAt]));
   const cutoff = now.getTime() - DRAFT_WINDOW_MS;

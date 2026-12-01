@@ -144,6 +144,13 @@ describe("student data repo", () => {
     expect(r.consumed.kcal).toBe(200);
   });
 
+  it("orders meals by type, not insertion order", async () => {
+    const lunch = await meal("confirmed", "lunch");
+    const breakfast = await meal("confirmed", "breakfast");
+    const r = await listConfirmedMeals(t.db, S, DAY, NOW);
+    expect(r.meals.map((m) => m.id)).toEqual([breakfast, lunch]);
+  });
+
   it("expired photo is left out", async () => {
     const a = await meal("confirmed", "breakfast");
     const b = await meal("confirmed", "lunch");

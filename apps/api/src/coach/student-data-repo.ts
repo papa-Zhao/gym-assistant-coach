@@ -1,19 +1,7 @@
-import {
-  MEAL_TYPES,
-  sumNutrition,
-  type Meal,
-  type MealType,
-  type Nutrition,
-} from "@gac/shared";
-import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import {
-  coachStudents,
-  dataAccessLog,
-  mealPhotos,
-  meals,
-  users,
-} from "../db/schema";
-import { loadMeals } from "../meals/repo";
+import { sumNutrition, type Meal, type Nutrition } from "@gac/shared";
+import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { coachStudents, dataAccessLog, mealPhotos, users } from "../db/schema";
+import { dayMealRows, loadMeals } from "../meals/repo";
 import type { Db } from "../users/repo";
 import { activeGrant } from "./data-share-repo";
 import { FALLBACK_NAME } from "./repo";
@@ -76,20 +64,9 @@ export async function listConfirmedMeals(
   meals: (Meal & { photoKey: string | null })[];
   consumed: Nutrition;
 }> {
-  const rows = await db
-    .select()
-    .from(meals)
-    .where(
-      and(
-        eq(meals.userId, studentUserId),
-        eq(meals.eatenOn, date),
-        eq(meals.status, "confirmed"),
-      ),
-    )
-    .orderBy(asc(meals.createdAt));
-  const typeOrder = (t: string) => MEAL_TYPES.indexOf(t as MealType);
-  // Stable sort keeps created_at order within a meal type.
-  rows.sort((a, b) => typeOrder(a.mealType) - typeOrder(b.mealType));
+  const rows = await dayMealRows(db, studentUserId, date, {
+    confirmedOnly: true,
+  });
   const list = await loadMeals(db, rows);
   const photoKeys = new Map<string, string>();
   if (rows.length > 0) {
