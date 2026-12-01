@@ -211,7 +211,7 @@
 
 ## 狀態
 
-實作完成（分支 `pr16-1-data-share`），尚未開 PR、尚未部署。
+實作完成（分支 `pr16-1-data-share`），已合併 `origin/main`（含 PR 15 教練申請，PR #44），尚未開 PR、尚未部署。Migration 已改為 `0020_data_share`。
 
 ## 交接備註
 
@@ -224,8 +224,8 @@
 
 合併前要確認：
 
-- `CONSENT_VERSION` 目前是 `2026-12-01`。合併日較晚就要改四處（`auth.ts`、`settings.py`、`privacy.html`、`terms.html`）。
-- PR 15（教練申請）也可能用 migration `0019`、改 `privacy.html` 與 `users/export.ts`。後合併的一方改號並解衝突。
+- `CONSENT_VERSION` 目前是 `2026-12-01`，四處一致。合併日較晚就要改四處（`auth.ts`、`settings.py`、`privacy.html`、`terms.html`）。PR 15 沒有升版（`main` 仍是 `2026-10-30`），所以本 PR 升版後，使用者重新同意時會一併看到 PR 15 新增的「教練申請」條目。
+- PR 15 已合併：它用了 migration `0019_coach_application`，本 PR 改為 `0020_data_share`（在 `main` 的 schema 上重新產生，SQL 與原本相同、只新增）。`privacy.html`、`users/export.ts`、匯出型別與測試已保留兩邊內容。
 - 隱私權政策「使用目的」沒有列出分享給教練；也沒說教練刪帳號後，學員紀錄仍保留教練名稱。
 
 已知但沒處理：
