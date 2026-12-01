@@ -4,12 +4,13 @@ import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
 import { endMs, startMs } from "./availability-repo";
+import { revokeInTx } from "./data-share-repo";
 
 export type { UserRole };
 
 const INVITE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const INVITE_LENGTH = 10;
-const FALLBACK_NAME = "LINE 使用者";
+export const FALLBACK_NAME = "LINE 使用者";
 
 /** 10 chars from an alphabet without look-alikes (0/O, 1/I/L). */
 export function newInviteCode(): string {
@@ -150,9 +151,10 @@ export function toCancelled(
 }
 
 /**
- * Ends the active link and cancels pending bookings between the pair. Returns
- * null when there was no active link, else the withdrawn invites that were
- * still live; stale pendings are cancelled too but not listed (no push).
+ * Ends the active link, revoking any data share, and cancels pending bookings
+ * between the pair. Returns null when there was no active link, else the
+ * withdrawn invites that were still live; stale pendings are cancelled too but
+ * not listed (no push).
  */
 export async function unlinkInTx(
   tx: Tx,
@@ -160,6 +162,8 @@ export async function unlinkInTx(
   studentUserId: string,
   now: Date,
 ): Promise<CancelledBooking[] | null> {
+  // Before the link ends: only a live link can hold an active grant.
+  await revokeInTx(tx, coachUserId, studentUserId, now);
   const ended = await tx
     .update(coachStudents)
     .set({ unlinkedAt: now })
@@ -326,7 +330,13 @@ export async function joinCoach(
         })
         .onConflictDoUpdate({
           target: [coachStudents.coachUserId, coachStudents.studentUserId],
-          set: { linkedAt: now, unlinkedAt: sql`null` },
+          // Consent never carries over: the student must grant it again.
+          set: {
+            linkedAt: now,
+            unlinkedAt: sql`null`,
+            dataShareGrantedAt: sql`null`,
+            dataShareRevokedAt: sql`null`,
+          },
         });
       return { result: "linked" as const, withdrawn };
     });
