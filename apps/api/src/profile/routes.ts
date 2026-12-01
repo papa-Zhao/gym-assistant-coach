@@ -9,7 +9,7 @@ import {
   type ProfileResponse,
   type Targets,
 } from "@gac/shared";
-import type { FastifyPluginAsync, FastifyRequest } from "fastify";
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import { apiErrorHandler, bearerAuth } from "../http.js";
 import type { AppDeps } from "../deps.js";
 import { verifyActiveSession } from "../auth/session";
@@ -17,9 +17,17 @@ import {
   getProfile,
   overrideTargets,
   saveProfile,
+  setGoalNote,
   type ProfileSaveInput,
   type StoredProfile,
 } from "./repo";
+
+// Postgres text cannot hold U+0000, so it is refused here rather than as a 500.
+const goalNoteSchema = {
+  type: ["string", "null"],
+  maxLength: 200,
+  pattern: "^[^\\u0000]*$",
+} as const;
 
 const profileSchema = {
   body: {
@@ -42,7 +50,7 @@ const profileSchema = {
         enum: ["sedentary", "light", "moderate", "active", "very_active"],
       },
       goal: { enum: ["cut", "maintain", "bulk"] },
-      goalNote: { type: ["string", "null"], maxLength: 200 },
+      goalNote: goalNoteSchema,
     },
   },
 } as const;
@@ -71,10 +79,31 @@ const targetsSchema = {
   },
 } as const;
 
+const goalNoteOnlySchema = {
+  body: {
+    type: "object",
+    required: ["goalNote"],
+    additionalProperties: false,
+    properties: { goalNote: goalNoteSchema },
+  },
+} as const;
+
 /** Runs before validation so that `maxLength` applies to the trimmed note. */
 async function trimGoalNote(req: FastifyRequest) {
   const body = req.body as { goalNote?: unknown } | null | undefined;
   if (typeof body?.goalNote === "string") body.goalNote = body.goalNote.trim();
+}
+
+/**
+ * Runs before validation, which would otherwise coerce a number or a boolean
+ * into the stored note.
+ */
+async function strictGoalNote(req: FastifyRequest, reply: FastifyReply) {
+  const note = (req.body as { goalNote?: unknown } | null | undefined)
+    ?.goalNote;
+  if (note !== undefined && note !== null && typeof note !== "string") {
+    return reply.code(400).send({ error: "bad_request" } satisfies ApiError);
+  }
 }
 
 declare module "fastify" {
@@ -145,6 +174,24 @@ export const profileRoutes =
         const userId = req.profileUserId as string;
         await saveProfile(db, userId, req.body, today);
         return toResponse(await getProfile(db, userId), today);
+      },
+    );
+
+    app.put<{ Body: { goalNote: string | null } }>(
+      "/profile/goal-note",
+      {
+        onRequest: authenticate,
+        preValidation: [strictGoalNote, trimGoalNote],
+        schema: goalNoteOnlySchema,
+      },
+      async (req, reply) => {
+        const userId = req.profileUserId as string;
+        if (!(await setGoalNote(db, userId, req.body.goalNote))) {
+          return reply
+            .code(404)
+            .send({ error: "not_found" } satisfies ApiError);
+        }
+        return toResponse(await getProfile(db, userId), taipeiDate(now()));
       },
     );
 

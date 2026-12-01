@@ -118,3 +118,20 @@ export async function overrideTargets(
     })
     .where(eq(userProfiles.userId, userId));
 }
+
+/**
+ * Writes the note alone: targets, the override flag and weight rows stay as
+ * they are. Resolves `false` when the user has no profile.
+ */
+export async function setGoalNote(
+  db: Db,
+  userId: string,
+  goalNote: string | null,
+): Promise<boolean> {
+  const rows = await db
+    .update(userProfiles)
+    .set({ goalNote: goalNote?.trim() || null, updatedAt: new Date() })
+    .where(eq(userProfiles.userId, userId))
+    .returning({ userId: userProfiles.userId });
+  return rows.length > 0;
+}
