@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { login, type LiffLike } from "./auth";
+import { CONSENT_VERSION } from "@gac/shared";
+import { acceptConsent, login, type LiffLike } from "./auth";
 
 function fakeLiff(overrides: Partial<LiffLike> = {}): LiffLike {
   return {
@@ -23,7 +24,10 @@ describe("login", () => {
     const fetchImpl = vi.fn();
     const state = await login({ ...base, liff, fetchImpl });
     expect(liff.init).toHaveBeenCalledWith({ liffId: "liff-1" });
-    expect(liff.login).toHaveBeenCalledOnce();
+    // Back to the same page and query (e.g. /join?code=…) after logging in.
+    expect(liff.login).toHaveBeenCalledWith({
+      redirectUri: window.location.href,
+    });
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(state).toEqual({ kind: "loading" });
   });
@@ -77,5 +81,55 @@ describe("login", () => {
       kind: "error",
     });
     expect(liff.init).not.toHaveBeenCalled();
+  });
+});
+
+describe("acceptConsent", () => {
+  it("posts the current version with the id token and returns ready", async () => {
+    const fetchImpl = vi.fn(() =>
+      json(200, { accessToken: "a", expiresIn: 3600, displayName: "小明" }),
+    );
+    const res = await acceptConsent({
+      liff: fakeLiff(),
+      apiUrl: "https://api.test",
+      fetchImpl,
+    });
+    expect(res).toEqual({ kind: "ready", displayName: "小明" });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://api.test/auth/liff/consent",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          idToken: "id-token",
+          version: CONSENT_VERSION,
+        }),
+      }),
+    );
+  });
+
+  it("maps 409 to stale", async () => {
+    const fetchImpl = vi.fn(() => json(409, { error: "conflict" }));
+    expect(
+      await acceptConsent({ liff: fakeLiff(), apiUrl: "x", fetchImpl }),
+    ).toEqual({ kind: "stale" });
+  });
+
+  it("maps other failures to failed", async () => {
+    const f500 = vi.fn(() => json(500, { error: "internal" }));
+    expect(
+      await acceptConsent({ liff: fakeLiff(), apiUrl: "x", fetchImpl: f500 }),
+    ).toEqual({ kind: "failed" });
+    const offline = vi.fn(() => Promise.reject(new TypeError("offline")));
+    expect(
+      await acceptConsent({
+        liff: fakeLiff(),
+        apiUrl: "x",
+        fetchImpl: offline,
+      }),
+    ).toEqual({ kind: "failed" });
+    const noToken = fakeLiff({ getIDToken: vi.fn().mockReturnValue(null) });
+    expect(
+      await acceptConsent({ liff: noToken, apiUrl: "x", fetchImpl: f500 }),
+    ).toEqual({ kind: "failed" });
   });
 });

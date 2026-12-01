@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import liff from "@line/liff";
 import { App } from "./App";
 import { configureApi } from "./api";
-import { login, type AuthState } from "./auth";
+import { acceptConsent, login, type AuthState } from "./auth";
 import { themeCss } from "./theme";
 import { taipeiDate } from "@gac/shared";
 
@@ -36,6 +36,11 @@ function Root() {
       today={taipeiDate(new Date())}
       liffId={liffId}
       onClose={() => liff.closeWindow()}
+      onConsent={async () => {
+        const res = await acceptConsent({ liff, apiUrl });
+        if (res.kind === "ready") setState(res);
+        return res;
+      }}
     />
   );
 }

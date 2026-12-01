@@ -32,6 +32,29 @@ export async function syncUser(
   return { userId: row.id, consented: await hasCurrentConsent(db, row.id) };
 }
 
+/**
+ * Records consent given in LIFF. Unlike `syncUser` this never touches an
+ * existing row's status: accepting the terms in LIFF is not following the bot,
+ * so an `unfollowed` user stays `unfollowed`. A user the api has never seen
+ * (opened an invite link before adding the bot) is created as `active`.
+ */
+export async function consentFromLiff(
+  db: Db,
+  lineUserId: string,
+  displayName: string | null,
+): Promise<string> {
+  return db.transaction(async (tx) => {
+    await tx
+      .insert(users)
+      .values({ lineUserId, displayName, status: "active" })
+      .onConflictDoNothing({ target: users.lineUserId });
+    await recordConsent(tx, lineUserId, CONSENT_VERSION);
+    const user = await findByLineUserId(tx, lineUserId);
+    if (!user) throw new Error("consentFromLiff: user missing after insert");
+    return user.id;
+  });
+}
+
 export async function recordConsent(
   db: Db,
   lineUserId: string,

@@ -1,11 +1,12 @@
 import { useCallback, useState } from "react";
 import { failureMessage } from "./api";
-import type { AuthState } from "./auth";
+import type { AuthState, ConsentResult } from "./auth";
 import { route } from "./router";
 import { Splash } from "./components/Splash";
 import { AdminApplications } from "./pages/AdminApplications";
 import { Apply } from "./pages/Apply";
 import { BodyMetrics } from "./pages/BodyMetrics";
+import { Consent } from "./pages/Consent";
 import { Profile } from "./pages/Profile";
 import { Records } from "./pages/Records";
 import { Join } from "./pages/Join";
@@ -26,6 +27,8 @@ interface AppProps {
   /** LIFF id, used to build invite links. */
   liffId?: string;
   onClose: () => void;
+  /** Records consent from the consent page; `ready` swaps in the page. */
+  onConsent?: () => Promise<ConsentResult>;
 }
 
 export function App({
@@ -35,6 +38,7 @@ export function App({
   today,
   liffId = "",
   onClose,
+  onConsent = async () => ({ kind: "failed" }),
 }: AppProps) {
   // `failure` holds the error a page gave up on (null until then).
   const [failure, setFailure] = useState<{ err: unknown } | null>(null);
@@ -97,20 +101,7 @@ export function App({
       }
       break;
     case "consent_required":
-      return (
-        <main>
-          <section className="card">
-            <h1>還差一步</h1>
-            <p>
-              請回到 LINE 聊天室，按下「我已滿 18
-              歲，同意並開始」後再打開這個頁面。
-            </p>
-            <button type="button" onClick={onClose}>
-              回到聊天室
-            </button>
-          </section>
-        </main>
-      );
+      return <Consent onAccept={onConsent} />;
     case "error":
       return (
         <main>

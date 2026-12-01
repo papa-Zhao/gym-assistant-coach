@@ -1,4 +1,8 @@
-import type { ApiError, LiffAuthResponse } from "@gac/shared";
+import {
+  CONSENT_VERSION,
+  type ApiError,
+  type LiffAuthResponse,
+} from "@gac/shared";
 
 export type AuthState =
   | { kind: "loading" }
@@ -10,7 +14,7 @@ export type AuthState =
 export interface LiffLike {
   init(config: { liffId: string }): Promise<void>;
   isLoggedIn(): boolean;
-  login(): void;
+  login(config?: { redirectUri?: string }): void;
   getIDToken(): string | null;
   closeWindow(): void;
 }
@@ -36,7 +40,9 @@ export async function login(deps: LoginDeps): Promise<AuthState> {
   try {
     await liff.init({ liffId });
     if (!liff.isLoggedIn()) {
-      liff.login();
+      // Without a redirectUri LIFF returns to the endpoint URL and the
+      // path and query (e.g. an invite code) are lost.
+      liff.login({ redirectUri: window.location.href });
       return { kind: "loading" };
     }
     const idToken = liff.getIDToken();
@@ -54,10 +60,45 @@ export async function login(deps: LoginDeps): Promise<AuthState> {
         : { kind: "error" };
     }
     if (!res.ok) return { kind: "error" };
-    const data = (await res.json()) as LiffAuthResponse;
-    accessToken = data.accessToken;
-    return { kind: "ready", displayName: data.displayName };
+    return ready((await res.json()) as LiffAuthResponse);
   } catch {
     return { kind: "error" };
+  }
+}
+
+function ready(data: LiffAuthResponse): Extract<AuthState, { kind: "ready" }> {
+  accessToken = data.accessToken;
+  return { kind: "ready", displayName: data.displayName };
+}
+
+export type ConsentResult =
+  | Extract<AuthState, { kind: "ready" }>
+  /** The page showed an older version than the api's: reload it. */
+  | { kind: "stale" }
+  | { kind: "failed" };
+
+interface ConsentDeps {
+  /** Already initialised and logged in (login returned consent_required). */
+  liff: LiffLike;
+  apiUrl: string | undefined;
+  fetchImpl?: typeof fetch;
+}
+
+/** Records consent to the current version and starts a session. */
+export async function acceptConsent(deps: ConsentDeps): Promise<ConsentResult> {
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  try {
+    const idToken = deps.liff.getIDToken();
+    if (!idToken || !deps.apiUrl) return { kind: "failed" };
+    const res = await fetchImpl(`${deps.apiUrl}/auth/liff/consent`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken, version: CONSENT_VERSION }),
+    });
+    if (res.status === 409) return { kind: "stale" };
+    if (!res.ok) return { kind: "failed" };
+    return ready((await res.json()) as LiffAuthResponse);
+  } catch {
+    return { kind: "failed" };
   }
 }

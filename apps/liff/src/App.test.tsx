@@ -77,21 +77,21 @@ describe("App", () => {
     expect(screen.getByRole("heading", { name: "設定" })).toBeInTheDocument();
   });
 
-  it("asks for consent and closes the window", () => {
-    const onClose = vi.fn();
+  it("shows the consent page and records consent there", () => {
+    const onConsent = vi.fn().mockResolvedValue({ kind: "failed" });
     render(
       <App
         {...base}
-        onClose={onClose}
+        onConsent={onConsent}
         state={{ kind: "consent_required" }}
-        pathname="/profile"
+        pathname="/join"
+        search="?code=abc"
       />,
     );
-    expect(
-      screen.getByRole("heading", { name: "還差一步" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "回到聊天室" }));
-    expect(onClose).toHaveBeenCalledOnce();
+    fireEvent.click(
+      screen.getByRole("button", { name: "我已滿 18 歲，同意並開始" }),
+    );
+    expect(onConsent).toHaveBeenCalledOnce();
   });
 
   it("shows an error with a reload button", () => {
