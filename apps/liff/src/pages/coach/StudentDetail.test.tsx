@@ -1,0 +1,347 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  MUSCLE_GROUPS,
+  type CoachStudent,
+  type CoachStudentMealsDay,
+  type CoachStudentOverview,
+  type Exercise,
+  type MuscleGroup,
+  type WorkoutHistoryEntry,
+} from "@gac/shared";
+import { ApiHttpError } from "../../api";
+import {
+  getStudentMeals,
+  getStudentOverview,
+  getStudentWorkouts,
+} from "../../coachApi";
+import { meal } from "../meal/testData";
+import { StudentDetail } from "./StudentDetail";
+
+vi.mock("../../coachApi", () => ({
+  getStudentOverview: vi.fn(),
+  getStudentWorkouts: vi.fn(),
+  getStudentMeals: vi.fn(),
+}));
+
+const STUDENT: CoachStudent = {
+  userId: "u1",
+  displayName: "小明",
+  linkedAt: "2026-11-05T02:00:00Z",
+  dataShared: true,
+};
+
+const sets = (over: Partial<Record<MuscleGroup, number>>) =>
+  Object.fromEntries(MUSCLE_GROUPS.map((m) => [m, over[m] ?? 0])) as Record<
+    MuscleGroup,
+    number
+  >;
+
+const OVERVIEW: CoachStudentOverview = {
+  displayName: "小明",
+  profile: {
+    sex: "male",
+    age: 30,
+    heightCm: 175,
+    weightKg: 72.4,
+    activityLevel: "moderate",
+    goal: "cut",
+    goalNote: "三個月減 5 公斤",
+  },
+  targets: { kcal: 2000, proteinG: 140, carbG: 200, fatG: 60 },
+  metrics: {
+    from: "2026-11-02",
+    to: "2026-12-01",
+    points: [
+      { date: "2026-11-20", weightKg: 73, bodyFatPct: null, waistCm: null },
+      { date: "2026-12-01", weightKg: 72.4, bodyFatPct: null, waistCm: null },
+    ],
+  },
+  week: {
+    from: "2026-11-30",
+    to: "2026-12-06",
+    sessions: 3,
+    setsByMuscle: sets({ chest: 6, back: 4 }),
+    cardioMinutes: 40,
+  },
+  lastWorkoutOn: "2026-11-30",
+  lastMealOn: "2026-12-01",
+};
+
+const ENTRY: WorkoutHistoryEntry = {
+  id: "w1",
+  date: "2026-11-30",
+  endedAt: "2026-11-30T10:00:00.000Z",
+  templateName: "推日",
+  items: [
+    {
+      exercise: { id: "e1", nameZh: "臥推", kind: "strength" } as Exercise,
+      sets: [{ setIndex: 1, weightKg: 60, reps: 8, completedAt: "x" }],
+    },
+  ],
+};
+
+const MEALS: CoachStudentMealsDay = {
+  date: "2026-12-01",
+  meals: [{ ...meal({ eatenOn: "2026-12-01" }), photoUrl: null }],
+  consumed: { kcal: 234, proteinG: 4.9, carbG: 50.8, fatG: 0.5 },
+};
+
+describe("StudentDetail", () => {
+  const onBack = vi.fn();
+  const onGone = vi.fn();
+  const onRemove = vi.fn();
+  const onFatal = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 2026-12-01 12:00 in Taipei.
+    vi.setSystemTime(new Date("2026-12-01T04:00:00Z"));
+    for (const fn of [
+      getStudentOverview,
+      getStudentWorkouts,
+      getStudentMeals,
+      onBack,
+      onGone,
+      onRemove,
+      onFatal,
+    ])
+      vi.mocked(fn).mockReset();
+    vi.mocked(getStudentOverview).mockResolvedValue(OVERVIEW);
+    vi.mocked(getStudentWorkouts).mockResolvedValue({
+      entries: [ENTRY],
+      nextBefore: null,
+    });
+    vi.mocked(getStudentMeals).mockResolvedValue(MEALS);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const renderDetail = (student: CoachStudent = STUDENT) =>
+    render(
+      <StudentDetail
+        student={student}
+        onBack={onBack}
+        onGone={onGone}
+        onRemove={onRemove}
+        onFatal={onFatal}
+      />,
+    );
+
+  const openTab = async (name: string) =>
+    fireEvent.click(await screen.findByRole("tab", { name }));
+
+  it("shows the overview by default", async () => {
+    renderDetail();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "小明" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("三個月減 5 公斤")).toBeInTheDocument();
+    expect(getStudentOverview).toHaveBeenCalledWith("u1", 30);
+    expect(screen.getByText("30 歲")).toBeInTheDocument();
+    expect(screen.getByText("175 cm")).toBeInTheDocument();
+    expect(screen.getByText("減脂")).toBeInTheDocument();
+    expect(
+      screen.getByText("最近訓練 11/30・最近記錄飲食 12/1"),
+    ).toBeInTheDocument();
+    const week = screen.getByRole("region", { name: "本週訓練" });
+    expect(within(week).getByText("3")).toBeInTheDocument();
+    expect(within(week).getByText("胸 6 組・背 4 組")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "概況" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tablist")).toBeInTheDocument();
+  });
+
+  it("refetches the overview for another range", async () => {
+    renderDetail();
+    await screen.findByText("三個月減 5 公斤");
+    fireEvent.click(screen.getByRole("button", { name: "7 天" }));
+    await waitFor(() =>
+      expect(getStudentOverview).toHaveBeenLastCalledWith("u1", 7),
+    );
+  });
+
+  it("shows — for a missing last activity date", async () => {
+    vi.mocked(getStudentOverview).mockResolvedValue({
+      ...OVERVIEW,
+      lastWorkoutOn: null,
+    });
+    renderDetail();
+    expect(
+      await screen.findByText("最近訓練 —・最近記錄飲食 12/1"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows one card when the profile is missing and no chart without points", async () => {
+    vi.mocked(getStudentOverview).mockResolvedValue({
+      ...OVERVIEW,
+      profile: null,
+      targets: null,
+      metrics: { from: "2026-11-02", to: "2026-12-01", points: [] },
+    });
+    renderDetail();
+    expect(await screen.findByText("學員還沒填個人檔案")).toBeInTheDocument();
+    expect(screen.getByText("還沒有記錄")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /趨勢/ })).toBeNull();
+  });
+
+  it("lists workouts and loads more with before", async () => {
+    vi.mocked(getStudentWorkouts)
+      .mockResolvedValueOnce({
+        entries: [ENTRY],
+        nextBefore: "2026-11-30T10:00:00.000Z",
+      })
+      .mockResolvedValueOnce({
+        entries: [{ ...ENTRY, id: "w0", date: "2026-11-28" }],
+        nextBefore: null,
+      });
+    renderDetail();
+    await openTab("訓練");
+    expect(await screen.findByText("11/30・推日")).toBeInTheDocument();
+    expect(getStudentWorkouts).toHaveBeenCalledWith("u1", undefined);
+    fireEvent.click(screen.getByRole("button", { name: "載入更多" }));
+    expect(await screen.findByText("11/28・推日")).toBeInTheDocument();
+    expect(getStudentWorkouts).toHaveBeenLastCalledWith(
+      "u1",
+      "2026-11-30T10:00:00.000Z",
+    );
+    expect(screen.queryByRole("button", { name: "載入更多" })).toBeNull();
+  });
+
+  it("shows the empty workout state", async () => {
+    vi.mocked(getStudentWorkouts).mockResolvedValue({
+      entries: [],
+      nextBefore: null,
+    });
+    renderDetail();
+    await openTab("訓練");
+    expect(await screen.findByText("還沒有訓練紀錄")).toBeInTheDocument();
+  });
+
+  it("shows today's meals and steps back a day", async () => {
+    renderDetail();
+    await openTab("飲食");
+    expect(await screen.findByText("白飯 180g・234 kcal")).toBeInTheDocument();
+    expect(getStudentMeals).toHaveBeenCalledWith("u1", "2026-12-01");
+    expect(screen.getByText("12/1（今天）")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "後一天" })).toBeDisabled();
+    expect(
+      screen.getByRole("progressbar", { name: "當日熱量" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "前一天" }));
+    await waitFor(() =>
+      expect(getStudentMeals).toHaveBeenLastCalledWith("u1", "2026-11-30"),
+    );
+    expect(await screen.findByText("11/30")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "後一天" })).toBeEnabled();
+  });
+
+  it("shows the empty meal state", async () => {
+    vi.mocked(getStudentMeals).mockResolvedValue({
+      date: "2026-12-01",
+      meals: [],
+      consumed: { kcal: 0, proteinG: 0, carbG: 0, fatG: 0 },
+    });
+    renderDetail();
+    await openTab("飲食");
+    expect(await screen.findByText("這天沒有已確認的餐點")).toBeInTheDocument();
+  });
+
+  it("shows the not-shared state on a 403 without tabs", async () => {
+    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(403));
+    renderDetail();
+    expect(
+      await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "移除學員" }),
+    ).toBeInTheDocument();
+    expect(onFatal).not.toHaveBeenCalled();
+  });
+
+  it("switches to the not-shared state when a later tab gets a 403", async () => {
+    vi.mocked(getStudentMeals).mockRejectedValue(new ApiHttpError(403));
+    renderDetail();
+    await screen.findByText("三個月減 5 公斤");
+    await openTab("飲食");
+    expect(
+      await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.queryByText("三個月減 5 公斤")).toBeNull();
+    expect(onFatal).not.toHaveBeenCalled();
+  });
+
+  it("goes back on a 404", async () => {
+    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(404));
+    renderDetail();
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+    expect(onGone).toHaveBeenCalledWith("u1");
+    expect(onFatal).not.toHaveBeenCalled();
+  });
+
+  it("passes other errors to onFatal", async () => {
+    const err = new Error("boom");
+    vi.mocked(getStudentOverview).mockRejectedValue(err);
+    renderDetail();
+    await waitFor(() => expect(onFatal).toHaveBeenCalledWith(err));
+  });
+
+  it("goes back with the back button", async () => {
+    renderDetail();
+    fireEvent.click(screen.getByRole("button", { name: "返回學員清單" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the student after confirmation", async () => {
+    onRemove.mockResolvedValue(undefined);
+    renderDetail();
+    await screen.findByText("三個月減 5 公斤");
+    fireEvent.click(screen.getByRole("button", { name: "移除學員" }));
+    const group = screen.getByRole("group", { name: "移除 小明" });
+    expect(
+      within(group).getByText("移除後他的待接受邀請會一併取消"),
+    ).toBeInTheDocument();
+    expect(onRemove).not.toHaveBeenCalled();
+    fireEvent.click(within(group).getByRole("button", { name: "移除" }));
+    await waitFor(() => expect(onRemove).toHaveBeenCalledWith("u1"));
+  });
+
+  it("does not remove when cancelled", async () => {
+    renderDetail();
+    await screen.findByText("三個月減 5 公斤");
+    fireEvent.click(screen.getByRole("button", { name: "移除學員" }));
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "移除學員" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a failure when removing fails", async () => {
+    onRemove.mockRejectedValue(new Error("boom"));
+    renderDetail();
+    await screen.findByText("三個月減 5 公斤");
+    fireEvent.click(screen.getByRole("button", { name: "移除學員" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "移除 小明" })).getByRole(
+        "button",
+        { name: "移除" },
+      ),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "沒有成功，請稍後再試。",
+    );
+  });
+});

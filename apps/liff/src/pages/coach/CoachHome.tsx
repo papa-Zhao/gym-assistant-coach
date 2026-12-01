@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CoachStudent } from "@gac/shared";
 import {
   getCoachSettings,
@@ -13,6 +13,7 @@ import { isAuthExpired } from "../workout/fields";
 import { CoachSchedule } from "./CoachSchedule";
 import { CoachSettings } from "./CoachSettings";
 import { CoachStudents } from "./CoachStudents";
+import { StudentDetail } from "./StudentDetail";
 
 interface CoachHomeProps {
   liffId: string;
@@ -40,6 +41,8 @@ type Data =
 export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
   const [data, setData] = useState<Data>({ kind: "loading" });
   const [tab, setTab] = useState<Tab>("schedule");
+  // The student whose detail page is open; one history entry per open page.
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -69,6 +72,35 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
     };
   }, [onFatal]);
 
+  // Browser / LINE back closes the detail page. A reload starts on the list.
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const state = e.state as { coachStudent?: unknown } | null;
+      setOpenId(
+        typeof state?.coachStudent === "string" ? state.coachStudent : null,
+      );
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const openStudent = useCallback((userId: string) => {
+    history.pushState({ coachStudent: userId }, "");
+    setOpenId(userId);
+  }, []);
+  // Leaving goes through history so the pushed entry is consumed.
+  const closeStudent = useCallback(() => {
+    setOpenId(null);
+    history.back();
+  }, []);
+  const dropStudent = useCallback((userId: string) => {
+    setData((d) =>
+      d.kind === "ready"
+        ? { ...d, students: d.students.filter((s) => s.userId !== userId) }
+        : d,
+    );
+  }, []);
+
   if (data.kind === "loading")
     return (
       <main>
@@ -86,6 +118,10 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
     );
 
   const ready = data;
+  const openStudentRow =
+    openId === null
+      ? undefined
+      : ready.students.find((s) => s.userId === openId);
   const patch = (
     next: Partial<Omit<Extract<Data, { kind: "ready" }>, "kind">>,
   ) => setData((d) => (d.kind === "ready" ? { ...d, ...next } : d));
@@ -107,18 +143,13 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
             <CoachSchedule onFatal={onFatal} />
           </>
         )}
-        {tab === "students" && (
-          <>
-            <h1>學員</h1>
-            <CoachStudents
-              students={ready.students}
-              inviteLink={`https://liff.line.me/${liffId}/join?code=${ready.inviteCode}`}
-              onRotate={() =>
-                guard(async () => {
-                  const next = await rotateInviteCode();
-                  patch({ inviteCode: next.inviteCode });
-                })
-              }
+        {tab === "students" &&
+          (openStudentRow ? (
+            <StudentDetail
+              key={openStudentRow.userId}
+              student={openStudentRow}
+              onBack={closeStudent}
+              onGone={dropStudent}
               onRemove={(userId) =>
                 guard(async () => {
                   try {
@@ -128,21 +159,28 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
                     if (!(err instanceof ApiHttpError && err.status === 404))
                       throw err;
                   }
-                  setData((d) =>
-                    d.kind === "ready"
-                      ? {
-                          ...d,
-                          students: d.students.filter(
-                            (s) => s.userId !== userId,
-                          ),
-                        }
-                      : d,
-                  );
+                  dropStudent(userId);
+                  closeStudent();
                 })
               }
+              onFatal={onFatal}
             />
-          </>
-        )}
+          ) : (
+            <>
+              <h1>學員</h1>
+              <CoachStudents
+                students={ready.students}
+                inviteLink={`https://liff.line.me/${liffId}/join?code=${ready.inviteCode}`}
+                onRotate={() =>
+                  guard(async () => {
+                    const next = await rotateInviteCode();
+                    patch({ inviteCode: next.inviteCode });
+                  })
+                }
+                onOpen={openStudent}
+              />
+            </>
+          ))}
         {tab === "settings" && (
           <>
             <h1>設定</h1>

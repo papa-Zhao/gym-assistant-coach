@@ -1,15 +1,17 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getCoachSettings,
   getCoachStudents,
   getMe,
+  getStudentOverview,
   removeStudent,
   rotateInviteCode,
   setSelfBooking,
@@ -24,6 +26,9 @@ vi.mock("../../coachApi", () => ({
   rotateInviteCode: vi.fn(),
   getCoachStudents: vi.fn(),
   removeStudent: vi.fn(),
+  getStudentOverview: vi.fn(),
+  getStudentWorkouts: vi.fn(),
+  getStudentMeals: vi.fn(),
   getCoachBookings: vi.fn(async () => ({
     upcoming: [],
     history: [],
@@ -56,8 +61,10 @@ describe("CoachHome", () => {
       rotateInviteCode,
       getCoachStudents,
       removeStudent,
+      getStudentOverview,
     ])
       vi.mocked(fn).mockReset();
+    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(403));
     onFatal.mockReset();
     vi.mocked(getMe).mockResolvedValue({
       displayName: "教練",
@@ -76,8 +83,18 @@ describe("CoachHome", () => {
           linkedAt: "2026-11-05T02:00:00Z",
           dataShared: false,
         },
+        {
+          userId: "u2",
+          displayName: "小華",
+          linkedAt: "2026-11-20T02:00:00Z",
+          dataShared: true,
+        },
       ],
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   const renderHome = () =>
@@ -115,35 +132,78 @@ describe("CoachHome", () => {
     expect(screen.getByText("小明")).toBeInTheDocument();
   });
 
-  it("lists students and removes one after confirmation", async () => {
-    vi.mocked(removeStudent).mockResolvedValue(undefined);
+  it("lists students with their share status and no remove button", async () => {
     await renderStudents();
     expect(await screen.findByText("小明")).toBeInTheDocument();
     expect(screen.getByText("加入於 11/5")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "移除" }));
+    expect(screen.getByText("未分享")).toBeInTheDocument();
+    expect(screen.getByText("已分享")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "移除" })).toBeNull();
+  });
+
+  it("opens a student with pushState and closes on popstate", async () => {
+    const push = vi.spyOn(history, "pushState");
+    await renderStudents();
+    fireEvent.click(await screen.findByRole("button", { name: "小明" }));
+    expect(push).toHaveBeenCalledWith({ coachStudent: "u1" }, "");
     expect(
-      screen.getByText("移除後他的待接受邀請會一併取消"),
+      screen.getByRole("heading", { level: 1, name: "小明" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "返回學員清單" }),
+    ).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+    });
+    expect(
+      screen.getByRole("heading", { level: 1, name: "學員" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("小華")).toBeInTheDocument();
+  });
+
+  const removeFromDetail = async () => {
+    await renderStudents();
+    fireEvent.click(await screen.findByRole("button", { name: "小明" }));
+    fireEvent.click(await screen.findByRole("button", { name: "移除學員" }));
     expect(removeStudent).not.toHaveBeenCalled();
-    const group = screen.getByRole("group");
-    fireEvent.click(within(group).getByRole("button", { name: "移除" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "移除 小明" })).getByRole(
+        "button",
+        { name: "移除" },
+      ),
+    );
+  };
+
+  it("removes a student from the detail page and returns to the list", async () => {
+    vi.mocked(removeStudent).mockResolvedValue(undefined);
+    await removeFromDetail();
     await waitFor(() => expect(removeStudent).toHaveBeenCalledWith("u1"));
-    await waitFor(() => expect(screen.queryByText("小明")).toBeNull());
     expect(
-      screen.getByText("還沒有學員，把上面的連結傳給學員吧"),
+      await screen.findByRole("heading", { level: 1, name: "學員" }),
     ).toBeInTheDocument();
+    expect(screen.queryByText("小明")).toBeNull();
+    expect(screen.getByText("小華")).toBeInTheDocument();
   });
 
   it("treats a 404 on remove as already gone", async () => {
     vi.mocked(removeStudent).mockRejectedValue(new ApiHttpError(404));
-    await renderStudents();
-    expect(await screen.findByText("小明")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "移除" }));
-    fireEvent.click(
-      within(screen.getByRole("group")).getByRole("button", { name: "移除" }),
-    );
-    await waitFor(() => expect(screen.queryByText("小明")).toBeNull());
+    await removeFromDetail();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "學員" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("小明")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops a student whose link is gone when the detail gets a 404", async () => {
+    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(404));
+    await renderStudents();
+    fireEvent.click(await screen.findByRole("button", { name: "小明" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "學員" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("小明")).toBeNull();
+    expect(onFatal).not.toHaveBeenCalled();
   });
 
   it("copies the invite link", async () => {

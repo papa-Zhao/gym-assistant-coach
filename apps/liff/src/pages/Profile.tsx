@@ -18,20 +18,7 @@ import {
   failureMessage,
 } from "../api";
 import { Skeleton } from "../components/Skeleton";
-
-const SEX_LABELS: Record<Sex, string> = { male: "男", female: "女" };
-const ACTIVITY_LABELS: Record<ActivityLevel, string> = {
-  sedentary: "久坐（幾乎不運動）",
-  light: "輕度（每週 1–3 天）",
-  moderate: "中等（每週 3–5 天）",
-  active: "活躍（每週 6–7 天）",
-  very_active: "非常活躍（體力工作或一天兩練）",
-};
-const GOAL_LABELS: Record<Goal, string> = {
-  cut: "減脂",
-  maintain: "維持",
-  bulk: "增肌",
-};
+import { ACTIVITY_LABELS, GOAL_LABELS, SEX_LABELS } from "../profileLabels";
 
 const FIELD_ERRORS: Record<string, string> = {
   sex: "請選擇生理性別。",

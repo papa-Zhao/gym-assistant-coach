@@ -10,6 +10,8 @@ interface TrendChartProps {
   unit: string;
   /** Window length, used only for the accessible name. */
   days?: number;
+  /** Label the highest and lowest daily values. */
+  markExtremes?: boolean;
 }
 
 const W = 320;
@@ -27,6 +29,7 @@ export function TrendChart({
   label,
   unit,
   days,
+  markExtremes = false,
 }: TrendChartProps) {
   const values = [...points, ...average].map((p) => p.value);
   const lo = Math.min(...values);
@@ -50,6 +53,25 @@ export function TrendChart({
   const first = points[0];
   const last = points.at(-1);
   const name = `${days ? `${label} ${days} 天` : label}趨勢：從 ${first?.value} 到 ${last?.value} ${unit}`;
+  // First occurrence wins on ties; a flat series has nothing to mark.
+  const high = points.reduce<Point | undefined>(
+    (best, p) => (best && best.value >= p.value ? best : p),
+    undefined,
+  );
+  const low = points.reduce<Point | undefined>(
+    (best, p) => (best && best.value <= p.value ? best : p),
+    undefined,
+  );
+  const extremes =
+    markExtremes && high && low && high.value !== low.value
+      ? [
+          { point: high, text: `最高 ${high.value}`, dy: -9 },
+          { point: low, text: `最低 ${low.value}`, dy: 17 },
+        ]
+      : [];
+  // Keep the labels inside the chart horizontally.
+  const labelX = (date: string) =>
+    Math.min(W - PAD_X - 24, Math.max(PAD_X + 24, x(date)));
   const line = average.map((p) => `${x(p.date)},${y(p.value)}`).join(" ");
 
   return (
@@ -82,6 +104,19 @@ export function TrendChart({
               : "var(--color-border)"
           }
         />
+      ))}
+      {extremes.map(({ point, text, dy }) => (
+        <text
+          key={text}
+          x={labelX(point.date)}
+          y={y(point.value) + dy}
+          textAnchor="middle"
+          fontSize={11}
+          fill="var(--color-text-muted)"
+          aria-hidden="true"
+        >
+          {text}
+        </text>
       ))}
     </svg>
   );
