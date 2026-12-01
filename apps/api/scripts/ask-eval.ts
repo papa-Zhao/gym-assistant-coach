@@ -108,7 +108,12 @@ function contextFor(key: ProfileKey): AskContextData {
   const calc = calcTargets(input, TODAY);
   return {
     ...base,
-    profile: { ...input, targetsOverridden: false, targets: calc.targets },
+    profile: {
+      ...input,
+      goalNote: null,
+      targetsOverridden: false,
+      targets: calc.targets,
+    },
     age: Number(TODAY.slice(0, 4)) - input.birthYear,
     floorKcal: calc.floorKcal,
   };

@@ -128,7 +128,11 @@ describe("profile routes", () => {
     const put = await req("PUT", "/profile", h1, valid);
     expect(put.statusCode).toBe(200);
     const body = put.json();
-    expect(body.profile).toEqual({ ...valid, targetsOverridden: false });
+    expect(body.profile).toEqual({
+      ...valid,
+      goalNote: null,
+      targetsOverridden: false,
+    });
     expect(body.targets.kcal).toBeGreaterThan(0);
     expect(body.floorKcal).toBeGreaterThanOrEqual(1500);
     expect(body.belowFloor).toBe(false);
@@ -220,5 +224,45 @@ describe("profile routes", () => {
     const after = (await req("GET", "/profile", a)).json();
     expect(after).toEqual(saved);
     expect(after.profile.targetsOverridden).toBe(false);
+  });
+
+  const noteUser = async () => ({
+    authorization: `Bearer ${await issueSession(
+      SECRET,
+      (await syncUser(db, `U${"e".repeat(32)}`, null)).userId,
+    )}`,
+  });
+  const putNote = async (h: Record<string, string>, goalNote: unknown) =>
+    req("PUT", "/profile", h, { ...valid, goalNote });
+  const getNote = async (h: Record<string, string>) =>
+    (await req("GET", "/profile", h)).json().profile.goalNote;
+
+  it("PUT /profile trims goalNote, keeps it when omitted, clears it", async () => {
+    const h = await noteUser();
+    const put = await putNote(h, "  三個月深蹲 100kg  ");
+    expect(put.statusCode).toBe(200);
+    expect(put.json().profile.goalNote).toBe("三個月深蹲 100kg");
+    expect(await getNote(h)).toBe("三個月深蹲 100kg");
+
+    expect((await req("PUT", "/profile", h, valid)).statusCode).toBe(200);
+    expect(await getNote(h)).toBe("三個月深蹲 100kg");
+
+    for (const empty of ["", "   ", null]) {
+      await putNote(h, "x");
+      expect((await putNote(h, empty)).statusCode).toBe(200);
+      expect(await getNote(h)).toBeNull();
+    }
+  });
+
+  it("PUT /profile limits goalNote to 200 characters after trimming", async () => {
+    const h = await noteUser();
+    const max = "字".repeat(200);
+    expect((await putNote(h, `  ${max}\n `)).statusCode).toBe(200);
+    expect(await getNote(h)).toBe(max);
+
+    const over = await putNote(h, "a".repeat(201));
+    expect(over.statusCode).toBe(400);
+    expect(over.json()).toEqual({ error: "bad_request" });
+    expect(await getNote(h)).toBe(max);
   });
 });

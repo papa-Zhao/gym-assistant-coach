@@ -6,11 +6,10 @@ import {
   taipeiDate,
   validateProfile,
   type ApiError,
-  type ProfileInput,
   type ProfileResponse,
   type Targets,
 } from "@gac/shared";
-import type { FastifyPluginAsync } from "fastify";
+import type { FastifyPluginAsync, FastifyRequest } from "fastify";
 import { apiErrorHandler, bearerAuth } from "../http.js";
 import type { AppDeps } from "../deps.js";
 import { verifyActiveSession } from "../auth/session";
@@ -18,6 +17,7 @@ import {
   getProfile,
   overrideTargets,
   saveProfile,
+  type ProfileSaveInput,
   type StoredProfile,
 } from "./repo";
 
@@ -42,6 +42,7 @@ const profileSchema = {
         enum: ["sedentary", "light", "moderate", "active", "very_active"],
       },
       goal: { enum: ["cut", "maintain", "bulk"] },
+      goalNote: { type: ["string", "null"], maxLength: 200 },
     },
   },
 } as const;
@@ -69,6 +70,12 @@ const targetsSchema = {
     },
   },
 } as const;
+
+/** Runs before validation so that `maxLength` applies to the trimmed note. */
+async function trimGoalNote(req: FastifyRequest) {
+  const body = req.body as { goalNote?: unknown } | null | undefined;
+  if (typeof body?.goalNote === "string") body.goalNote = body.goalNote.trim();
+}
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -121,9 +128,13 @@ export const profileRoutes =
         ),
     );
 
-    app.put<{ Body: ProfileInput }>(
+    app.put<{ Body: ProfileSaveInput }>(
       "/profile",
-      { onRequest: authenticate, schema: profileSchema },
+      {
+        onRequest: authenticate,
+        preValidation: trimGoalNote,
+        schema: profileSchema,
+      },
       async (req, reply) => {
         const today = taipeiDate(now());
         if (validateProfile(req.body, today).length > 0) {

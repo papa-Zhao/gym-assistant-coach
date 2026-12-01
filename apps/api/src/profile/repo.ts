@@ -10,7 +10,11 @@ import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { bodyMetrics, userProfiles } from "../db/schema";
 import type { Db } from "../users/repo";
 
+/** An omitted `goalNote` keeps the stored one. */
+export type ProfileSaveInput = ProfileInput & { goalNote?: string | null };
+
 export type StoredProfile = ProfileInput & {
+  goalNote: string | null;
   targetsOverridden: boolean;
   targets: Targets;
 };
@@ -19,7 +23,7 @@ export type StoredProfile = ProfileInput & {
 export async function saveProfile(
   db: Db,
   userId: string,
-  input: ProfileInput,
+  input: ProfileSaveInput,
   today: string,
 ): Promise<void> {
   const { targets } = calcTargets(input, today);
@@ -35,6 +39,10 @@ export async function saveProfile(
     targetFatG: targets.fatG,
     targetsOverridden: false,
     updatedAt: new Date(),
+    // Left out of the upsert entirely when not sent, so the old note stays.
+    ...(input.goalNote === undefined
+      ? {}
+      : { goalNote: input.goalNote?.trim() || null }),
   };
   await db.transaction(async (tx) => {
     await tx
@@ -82,6 +90,7 @@ export async function getProfile(
     weightKg,
     activityLevel: row.activityLevel as ActivityLevel,
     goal: row.goal as Goal,
+    goalNote: row.goalNote,
     targetsOverridden: row.targetsOverridden,
     targets: {
       kcal: row.targetKcal,

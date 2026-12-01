@@ -24,7 +24,7 @@ const json = (body: unknown, status = 200) =>
 function responseFor(input: ProfileInput, overridden = false): ProfileResponse {
   const calc = calcTargets(input, TODAY);
   return {
-    profile: { ...input, targetsOverridden: overridden },
+    profile: { ...input, goalNote: null, targetsOverridden: overridden },
     targets: calc.targets,
     floorKcal: calc.floorKcal,
     belowFloor: false,

@@ -40,6 +40,7 @@ const full = (): AskContextData => ({
     weightKg: 72.5,
     activityLevel: "moderate",
     goal: "cut",
+    goalNote: null,
     targetsOverridden: false,
     targets: { kcal: 2100, proteinG: 140, carbG: 230, fatG: 60 },
   },
