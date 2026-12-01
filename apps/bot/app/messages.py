@@ -101,9 +101,23 @@ def welcome(public_site_url: str) -> Message:
 
 
 def consent_done(liff_id: str) -> Message:
+    text = "謝謝！最後一步：你是哪一種身分？"
+
+    def button(label: str, path: str, **style: str) -> dict[str, Any]:
+        return {
+            "type": "button",
+            **style,
+            "height": "md",
+            "action": {
+                "type": "uri",
+                "label": label,
+                "uri": f"https://liff.line.me/{liff_id}/{path}",
+            },
+        }
+
     return {
         "type": "flex",
-        "altText": "謝謝！最後一步：填寫個人檔案，我才能幫你算每天的目標。",
+        "altText": text,
         "contents": {
             "type": "bubble",
             "styles": {
@@ -113,30 +127,15 @@ def consent_done(liff_id: str) -> Message:
             "body": {
                 "type": "box",
                 "layout": "vertical",
-                "contents": [
-                    {
-                        "type": "text",
-                        "text": "謝謝！最後一步：填寫個人檔案，我才能幫你算每天的目標。",
-                        "color": TEXT,
-                        "wrap": True,
-                    }
-                ],
+                "contents": [{"type": "text", "text": text, "color": TEXT, "wrap": True}],
             },
             "footer": {
                 "type": "box",
                 "layout": "vertical",
+                "spacing": "sm",
                 "contents": [
-                    {
-                        "type": "button",
-                        "style": "primary",
-                        "color": PRIMARY,
-                        "height": "md",
-                        "action": {
-                            "type": "uri",
-                            "label": "開始設定",
-                            "uri": f"https://liff.line.me/{liff_id}/profile",
-                        },
-                    }
+                    button("我是學生，開始設定", "profile", style="primary", color=PRIMARY),
+                    button("我是教練，申請成為教練", "apply", style="secondary"),
                 ],
             },
         },

@@ -322,7 +322,7 @@ def test_consent_postback_records_and_replies_liff_link(client, api, line) -> No
     assert res.status_code == 200
     assert api.calls == [("consent", USER, CONSENT_VERSION)]
     dumped = json.dumps(line.replies[0][1], ensure_ascii=False)
-    assert "謝謝！最後一步：填寫個人檔案，我才能幫你算每天的目標。" in dumped
+    assert "謝謝！最後一步：你是哪一種身分？" in dumped
     assert "開始設定" in dumped
     assert "https://liff.line.me/1234-abcd" in dumped
 
