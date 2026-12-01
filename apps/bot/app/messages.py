@@ -995,13 +995,87 @@ def _booking_card(
     }
 
 
+COACH_FIRST_STEPS = ("設定可上課時段", "邀請學員加入", "幫學員排課表")
+
+
+def _coach_approved_card(liff_id: str) -> Message:
+    """Welcome card for a new coach: what happened, then the first three things to do."""
+    steps = [
+        {
+            "type": "box",
+            "layout": "horizontal",
+            "spacing": "md",
+            "contents": [
+                {
+                    "type": "text",
+                    "text": str(number),
+                    "size": "sm",
+                    "weight": "bold",
+                    "color": PRIMARY,
+                    "flex": 0,
+                },
+                {"type": "text", "text": step, "size": "sm", "color": TEXT, "wrap": True},
+            ],
+        }
+        for number, step in enumerate(COACH_FIRST_STEPS, start=1)
+    ]
+    return {
+        "type": "flex",
+        "altText": "你的教練申請通過了",
+        "contents": {
+            "type": "bubble",
+            "size": "kilo",
+            "styles": {
+                "body": {"backgroundColor": SURFACE},
+                "footer": {"backgroundColor": SURFACE},
+            },
+            "body": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {"type": "text", "text": "申請通過", "size": "xs", "color": ACCENT},
+                    {
+                        "type": "text",
+                        "text": "歡迎成為教練",
+                        "weight": "bold",
+                        "size": "md",
+                        "color": TEXT,
+                        "margin": "xs",
+                    },
+                    {
+                        "type": "box",
+                        "layout": "vertical",
+                        "spacing": "sm",
+                        "margin": "lg",
+                        "contents": steps,
+                    },
+                ],
+            },
+            "footer": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "button",
+                        "style": "primary",
+                        "color": PRIMARY,
+                        "height": "sm",
+                        "action": {
+                            "type": "uri",
+                            "label": "開始設定",
+                            "uri": f"https://liff.line.me/{liff_id}/coach",
+                        },
+                    }
+                ],
+            },
+        },
+    }
+
+
 def coach_application_notice(result: str, reason: str | None, liff_id: str) -> Message:
     """Flex card telling an applicant the review result."""
     if result == "approved":
-        title = "你的教練申請通過了"
-        return _booking_card(
-            title, title, TEXT, ["現在可以設定時段、邀請學員"], "打開教練頁", liff_id, "coach"
-        )
+        return _coach_approved_card(liff_id)
     title = "你的教練申請沒有通過"
     line = f"原因：{reason}" if reason else "可以修改後重新送出"
     return _booking_card(title, title, DANGER, [line], "修改後重送", liff_id, "apply")

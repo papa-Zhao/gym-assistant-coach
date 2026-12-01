@@ -433,10 +433,22 @@ def test_booking_entry_links_bookings() -> None:
 
 
 def test_coach_application_notice_approved() -> None:
-    lines, action = _notice_lines(messages.coach_application_notice("approved", None, "1234-abcd"))
-    assert lines == ["你的教練申請通過了", "現在可以設定時段、邀請學員"]
-    assert action["label"] == "打開教練頁"
-    assert action["uri"] == "https://liff.line.me/1234-abcd/coach"
+    card = messages.coach_application_notice("approved", None, "1234-abcd")
+    assert card["altText"] == "你的教練申請通過了"
+    assert _texts(card["contents"]["body"]) == [
+        "申請通過",
+        "歡迎成為教練",
+        "1",
+        "設定可上課時段",
+        "2",
+        "邀請學員加入",
+        "3",
+        "幫學員排課表",
+    ]
+    button = card["contents"]["footer"]["contents"][-1]
+    assert button["style"] == "primary"
+    assert button["action"]["label"] == "開始設定"
+    assert button["action"]["uri"] == "https://liff.line.me/1234-abcd/coach"
 
 
 def test_coach_application_notice_rejected_with_reason() -> None:
