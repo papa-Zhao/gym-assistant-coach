@@ -29,6 +29,15 @@ export interface DataExport {
     linkedAt: string;
     unlinkedAt: string | null;
   }[];
+  /** As a student: every time sharing was turned on or off. */
+  dataShareEvents: {
+    coachName: string;
+    event: "granted" | "revoked";
+    privacyVersion: string;
+    at: string;
+  }[];
+  /** As a student: each time a coach opened your data. Empty until coaches can read it. */
+  dataAccessLog: { coachName: string; resource: string; accessedAt: string }[];
   /** Lessons as student or coach, all statuses, oldest first. */
   bookings: {
     /** The OTHER party's role: "coach" means the exported user is the student. */

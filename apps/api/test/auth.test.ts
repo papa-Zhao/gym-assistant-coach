@@ -42,6 +42,8 @@ describe("auth", () => {
       verifyLineIdToken: async (tok) => {
         if (tok === "ok") return { sub: U_OK, name: "Amy" };
         if (tok === "noconsent") return { sub: U_NOCONSENT, name: null };
+        if (tok === "stale")
+          return { sub: `U${"e".repeat(32)}`, name: "Stale" };
         if (tok === "unknown") return { sub: U_UNKNOWN, name: "Zed" };
         throw new Error("bad");
       },
@@ -88,6 +90,19 @@ describe("auth", () => {
 
   it("user without consent gets 403 consent_required", async () => {
     const res = await login("noconsent");
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({ error: "consent_required" });
+  });
+
+  it("consent to an older version gets 403 consent_required", async () => {
+    const lineId = `U${"e".repeat(32)}`;
+    await syncUser(db, lineId, "Stale");
+    await recordConsent(db, lineId, "2026-10-30");
+    const res = await app.inject({
+      method: "POST",
+      url: "/auth/liff",
+      payload: { idToken: "stale" },
+    });
     expect(res.statusCode).toBe(403);
     expect(res.json()).toEqual({ error: "consent_required" });
   });

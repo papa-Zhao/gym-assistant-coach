@@ -10,12 +10,14 @@ import {
   aiMessages,
   aiUsageDaily,
   bodyMetrics,
+  dataAccessLog,
   exercises,
   foods,
   mealItems,
   mealPhotos,
   meals,
   templateItems,
+  userProfiles,
   users,
   workoutSessions,
   workoutSets,
@@ -26,6 +28,7 @@ import {
   joinCoach,
   unlinkStudent,
 } from "../src/coach/repo";
+import { setDataShare } from "../src/coach/data-share-repo";
 import { exportUserData } from "../src/users/export";
 import { recordConsent, syncUser, type Db } from "../src/users/repo";
 import {
@@ -297,6 +300,8 @@ describe("exportUserData", () => {
       "aiUsage",
       "coachLinks",
       "bookings",
+      "dataShareEvents",
+      "dataAccessLog",
     ] as const) {
       expect(out[key], key).toEqual([]);
     }
@@ -368,6 +373,89 @@ describe("exportUserData coach data", () => {
         unlinkedAt: later.toISOString(),
       },
     ]);
+  });
+});
+
+describe("exportUserData data sharing", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  it("exports the student's consent history, access log and goal note, and no one else's", async () => {
+    const t = await createTestDb();
+    close = t.close;
+    const coach = (await syncUser(t.db, LINE_A, "教練小王")).userId;
+    const student = (await syncUser(t.db, LINE_B, "學員小李")).userId;
+    const other = (await syncUser(t.db, `U${"c".repeat(32)}`, "學員小陳"))
+      .userId;
+    await t.db.update(users).set({ role: "coach" }).where(eq(users.id, coach));
+    const { inviteCode } = await getOrCreateCoachSettings(t.db, coach, NOW);
+    await joinCoach(t.db, inviteCode, student, false, NOW);
+    await joinCoach(t.db, inviteCode, other, false, NOW);
+    const later = new Date("2026-10-23T04:00:00Z");
+    await setDataShare(t.db, student, true, NOW);
+    await setDataShare(t.db, student, false, later);
+    await setDataShare(t.db, other, true, NOW);
+    await t.db.insert(userProfiles).values({
+      userId: student,
+      sex: "female",
+      birthYear: 1995,
+      heightCm: "165",
+      activityLevel: "moderate",
+      goal: "bulk",
+      goalNote: "三個月深蹲 100kg",
+      targetKcal: 2000,
+      targetProteinG: 100,
+      targetCarbG: 250,
+      targetFatG: 60,
+    });
+    await t.db.insert(dataAccessLog).values([
+      {
+        coachUserId: coach,
+        coachName: "教練小王",
+        studentUserId: student,
+        resource: "workouts",
+        accessedAt: NOW,
+      },
+      {
+        coachUserId: coach,
+        coachName: "教練小王",
+        studentUserId: other,
+        resource: "meals",
+        accessedAt: NOW,
+      },
+    ]);
+
+    const out = await exportUserData(t.db, student, NOW);
+    expect(out.dataShareEvents).toEqual([
+      {
+        coachName: "教練小王",
+        event: "granted",
+        privacyVersion: CONSENT_VERSION,
+        at: NOW.toISOString(),
+      },
+      {
+        coachName: "教練小王",
+        event: "revoked",
+        privacyVersion: CONSENT_VERSION,
+        at: later.toISOString(),
+      },
+    ]);
+    expect(out.dataAccessLog).toEqual([
+      {
+        coachName: "教練小王",
+        resource: "workouts",
+        accessedAt: NOW.toISOString(),
+      },
+    ]);
+    expect(out.profile?.goalNote).toBe("三個月深蹲 100kg");
+
+    // "As a student" only: the coach's export carries no student's history.
+    const coachOut = await exportUserData(t.db, coach, NOW);
+    expect(coachOut.dataShareEvents).toEqual([]);
+    expect(coachOut.dataAccessLog).toEqual([]);
   });
 });
 

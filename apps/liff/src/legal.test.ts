@@ -35,10 +35,20 @@ describe.each(Object.entries(pages))("%s", (_name, html) => {
 });
 
 describe("privacy.html", () => {
-  it.each(["90 天", "7 天", "Anthropic", "JSON", "無法取消", "新加坡"])(
-    "mentions %s",
-    (text) => {
-      expect(pages["privacy.html"]).toContain(text);
-    },
-  );
+  it.each([
+    "90 天",
+    "7 天",
+    "Anthropic",
+    "JSON",
+    "無法取消",
+    "新加坡",
+    "存取紀錄",
+    "隨時關閉",
+  ])("mentions %s", (text) => {
+    expect(pages["privacy.html"]).toContain(text);
+  });
+
+  it("no longer says training data is never shared with a coach", () => {
+    expect(pages["privacy.html"]).not.toContain("不會分享給教練");
+  });
 });

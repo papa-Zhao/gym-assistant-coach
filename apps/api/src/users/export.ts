@@ -12,6 +12,8 @@ import {
   coachSettings,
   coachStudents,
   consents,
+  dataAccessLog,
+  dataShareEvents,
   exercises,
   foods,
   mealItems,
@@ -75,6 +77,8 @@ export async function exportUserData(
     studentRows,
     settingsRows,
     bookingRows,
+    shareEventRows,
+    accessRows,
   ] = await Promise.all([
     db
       .select({ displayName: users.displayName, createdAt: users.createdAt })
@@ -341,6 +345,26 @@ export async function exportUserData(
         ),
       )
       .orderBy(asc(sql`lower(${bookings.during})`)),
+    // Student side only; the coach name is the snapshot stored on the row.
+    db
+      .select({
+        coachName: dataShareEvents.coachName,
+        event: dataShareEvents.event,
+        privacyVersion: dataShareEvents.privacyVersion,
+        at: dataShareEvents.at,
+      })
+      .from(dataShareEvents)
+      .where(eq(dataShareEvents.studentUserId, userId))
+      .orderBy(asc(dataShareEvents.at)),
+    db
+      .select({
+        coachName: dataAccessLog.coachName,
+        resource: dataAccessLog.resource,
+        accessedAt: dataAccessLog.accessedAt,
+      })
+      .from(dataAccessLog)
+      .where(eq(dataAccessLog.studentUserId, userId))
+      .orderBy(asc(dataAccessLog.accessedAt)),
   ]);
 
   const [user] = account;
@@ -418,6 +442,7 @@ export async function exportUserData(
           heightCm: Number(profile.heightCm),
           activityLevel: profile.activityLevel,
           goal: profile.goal,
+          goalNote: profile.goalNote,
           targetKcal: profile.targetKcal,
           targetProteinG: profile.targetProteinG,
           targetCarbG: profile.targetCarbG,
@@ -535,6 +560,18 @@ export async function exportUserData(
     })),
     aiUsage: usageRows,
     coachLinks,
+    dataShareEvents: shareEventRows.map((e) => ({
+      coachName: e.coachName,
+      // Limited to these two by data_share_events_event_check.
+      event: e.event as "granted" | "revoked",
+      privacyVersion: e.privacyVersion,
+      at: e.at.toISOString(),
+    })),
+    dataAccessLog: accessRows.map((a) => ({
+      coachName: a.coachName,
+      resource: a.resource,
+      accessedAt: a.accessedAt.toISOString(),
+    })),
     bookings: bookingList,
     coachSettings: settings
       ? {
