@@ -100,6 +100,7 @@ export const userProfiles = pgTable(
     targetCarbG: integer("target_carb_g").notNull(),
     targetFatG: integer("target_fat_g").notNull(),
     targetsOverridden: boolean("targets_overridden").notNull().default(false),
+    goalNote: text("goal_note"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -113,6 +114,10 @@ export const userProfiles = pgTable(
     check(
       "user_profiles_goal_check",
       sql`${t.goal} in ('cut', 'maintain', 'bulk')`,
+    ),
+    check(
+      "user_profiles_goal_note_check",
+      sql`char_length(${t.goalNote}) <= 200`,
     ),
   ],
 );
@@ -554,6 +559,12 @@ export const coachStudents = pgTable(
       .notNull()
       .defaultNow(),
     unlinkedAt: timestamp("unlinked_at", { withTimezone: true }),
+    dataShareGrantedAt: timestamp("data_share_granted_at", {
+      withTimezone: true,
+    }),
+    dataShareRevokedAt: timestamp("data_share_revoked_at", {
+      withTimezone: true,
+    }),
   },
   (t) => [
     primaryKey({ columns: [t.coachUserId, t.studentUserId] }),
@@ -563,6 +574,56 @@ export const coachStudents = pgTable(
     check(
       "coach_students_not_self",
       sql`${t.coachUserId} <> ${t.studentUserId}`,
+    ),
+  ],
+);
+
+/** Consent history; rows outlive a purged coach (name snapshot). */
+export const dataShareEvents = pgTable(
+  "data_share_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachUserId: uuid("coach_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    coachName: text("coach_name").notNull(),
+    studentUserId: uuid("student_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    event: text("event").notNull(),
+    privacyVersion: text("privacy_version").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "data_share_events_event_check",
+      sql`${t.event} in ('granted', 'revoked')`,
+    ),
+    index("data_share_events_student_at_idx").on(t.studentUserId, t.at),
+  ],
+);
+
+/** Coach reads of student data; same retention rules as data_share_events. */
+export const dataAccessLog = pgTable(
+  "data_access_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachUserId: uuid("coach_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    coachName: text("coach_name").notNull(),
+    studentUserId: uuid("student_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    resource: text("resource").notNull(),
+    accessedAt: timestamp("accessed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("data_access_log_student_accessed_idx").on(
+      t.studentUserId,
+      t.accessedAt,
     ),
   ],
 );
