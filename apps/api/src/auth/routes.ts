@@ -1,8 +1,9 @@
-import type {
-  ApiError,
-  DataExport,
-  LiffAuthResponse,
-  MeResponse,
+import {
+  CONSENT_VERSION,
+  type ApiError,
+  type DataExport,
+  type LiffAuthResponse,
+  type MeResponse,
 } from "@gac/shared";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { apiErrorHandler, bearerAuth } from "../http.js";
@@ -10,6 +11,7 @@ import { cancelNotice, sendBookingNotices } from "../bookings/notify";
 import { exportUserData } from "../users/export";
 import type { AppDeps } from "../deps.js";
 import {
+  consentFromLiff,
   findById,
   findByLineUserId,
   hasCurrentConsent,
@@ -28,6 +30,18 @@ const liffSchema = {
     required: ["idToken"],
     additionalProperties: false,
     properties: { idToken: { type: "string", minLength: 1, maxLength: 4096 } },
+  },
+} as const;
+
+const liffConsentSchema = {
+  body: {
+    type: "object",
+    required: ["idToken", "version"],
+    additionalProperties: false,
+    properties: {
+      idToken: { type: "string", minLength: 1, maxLength: 4096 },
+      version: { type: "string", minLength: 1, maxLength: 32 },
+    },
   },
 } as const;
 
@@ -65,14 +79,49 @@ export const authRoutes =
         if (profile.name !== null) {
           await updateDisplayName(db, user.id, profile.name);
         }
-        const accessToken = await issueSession(sessionSecret, user.id);
-        return {
-          accessToken,
-          expiresIn: SESSION_TTL_SECONDS,
-          displayName: profile.name ?? user.displayName ?? "",
-        } satisfies LiffAuthResponse;
+        return startSession(user.id, profile.name ?? user.displayName ?? "");
       },
     );
+
+    // Consent given on the LIFF page, for people who open a link (e.g. a
+    // coach invite) before adding the bot. The page shows the same documents
+    // and age statement as the bot's welcome card; the client sends the
+    // version it showed, and anything but the current one is refused so a
+    // stale page cannot record an old version.
+    app.post<{ Body: { idToken: string; version: string } }>(
+      "/auth/liff/consent",
+      { schema: liffConsentSchema },
+      async (req, reply) => {
+        let profile;
+        try {
+          profile = await verifyLineIdToken(req.body.idToken);
+        } catch {
+          return reply
+            .code(401)
+            .send({ error: "unauthorized" } satisfies ApiError);
+        }
+        if (req.body.version !== CONSENT_VERSION) {
+          return reply.code(409).send({ error: "conflict" } satisfies ApiError);
+        }
+        const userId = await consentFromLiff(db, profile.sub, profile.name);
+        if (profile.name !== null) {
+          await updateDisplayName(db, userId, profile.name);
+        }
+        const user = await findById(db, userId);
+        return startSession(userId, profile.name ?? user?.displayName ?? "");
+      },
+    );
+
+    async function startSession(
+      userId: string,
+      displayName: string,
+    ): Promise<LiffAuthResponse> {
+      return {
+        accessToken: await issueSession(sessionSecret, userId),
+        expiresIn: SESSION_TTL_SECONDS,
+        displayName,
+      };
+    }
 
     const authenticate = bearerAuth(
       (token) => verifyActiveSession(db, sessionSecret, token),

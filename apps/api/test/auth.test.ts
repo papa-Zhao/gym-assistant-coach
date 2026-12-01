@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import type { AppDeps } from "../src/deps.js";
 import { issueSession } from "../src/auth/session";
-import { recordConsent, syncUser, type Db } from "../src/users/repo";
+import {
+  findByLineUserId,
+  hasCurrentConsent,
+  markUnfollowed,
+  recordConsent,
+  syncUser,
+  type Db,
+} from "../src/users/repo";
 import {
   createTestDb,
   unusedMealParser,
@@ -18,6 +25,7 @@ const ORIGIN = "https://liff.example";
 const U_OK = `U${"a".repeat(32)}`;
 const U_NOCONSENT = `U${"b".repeat(32)}`;
 const U_UNKNOWN = `U${"c".repeat(32)}`;
+const U_FRESH = `U${"0".repeat(32)}`;
 
 describe("auth", () => {
   let app: ReturnType<typeof buildApp>;
@@ -45,6 +53,8 @@ describe("auth", () => {
         if (tok === "stale")
           return { sub: `U${"e".repeat(32)}`, name: "Stale" };
         if (tok === "unknown") return { sub: U_UNKNOWN, name: "Zed" };
+        if (tok === "fresh") return { sub: U_FRESH, name: "Fresh" };
+        if (tok === "again") return { sub: `U${"f".repeat(32)}`, name: null };
         throw new Error("bad");
       },
       notifyWorkoutFinished: async () => {},
@@ -110,6 +120,73 @@ describe("auth", () => {
     });
     expect(res.statusCode).toBe(403);
     expect(res.json()).toEqual({ error: "consent_required" });
+  });
+
+  describe("POST /auth/liff/consent", () => {
+    const consent = (idToken: string, version: unknown = CONSENT_VERSION) =>
+      app.inject({
+        method: "POST",
+        url: "/auth/liff/consent",
+        payload: { idToken, version },
+      });
+
+    it("creates a user who never followed the bot, records consent and logs in", async () => {
+      const res = await consent("fresh");
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body).toMatchObject({ expiresIn: 3600, displayName: "Fresh" });
+      const user = await findByLineUserId(db, U_FRESH);
+      expect(user).toMatchObject({ displayName: "Fresh", status: "active" });
+      expect(await hasCurrentConsent(db, user!.id)).toBe(true);
+      const me = await app.inject({
+        method: "GET",
+        url: "/me",
+        headers: { authorization: `Bearer ${body.accessToken}` },
+      });
+      expect(me.statusCode).toBe(200);
+      expect((await login("fresh")).statusCode).toBe(200);
+    });
+
+    it("records the new version for a user on an older one", async () => {
+      const lineId = `U${"f".repeat(32)}`;
+      await syncUser(db, lineId, "Again");
+      await recordConsent(db, lineId, "2026-10-30");
+      await markUnfollowed(db, lineId);
+      const res = await consent("again");
+      expect(res.statusCode).toBe(200);
+      const user = await findByLineUserId(db, lineId);
+      expect(await hasCurrentConsent(db, user!.id)).toBe(true);
+      // Consenting in LIFF is not following the bot.
+      expect(user!.status).toBe("unfollowed");
+    });
+
+    it("is idempotent for a user who already consented", async () => {
+      expect((await consent("ok")).statusCode).toBe(200);
+      expect((await consent("ok")).statusCode).toBe(200);
+    });
+
+    it("rejects a version other than the current one with 409", async () => {
+      const res = await consent("noconsent", "2026-10-30");
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: "conflict" });
+      const user = await findByLineUserId(db, U_NOCONSENT);
+      expect(await hasCurrentConsent(db, user!.id)).toBe(false);
+    });
+
+    it("rejects an invalid LINE token with 401", async () => {
+      const res = await consent("nope");
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toEqual({ error: "unauthorized" });
+    });
+
+    it("rejects a missing version with 400", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/auth/liff/consent",
+        payload: { idToken: "ok" },
+      });
+      expect(res.statusCode).toBe(400);
+    });
   });
 
   it("invalid LINE token gets 401", async () => {
