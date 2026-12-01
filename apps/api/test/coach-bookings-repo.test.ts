@@ -87,6 +87,29 @@ describe("coach bookings repo", () => {
     return res.rows[0]!.id;
   }
 
+  // Production uses postgres-js, whose execute() resolves to the rows array;
+  // PGlite resolves to { rows }.
+  it("reads schedule changes from a postgres-js shaped execute result", async () => {
+    await getOrCreateCoachSettings(t.db, C, NOW);
+    await markScheduleSeen(t.db, C, NOW);
+    await rawBooking({ start: IN_3_DAYS, createdBy: "student" });
+    const arrayDb = new Proxy(t.db, {
+      get(target, prop) {
+        if (prop === "execute") {
+          return async (query: Parameters<typeof target.execute>[0]) =>
+            ((await target.execute(query)) as unknown as { rows: unknown[] })
+              .rows;
+        }
+        const value = Reflect.get(target, prop) as unknown;
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const later = new Date(NOW.getTime() + 3600_000);
+    await t.db.update(bookings).set({ createdAt: later });
+    const changes = await listScheduleChanges(arrayDb, C, later);
+    expect(changes).toMatchObject([{ kind: "booked", startsAt: IN_3_DAYS }]);
+  });
+
   it("creates a pending invite with expires_at = created+24h for a lesson 3 days out", async () => {
     const r = await createCoachInvite(t.db, C, S1, IN_3_DAYS, NOW);
     expect(r).toMatchObject({
