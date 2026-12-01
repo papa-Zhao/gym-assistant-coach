@@ -17,7 +17,12 @@ import {
 } from "../../coachApi";
 import { ApiHttpError, AuthExpiredError } from "../../api";
 import { bookingLabel } from "./availabilityFormat";
-import { taipeiDate, addDays, weekdayOf } from "@gac/shared";
+import {
+  SCHEDULE_CHANGES_LIMIT,
+  taipeiDate,
+  addDays,
+  weekdayOf,
+} from "@gac/shared";
 import { CoachSchedule } from "./CoachSchedule";
 
 vi.mock("../../coachApi", () => ({
@@ -57,6 +62,8 @@ const DATE = addDays(taipeiDate(new Date()), 10);
 const confirmed = booking("b1", "林小美", inDays(2), "confirmed");
 const pending = booking("b2", "王大明", inDays(3), "pending");
 
+const SEEN_UP_TO = "2026-12-01T01:00:00.000Z";
+
 describe("CoachSchedule", () => {
   const onFatal = vi.fn();
   beforeEach(() => {
@@ -65,6 +72,7 @@ describe("CoachSchedule", () => {
       upcoming: [confirmed, pending],
       history: [booking("h1", "李四", inDays(-3), "cancelled")],
       changes: [],
+      seenUpTo: SEEN_UP_TO,
     });
     vi.mocked(getCoachStudents).mockResolvedValue({
       students: [
@@ -108,6 +116,7 @@ describe("CoachSchedule", () => {
       upcoming: [],
       history: [],
       changes: [],
+      seenUpTo: SEEN_UP_TO,
     });
     renderIt();
     expect(await screen.findByText("還沒有排定的課")).toBeInTheDocument();
@@ -210,6 +219,7 @@ describe("CoachSchedule", () => {
       ],
       history: [],
       changes: [],
+      seenUpTo: SEEN_UP_TO,
     });
     const select = await openForm();
     fireEvent.change(select, { target: { value: "s1" } });
@@ -320,6 +330,7 @@ describe("CoachSchedule", () => {
         upcoming: [confirmed],
         history: [],
         changes,
+        seenUpTo: SEEN_UP_TO,
       });
 
     it("shows 上次查看後有 2 個變化 with lines for booked and declined", async () => {
@@ -374,6 +385,19 @@ describe("CoachSchedule", () => {
       );
     });
 
+    it("shows 20+ when the list is cut off at the limit", async () => {
+      withChanges(
+        Array.from({ length: SCHEDULE_CHANGES_LIMIT }, () => ({
+          kind: "booked" as const,
+          studentName: "林小美",
+          startsAt: confirmed.startsAt,
+          at: inDays(-1),
+        })),
+      );
+      renderIt();
+      expect(await screen.findByText("上次查看後有 20+ 個變化")).toBeVisible();
+    });
+
     it("hides the summary when changes is empty", async () => {
       renderIt();
       await screen.findByRole("button", { name: "19:00 林小美 已確定" });
@@ -387,6 +411,7 @@ describe("CoachSchedule", () => {
         await screen.findByRole("button", { name: "19:00 林小美 已確定" }),
       );
       await waitFor(() => expect(markScheduleSeen).toHaveBeenCalledTimes(1));
+      expect(markScheduleSeen).toHaveBeenCalledWith(SEEN_UP_TO);
       fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
       await waitFor(() => expect(getCoachBookings).toHaveBeenCalledTimes(2));
       expect(markScheduleSeen).toHaveBeenCalledTimes(1);

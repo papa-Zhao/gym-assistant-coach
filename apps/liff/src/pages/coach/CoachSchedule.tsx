@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  SCHEDULE_CHANGES_LIMIT,
   taipeiDate,
   type CoachBooking,
   type ScheduleChange,
@@ -66,7 +67,7 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
         if (marked.current) return;
         marked.current = true;
         setChanges(res.changes);
-        markScheduleSeen().catch((err: unknown) => {
+        markScheduleSeen(res.seenUpTo).catch((err: unknown) => {
           if (live && isAuthExpired(err)) onFatal(err);
         });
       },
@@ -135,7 +136,7 @@ export function CoachSchedule({ onFatal }: CoachScheduleProps) {
       )}
       {changes.length > 0 && (
         <section className="card changes-card" aria-label="上次查看後的變化">
-          <h2>上次查看後有 {changes.length} 個變化</h2>
+          <h2>{`上次查看後有 ${changes.length}${changes.length >= SCHEDULE_CHANGES_LIMIT ? "+" : ""} 個變化`}</h2>
           <ul>
             {changes.map((c, i) => (
               <li key={`${c.kind}-${c.at}-${i}`}>

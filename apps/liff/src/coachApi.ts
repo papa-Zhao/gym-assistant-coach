@@ -91,6 +91,12 @@ export const cancelCoachBooking = (id: string) =>
     method: "DELETE",
   });
 
-/** Marks the schedule as viewed, so the next load only reports newer changes. */
-export const markScheduleSeen = () =>
-  apiFetch<void>("/coach/schedule-seen", { method: "POST" });
+/**
+ * Marks the schedule as viewed up to `seenUpTo` (from the load that showed the
+ * changes), so events that arrived since are still reported next time.
+ */
+export const markScheduleSeen = (seenUpTo: string) =>
+  apiFetch<void>("/coach/schedule-seen", {
+    method: "POST",
+    body: JSON.stringify({ seenUpTo }),
+  });

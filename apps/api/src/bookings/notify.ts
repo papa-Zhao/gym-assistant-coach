@@ -85,5 +85,6 @@ export async function sendBookingNotices(
   } finally {
     overall.clear();
   }
-  if (skipped > 0) log.warn({ skipped }, "booking notify skipped after timeout");
+  if (skipped > 0)
+    log.warn({ skipped }, "booking notify skipped after timeout");
 }

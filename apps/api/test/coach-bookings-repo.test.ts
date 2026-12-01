@@ -1,3 +1,4 @@
+import { SCHEDULE_CHANGES_LIMIT } from "@gac/shared";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -483,16 +484,70 @@ describe("coach bookings repo", () => {
       expect(list[0]!.at).toBe(at(22));
     });
 
-    it("markScheduleSeen upserts seen_at and does not touch other coaches", async () => {
-      await markScheduleSeen(t.db, C, NOW);
+    it("markScheduleSeen only updates: no settings row stays no row", async () => {
       await t.db.delete(coachSettings);
       await markScheduleSeen(t.db, C, NOW);
-      const rows = await t.db.select().from(coachSettings);
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ coachUserId: C, scheduleSeenAt: NOW });
-      await markScheduleSeen(t.db, C, new Date(NOW.getTime() + 1000));
-      const [row] = await t.db.select().from(coachSettings);
-      expect(row!.scheduleSeenAt).toEqual(new Date(NOW.getTime() + 1000));
+      expect(await t.db.select().from(coachSettings)).toEqual([]);
+    });
+
+    it("markScheduleSeen moves seen_at forward only, clamped to now, other coaches untouched", async () => {
+      await getOrCreateCoachSettings(t.db, C, NOW);
+      await getOrCreateCoachSettings(t.db, C2, NOW);
+      await markScheduleSeen(t.db, C, NOW);
+      const seenAt = async (id: string) =>
+        (
+          await t.db
+            .select()
+            .from(coachSettings)
+            .where(eq(coachSettings.coachUserId, id))
+        )[0]!.scheduleSeenAt;
+      expect(await seenAt(C)).toEqual(NOW);
+      expect(await seenAt(C2)).toBeNull();
+      const earlier = new Date(NOW.getTime() - 60_000);
+      await markScheduleSeen(t.db, C, NOW, earlier);
+      expect(await seenAt(C)).toEqual(NOW);
+      const later = new Date(NOW.getTime() + 1000);
+      await markScheduleSeen(t.db, C, later);
+      expect(await seenAt(C)).toEqual(later);
+      await markScheduleSeen(t.db, C, later, new Date("2099-01-01T00:00:00Z"));
+      expect(await seenAt(C)).toEqual(later);
+    });
+
+    it("changes with equal times come back in a stable order", async () => {
+      await getOrCreateCoachSettings(t.db, C, NOW);
+      await seen(SEEN);
+      for (const [name, start] of [
+        ["A", "2026-12-04T11:00:00.000Z"],
+        ["B", "2026-12-05T11:00:00.000Z"],
+      ] as const) {
+        await change({
+          name,
+          start,
+          status: "confirmed",
+          createdBy: "student",
+          createdAt: at(1),
+        });
+      }
+      const names = async () =>
+        (await listScheduleChanges(t.db, C, NOW)).map((c) => c.studentName);
+      expect(await names()).toEqual(["B", "A"]);
+      expect(await names()).toEqual(["B", "A"]);
+    });
+
+    it("carries seenUpTo = the now it was computed at, and caps at the shared limit", async () => {
+      await getOrCreateCoachSettings(t.db, C, NOW);
+      await seen(SEEN);
+      for (let i = 0; i < SCHEDULE_CHANGES_LIMIT + 2; i++) {
+        await change({
+          start: iso(Date.parse(IN_3_DAYS) + i * 3_600_000),
+          status: "confirmed",
+          createdBy: "student",
+          createdAt: at(1),
+        });
+      }
+      const res = await listCoachBookings(t.db, C, NOW);
+      expect(res.seenUpTo).toBe(NOW.toISOString());
+      expect(res.changes).toHaveLength(SCHEDULE_CHANGES_LIMIT);
     });
   });
 });

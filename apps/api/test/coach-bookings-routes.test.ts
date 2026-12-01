@@ -182,6 +182,7 @@ describe("coach bookings routes", () => {
       upcoming: [],
       history: [],
       changes: [],
+      seenUpTo: NOW.toISOString(),
     });
   });
 
@@ -230,6 +231,10 @@ describe("coach bookings routes", () => {
     await link("c", "s1");
     const before = await call("GET", "/coach/bookings", "c");
     expect(before.json().changes).toEqual([]);
+    await db.insert(coachSettings).values({
+      coachUserId: ids.c,
+      inviteCode: "SEENCODE",
+    });
     expect((await call("POST", "/coach/schedule-seen", "c")).statusCode).toBe(
       204,
     );
@@ -270,5 +275,53 @@ describe("coach bookings routes", () => {
         .statusCode,
     ).toBe(401);
     expect(await db.select().from(coachSettings)).toEqual([]);
+  });
+
+  describe("POST /coach/schedule-seen body", () => {
+    const seenAt = async () =>
+      (await db.select().from(coachSettings))[0]?.scheduleSeenAt;
+    beforeEach(async () => {
+      await db.insert(coachSettings).values({
+        coachUserId: ids.c,
+        inviteCode: "SEENCODE",
+        scheduleSeenAt: new Date("2026-11-30T00:00:00Z"),
+      });
+    });
+
+    it("GET /coach/bookings returns seenUpTo = now", async () => {
+      const res = await call("GET", "/coach/bookings", "c");
+      expect(res.json().seenUpTo).toBe(NOW.toISOString());
+    });
+
+    it("accepts seenUpTo before now and sets exactly that", async () => {
+      const res = await call("POST", "/coach/schedule-seen", "c", {
+        seenUpTo: "2026-12-01T00:30:00.000Z",
+      });
+      expect(res.statusCode).toBe(204);
+      expect(await seenAt()).toEqual(new Date("2026-12-01T00:30:00.000Z"));
+    });
+
+    it("clamps a future seenUpTo to now and never moves backwards", async () => {
+      await call("POST", "/coach/schedule-seen", "c", {
+        seenUpTo: "2099-01-01T00:00:00Z",
+      });
+      expect(await seenAt()).toEqual(NOW);
+      await call("POST", "/coach/schedule-seen", "c", {
+        seenUpTo: "2026-12-01T00:00:00Z",
+      });
+      expect(await seenAt()).toEqual(NOW);
+    });
+
+    it.each([
+      { seenUpTo: "12345" },
+      { seenUpTo: "not a date" },
+      { seenUpTo: 5 },
+      { seenUpTo: "2026-12-01T00:00:00Z", extra: 1 },
+      { extra: 1 },
+    ])("rejects bad body %j with 400, no write", async (body) => {
+      const res = await call("POST", "/coach/schedule-seen", "c", body);
+      expect(res.statusCode).toBe(400);
+      expect(await seenAt()).toEqual(new Date("2026-11-30T00:00:00Z"));
+    });
   });
 });

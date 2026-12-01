@@ -2,6 +2,7 @@ import {
   COACH_INVITE_MAX_DAYS,
   type CoachBooking,
   type CoachBookingsResponse,
+  SCHEDULE_CHANGES_LIMIT,
   type ScheduleChange,
   SLOT_MINUTES,
   addDays,
@@ -16,7 +17,6 @@ import {
   holdsSlot,
   startMs,
 } from "../coach/availability-repo";
-import { newInviteCode } from "../coach/repo";
 import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
 import {
@@ -28,7 +28,6 @@ import {
 const MINUTE_MS = 60_000;
 const HALF_HOUR_MS = 30 * MINUTE_MS;
 const HISTORY_LIMIT = 30;
-const CHANGES_LIMIT = 20;
 
 export type InviteResult =
   | { ok: true; booking: CoachBooking; coachName: string }
@@ -181,6 +180,7 @@ export async function listCoachBookings(
     upcoming: upcoming.map((r) => toCoachBooking(r, now)),
     history: history.map((r) => toCoachBooking(r, now)),
     changes,
+    seenUpTo: now.toISOString(),
   };
 }
 
@@ -232,8 +232,8 @@ export async function listScheduleChanges(
        where coach_user_id = ${coachUserId} and status = 'cancelled'
          and cancelled_by = 'student' and cancelled_at > ${seen}::timestamptz
     ) c
-    order by at desc
-    limit ${CHANGES_LIMIT}`)) as unknown as {
+    order by at desc, starts_at desc, kind
+    limit ${SCHEDULE_CHANGES_LIMIT}`)) as unknown as {
     rows: {
       kind: ScheduleChange["kind"];
       studentName: string;
@@ -249,23 +249,23 @@ export async function listScheduleChanges(
   }));
 }
 
+/**
+ * Moves schedule_seen_at forward to min(seenUpTo, now); never backwards, never
+ * into the future. Update only: no settings row means there is nothing to see.
+ */
 export async function markScheduleSeen(
   db: Db,
   coachUserId: string,
   now: Date,
+  seenUpTo: Date = now,
 ): Promise<void> {
+  const seen = new Date(Math.min(seenUpTo.getTime(), now.getTime()));
   await db
-    .insert(coachSettings)
-    .values({
-      coachUserId,
-      inviteCode: newInviteCode(),
-      scheduleSeenAt: now,
-      updatedAt: now,
+    .update(coachSettings)
+    .set({
+      scheduleSeenAt: sql`greatest(${coachSettings.scheduleSeenAt}, ${seen.toISOString()}::timestamptz)`,
     })
-    .onConflictDoUpdate({
-      target: coachSettings.coachUserId,
-      set: { scheduleSeenAt: now },
-    });
+    .where(eq(coachSettings.coachUserId, coachUserId));
 }
 
 export type CoachCancelResult =

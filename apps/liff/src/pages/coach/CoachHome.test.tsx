@@ -28,6 +28,7 @@ vi.mock("../../coachApi", () => ({
     upcoming: [],
     history: [],
     changes: [],
+    seenUpTo: "2026-12-01T01:00:00.000Z",
   })),
   createInvite: vi.fn(),
   cancelCoachBooking: vi.fn(),

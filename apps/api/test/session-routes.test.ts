@@ -826,10 +826,14 @@ describe("createBookingNotifier", () => {
         status,
       });
     }) as unknown as typeof fetch;
-    const notifier = createBookingNotifier("https://bot.example.run.app", "aud", {
-      fetchImpl,
-      getIdToken: async (aud) => `tok-for-${aud}`,
-    });
+    const notifier = createBookingNotifier(
+      "https://bot.example.run.app",
+      "aud",
+      {
+        fetchImpl,
+        getIdToken: async (aud) => `tok-for-${aud}`,
+      },
+    );
     const notice: BookingNoticePayload = {
       event: "invited",
       kind: "invite",

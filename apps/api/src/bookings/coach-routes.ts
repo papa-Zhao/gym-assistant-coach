@@ -26,6 +26,26 @@ const inviteSchema = {
   },
 } as const;
 
+const INSTANT_RE = new RegExp(INSTANT_PATTERN);
+
+/**
+ * The seen-up-to body is optional (older clients send none), and a Fastify body
+ * schema rejects a missing body, so it is checked by hand: nothing, or exactly
+ * `{ seenUpTo: <instant> }` (Ajv would silently strip any other key).
+ */
+function parseSeenUpTo(body: unknown): Date | undefined | null {
+  if (body === undefined || body === null) return undefined;
+  if (typeof body !== "object" || Array.isArray(body)) return null;
+  const keys = Object.keys(body);
+  if (keys.length !== 1 || keys[0] !== "seenUpTo") return null;
+  const v = (body as { seenUpTo: unknown }).seenUpTo;
+  if (typeof v !== "string" || v.length > 40 || !INSTANT_RE.test(v)) {
+    return null;
+  }
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 const idSchema = {
   params: {
     type: "object",
@@ -50,12 +70,13 @@ export const coachBookingRoutes =
         listCoachBookings(db, userId(req), now()),
     );
 
-    // No body schema: the LIFF client sends this without a body.
     app.post(
       "/coach/schedule-seen",
       coachOnly,
       async (req, reply): Promise<FastifyReply> => {
-        await markScheduleSeen(db, userId(req), now());
+        const upTo = parseSeenUpTo(req.body);
+        if (upTo === null) return err(reply, 400, "bad_request");
+        await markScheduleSeen(db, userId(req), now(), upTo);
         return reply.code(204).send();
       },
     );
