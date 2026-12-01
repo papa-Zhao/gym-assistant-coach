@@ -217,16 +217,38 @@
 
 ## 部署
 
-沒有 migration。api 先部署，LIFF 後部署（LIFF 先上會打到不存在的路由，詳細頁顯示錯誤）。上線後用測試帳號確認：教練看得到已分享學員的三個分頁；學員關掉分享後教練端顯示未分享；學員資料匯出的 `dataAccessLog` 有對應紀錄。
+沒有 migration。api 先部署，LIFF 後部署。LIFF 先上的話，三條新路由會回 Fastify 的 404（body 不是 `{ error: "not_found" }`），詳細頁顯示「沒有成功，請稍後再試。」與「重試」，不會把學員當成已解除綁定。上線後用測試帳號確認：教練看得到已分享學員的三個分頁；學員關掉分享後教練端顯示未分享；學員資料匯出的 `dataAccessLog` 有對應紀錄。
 
 ## 狀態
 
-計畫完成，尚未開始實作。分支 `pr16-2-coach-view`（worktree `.claude/worktrees/pr16-2`，從 `origin/main` f2640f4 開出）。
+實作完成（分支 `pr16-2-coach-view`，從 `origin/main` f2640f4 開出），全部 lint／typecheck／test／build 通過，已在瀏覽器手機尺寸預覽五個畫面。尚未開 PR、尚未部署。
 
 ## 交接備註
 
-（實作完成後填寫）
+與原計畫不同之處：
+
+- 設計稿（https://claude.ai/artifact/NG3F9mXs4uCuP5S3vpm6Sn）確認時使用者採用全部 8 點建議：「移除學員」從清單移到詳細頁最下方；概況頂部加「最近訓練／最近記錄飲食」（API 加 `lastWorkoutOn`、`lastMealOn`）；未分享時隱藏子分頁；返回鍵用 `history.pushState`／`popstate`；空狀態、Skeleton、44px、`role="tablist"`、趨勢圖最高／最低、照片可放大、只用色彩 token。
+- 「移除學員」在三個子分頁下方都有（計畫寫「詳細頁最下方」），設計稿只畫在概況。
+- 照片放大是用新分頁開啟簽名網址（`rel="noopener noreferrer"`），不是 `<dialog>`。
+- 教練角色檢查放在 `preValidation`，非教練帶錯誤參數回 403 而不是 400。
+- 抽出 `dayMealRows`（`meals/repo.ts`），學員端 `/meals` 與教練端共用同一個查詢與排序。
+- `StudentDetail` 多了 `onGone`、`onUnshared` 兩個 prop，讓清單在 404／403 後同步。
+- 只有 body 是 `{ error: "not_found" }` 的 404 才當成學員已解除綁定。
+- 子分頁第一次顯示後保持掛載（隱藏），切回來不重讀、不多寫存取紀錄，飲食日期不會跳回今天。
+- 子分頁載入失敗（非 401/403/404）顯示「沒有成功，請稍後再試。」與「重試」，不進整頁錯誤。
+- spec §7.2 的訓練「備註」沒做：`workout_sessions.note` 沒有任何寫入路徑。
+
+已知但沒處理：
+
+- 「當日合計」只有熱量對照目標，蛋白質／碳水／脂肪只顯示數字。
+- 存取檢查（preHandler）與讀取不在同一個 transaction：學員剛好在這幾毫秒撤回時，教練仍會拿到一次資料，該次讀取有存取紀錄。
+- 照片簽名網址是短效的 bearer 連結，教練可在過期前轉給別人，轉出的檢視不會有存取紀錄。
+- 飲食與訓練子分頁沒有亂序回應的測試（程式有 `live`／`mounted` 防護，概況有測試）。
+- 在詳細頁點下方「學員」分頁不會回到清單（要按返回）。
 
 ## 下一個 PR 需要知道的事
 
-（實作完成後填寫；預計包含：16.3 指派課表只需要 `studentAccess` 回 `"linked"` 或 `"granted"`；學員詳細頁加「課表」子分頁的位置。）
+- 16.3 指派課表只需要有效綁定：`studentAccess(db, coachUserId, studentUserId)` 回 `"linked"` 或 `"granted"` 就可以，`"none"` 回 404。不要用 `checkAccess`（它會對 `"linked"` 回 403）。
+- 學員詳細頁的子分頁定義在 `apps/liff/src/pages/coach/StudentDetail.tsx`；「課表」「備註」加在這裡。注意未分享時目前整排子分頁隱藏，16.3/16.4 的課表與備註只需要綁定，未分享時也要顯示，所以要改成只隱藏「概況／訓練／飲食」。
+- 存取紀錄的 `resource` 值：`overview`、`workouts`、`meals:YYYY-MM-DD`。單筆留言（16.4）若會讀到餐點或訓練內容，也要寫存取紀錄。
+- 教練端讀取路由與 helper 在 `apps/api/src/coach/student-data-routes.ts`、`student-data-repo.ts`。
