@@ -276,14 +276,25 @@ UPDATE users SET is_admin = true WHERE id = '<你的 user id>';
 
 ## 狀態
 
-implementing。尚待：實作、部署、手機實測（申請、通過、退回、兩種推播）。
+實作完成（分支 `pr15-coach-application`，7 個 task 加 1 個審查修正），尚未 push、未開 PR。已在瀏覽器以 mock 資料檢查 `/apply`、`/admin`、設定頁（手機寬度、深色與淺色）。尚待：PR、部署（migration → bot → api → LIFF）、設定 `is_admin`、手機實測（申請、通過、退回、兩種推播）。
 
 ## 交接備註
 
-- 審核 body 多帶 `submittedAt`，比 spec 嚴。
+- 審核 body 多帶 `submittedAt`，比 spec 嚴。舊清單按通過時，若申請人已重送，回 409。
 - `users_role_check` 仍允許 `admin`，但沒有任何地方使用。
+- `privacy.html` 新增教練申請一條，但版本日期仍是 2026-10-30：`legal.test.ts` 把它綁在 `CONSENT_VERSION`，而 spec 決定不升版。
+- `/admin` 卡片的 React key 是 `userId:submittedAt`，重送後不會沿用舊的確認狀態。
+- 已知不穩定的既有測試：`WeeklyRulesEditor` 的「超過 30 段」在 LIFF 全套負載下偶爾超過 5 秒逾時，單獨跑會過；本 PR 未改動它。
+- 延後的小問題（審查提出，未修）：
+  - 手動設成教練但仍有 pending 申請的人，仍會出現在 `/admin`。
+  - 審核成功後重讀清單失敗時，整頁顯示錯誤畫面。
+  - `submitted_at` 若被 SQL `now()` 寫入（微秒精度），該申請永遠無法審核。
+  - 只有零寬字元的欄位能通過檢查。
+  - 非管理員送格式錯誤的 body 時回 400，而不是 403。
 
 ## 下一個 PR 需要知道的事
 
-- 管理權限看 `users.is_admin`（`coach-application/repo.ts` 的 `isAdmin`）。
+- 管理權限看 `users.is_admin`（`coach-application/repo.ts` 的 `isAdmin`）。`GET /me` 回 `isAdmin`。
+- `AppDeps.notifyCoachApplication` 是必填；新增組 `AppDeps` 的測試要帶上。
+- bot 的 `_booking_card` 多了 `path` 參數（預設 `bookings`），可重用於其他單按鈕卡片。
 - `coach_profiles` 是之後教練公開頁（簡介、專長、地點）的延伸點。現有手動設定的教練沒有列。
