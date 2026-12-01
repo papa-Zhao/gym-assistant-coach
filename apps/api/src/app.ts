@@ -8,6 +8,7 @@ import { apiErrorHandler } from "./http.js";
 import { authRoutes } from "./auth/routes.js";
 import { coachRoutes } from "./coach/routes.js";
 import { studentDataRoutes } from "./coach/student-data-routes.js";
+import { programRoutes } from "./coach/program-routes.js";
 import { coachApplicationRoutes } from "./coach-application/routes.js";
 import { availabilityRoutes } from "./coach/availability-routes.js";
 import { dataShareRoutes } from "./coach/data-share-routes.js";
@@ -81,6 +82,7 @@ export function buildApp(deps: AppDeps, options: FastifyServerOptions = {}) {
   app.register(profileRoutes(deps));
   app.register(coachRoutes(deps));
   app.register(studentDataRoutes(deps));
+  app.register(programRoutes(deps));
   app.register(coachApplicationRoutes(deps));
   app.register(availabilityRoutes(deps));
   app.register(dataShareRoutes(deps));
