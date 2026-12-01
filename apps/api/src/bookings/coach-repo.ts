@@ -184,6 +184,13 @@ export async function listCoachBookings(
   };
 }
 
+type ChangeRow = {
+  kind: ScheduleChange["kind"];
+  studentName: string;
+  at: Date | string;
+  startsAt: Date | string;
+};
+
 /**
  * What happened to the coach's schedule after they last looked, newest first.
  * Every comparison is strictly greater than schedule_seen_at. A pending invite
@@ -201,7 +208,7 @@ export async function listScheduleChanges(
   if (!settings?.seen) return [];
   const seen = settings.seen.toISOString();
   const nowIso = now.toISOString();
-  const rows = (await db.execute(sql`
+  const result = (await db.execute(sql`
     select kind, student_name as "studentName", at, starts_at as "startsAt"
     from (
       select 'booked' as kind, student_name, created_at as at,
@@ -233,15 +240,11 @@ export async function listScheduleChanges(
          and cancelled_by = 'student' and cancelled_at > ${seen}::timestamptz
     ) c
     order by at desc, starts_at desc, kind
-    limit ${SCHEDULE_CHANGES_LIMIT}`)) as unknown as {
-    rows: {
-      kind: ScheduleChange["kind"];
-      studentName: string;
-      at: Date | string;
-      startsAt: Date | string;
-    }[];
-  };
-  return rows.rows.map((r) => ({
+    limit ${SCHEDULE_CHANGES_LIMIT}`)) as unknown as
+    ChangeRow[] | { rows: ChangeRow[] };
+  // postgres-js resolves to the rows array; PGlite (tests) to { rows }.
+  const rows = Array.isArray(result) ? result : result.rows;
+  return rows.map((r) => ({
     kind: r.kind,
     studentName: r.studentName,
     startsAt: new Date(r.startsAt).toISOString(),
