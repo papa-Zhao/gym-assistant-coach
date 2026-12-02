@@ -130,10 +130,19 @@ describe("comments repo", () => {
     return w!.id;
   }
 
+  // PGlite's now() has millisecond resolution, so comments added back to back
+  // can share a created_at and then sort by their random id. Each added
+  // comment gets its own later time, keeping the order the test wrote them.
+  let tick = 0;
   async function add(v: Viewer, target: CommentTarget, body = "hi") {
     const c = await addComment(t.db, v, target, body);
     if (typeof c === "string") throw new Error(c);
-    return c;
+    const createdAt = new Date(NOW.getTime() + ++tick * 1000);
+    await t.db
+      .update(coachComments)
+      .set({ createdAt })
+      .where(eq(coachComments.id, c.id));
+    return { ...c, createdAt: createdAt.toISOString() };
   }
 
   async function thread(v: Viewer, target: CommentTarget) {
@@ -596,5 +605,36 @@ describe("comments repo", () => {
     expect(res.rows.map((r) => r.indexdef)).toEqual([
       expect.stringContaining("(coach_user_id)"),
     ]);
+  });
+  it("breaks created_at ties by id", async () => {
+    await link(C1);
+    await share(true);
+    const a = await meal({ type: "breakfast" });
+    const b = await meal({ type: "dinner" });
+    const at = new Date(NOW.getTime() + 60_000);
+    const row = (mealId: string | null, body: string) => ({
+      coachUserId: C1,
+      coachName: "Coach1",
+      studentUserId: S,
+      author: "coach",
+      body,
+      createdAt: at,
+      mealId,
+    });
+    await t.db.insert(coachComments).values([row(a, "x"), row(b, "y")]);
+    const [hi, lo] = [a, b].sort().reverse();
+    // Inbox: newest first, then the larger id first, as the SQL does.
+    expect((await studentInbox(t.db, S)).records.map((r) => r.id)).toEqual([
+      hi,
+      lo,
+    ]);
+
+    const notes = await t.db
+      .insert(coachComments)
+      .values([row(null, "n1"), row(null, "n2")])
+      .returning({ id: coachComments.id, body: coachComments.body });
+    const ids = notes.map((n) => n.id).sort();
+    const { comments } = await thread(coach(C1), NOTES);
+    expect(comments.map((c) => c.id)).toEqual(ids);
   });
 });

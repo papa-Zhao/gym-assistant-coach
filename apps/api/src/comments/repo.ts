@@ -162,6 +162,19 @@ function toComment(row: CommentRow, viewer: Viewer): Comment {
   };
 }
 
+/**
+ * Newest first by time, then by id, so equal timestamps (two comments in the
+ * same instant) always sort the same way, as the SQL `(created_at, id)` does.
+ */
+function newestFirst(
+  a: { createdAt: Date; id: string },
+  b: { createdAt: Date; id: string },
+): number {
+  const byTime = b.createdAt.getTime() - a.createdAt.getTime();
+  if (byTime !== 0) return byTime;
+  return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+}
+
 /** The newest `threadMax` comments, oldest first. */
 async function loadThread(
   db: Db,
@@ -278,9 +291,10 @@ export async function readStudentNotes(
       },
     });
   }
-  // Former coaches, latest note first.
-  const former = [...byCoach.values()].sort(
-    (a, b) => b.at(-1)!.createdAt.getTime() - a.at(-1)!.createdAt.getTime(),
+  // Former coaches, latest note first; the rows are already in
+  // (created_at, id) order, so the last row decides, id breaking a tie.
+  const former = [...byCoach.values()].sort((a, b) =>
+    newestFirst(a.at(-1)!, b.at(-1)!),
   );
   for (const list of former) {
     groups.push({
@@ -578,7 +592,12 @@ export async function studentInbox(
       unread: r.unread,
       last: r.last,
     })),
-  ].sort((a, b) => (b.last?.getTime() ?? 0) - (a.last?.getTime() ?? 0));
+  ].sort((a, b) =>
+    newestFirst(
+      { createdAt: a.last ?? new Date(0), id: a.id },
+      { createdAt: b.last ?? new Date(0), id: b.id },
+    ),
+  );
 
   const notesUnread = notes?.unread ?? 0;
   return {
