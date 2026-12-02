@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REST_KEY } from "./restSettings";
 import { FinishSummary } from "./FinishSummary";
@@ -10,7 +16,6 @@ describe("FinishSummary", () => {
       <FinishSummary summary={SUMMARY} onClose={vi.fn()} onFatal={vi.fn()} />,
     );
     expect(screen.getByText("已傳到聊天室")).toBeInTheDocument();
-    expect(screen.getByText(/2 個動作・6 組/)).toBeInTheDocument();
     unmount();
     render(
       <FinishSummary
@@ -20,7 +25,51 @@ describe("FinishSummary", () => {
       />,
     );
     expect(screen.queryByText("已傳到聊天室")).not.toBeInTheDocument();
-    expect(screen.getByText("1920")).toBeInTheDocument();
+  });
+
+  it("leads with total volume and shows stat tiles", () => {
+    render(
+      <FinishSummary
+        summary={{ ...SUMMARY, cardioMinutes: 15 }}
+        onClose={vi.fn()}
+        onFatal={vi.fn()}
+        now={new Date(2026, 11, 2)}
+      />,
+    );
+    expect(
+      screen.getByRole("heading", { level: 1, name: "訓練完成・12/2" }),
+    ).toBeInTheDocument();
+    const hero = screen.getByRole("region", { name: "訓練總結" });
+    expect(hero).toHaveTextContent("1,920kg 總訓練量");
+    const items = within(screen.getByRole("list", { name: "訓練數據" }))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(items).toEqual(["2動作", "6組", "15分鐘有氧"]);
+  });
+
+  it("cardio-only session leads with cardio minutes", () => {
+    render(
+      <FinishSummary
+        summary={{
+          ...SUMMARY,
+          volumeKg: 0,
+          setCount: 0,
+          exerciseCount: 1,
+          cardioMinutes: 30,
+          prs: [],
+        }}
+        onClose={vi.fn()}
+        onFatal={vi.fn()}
+      />,
+    );
+    const hero = screen.getByRole("region", { name: "訓練總結" });
+    expect(hero).toHaveTextContent("30分鐘有氧");
+    expect(hero).not.toHaveTextContent("總訓練量");
+    expect(
+      within(screen.getByRole("list", { name: "訓練數據" }))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["1動作"]);
   });
 
   it("lists PRs and closes the window", () => {
@@ -28,9 +77,11 @@ describe("FinishSummary", () => {
     render(
       <FinishSummary summary={SUMMARY} onClose={onClose} onFatal={vi.fn()} />,
     );
-    expect(
-      screen.getByText(/80 kg × 8（估算 1RM 101.3 kg）/),
-    ).toBeInTheDocument();
+    const prs = screen.getByRole("region", { name: "個人最佳紀錄" });
+    expect(prs).toHaveTextContent("PR");
+    expect(prs).toHaveTextContent("槓鈴臥推");
+    expect(prs).toHaveTextContent("估算 1RM 101.3 kg");
+    expect(prs).toHaveTextContent("80 kg × 8");
     fireEvent.click(screen.getByRole("button", { name: "回到聊天室" }));
     expect(onClose).toHaveBeenCalled();
   });
@@ -67,7 +118,8 @@ describe("FinishSummary", () => {
         onFatal={vi.fn()}
       />,
     );
-    expect(screen.getByText("平均休息 1:35")).toBeInTheDocument();
+    const stats = screen.getByRole("list", { name: "訓練數據" });
+    expect(stats).toHaveTextContent("1:35平均休息");
   });
 
   it("finish hides average rest when unknown", () => {

@@ -35,13 +35,20 @@ interface FinishSummaryProps {
   onClose: () => void;
   /** Called when the session cannot be recovered. */
   onFatal: () => void;
+  /** Clock for the date in the heading; tests pin it. */
+  now?: Date;
 }
 
 export function FinishSummary({
   summary,
   onClose,
   onFatal,
+  now,
 }: FinishSummaryProps) {
+  const [day] = useState(() => {
+    const d = now ?? new Date();
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  });
   const [name, setName] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -53,6 +60,22 @@ export function FinishSummary({
   const [advice, setAdvice] = useState<WorkoutAiAdvice | null>(null);
   const [asking, setAsking] = useState(false);
   const [adviceError, setAdviceError] = useState<string | null>(null);
+
+  const lifted = summary.setCount > 0 || summary.cardioMinutes === 0;
+  const hero = lifted
+    ? {
+        value: Math.round(summary.volumeKg).toLocaleString("en-US"),
+        unit: "kg 總訓練量",
+      }
+    : { value: String(summary.cardioMinutes), unit: "分鐘有氧" };
+  const stats = [{ value: String(summary.exerciseCount), label: "動作" }];
+  if (lifted) {
+    stats.push({ value: String(summary.setCount), label: "組" });
+    if (summary.cardioMinutes > 0)
+      stats.push({ value: String(summary.cardioMinutes), label: "分鐘有氧" });
+  }
+  if (summary.avgRestSec !== null)
+    stats.push({ value: formatRest(summary.avgRestSec), label: "平均休息" });
 
   const askCoach = async () => {
     if (asking) return;
@@ -101,31 +124,43 @@ export function FinishSummary({
 
   return (
     <main>
-      <h1>訓練完成</h1>
-      <section className="card stack">
-        <p>
-          <span className="metric-value">{Math.round(summary.volumeKg)}</span>
-          <span className="metric-unit">kg 總訓練量</span>
-        </p>
-        <p>
-          {summary.exerciseCount} 個動作・{summary.setCount} 組
-          {summary.cardioMinutes > 0 && `・有氧 ${summary.cardioMinutes} 分鐘`}
-        </p>
-        {summary.avgRestSec !== null && (
-          <p>平均休息 {formatRest(summary.avgRestSec)}</p>
-        )}
+      <section className="card finish-hero" aria-label="訓練總結">
+        <div className="finish-head">
+          <h1>訓練完成・{day}</h1>
+          <p>
+            <span className="finish-value">{hero.value}</span>
+            <span className="finish-unit">{hero.unit}</span>
+          </p>
+        </div>
+        <ul className="finish-stats" aria-label="訓練數據">
+          {stats.map((s) => (
+            <li key={s.label}>
+              <strong>{s.value}</strong>
+              <span>{s.label}</span>
+            </li>
+          ))}
+        </ul>
         {summary.notified && <p className="muted">已傳到聊天室</p>}
       </section>
       {summary.prs.length > 0 && (
-        <section className="card explain" aria-label="個人最佳">
+        <section className="card stack" aria-label="個人最佳紀錄">
           <h2>個人最佳紀錄</h2>
-          {summary.prs.map((pr) => (
-            <p key={pr.exerciseId}>
-              {pr.nameZh}
-              {pr.nameEn && <small> {pr.nameEn}</small>}：{pr.weightKg} kg ×{" "}
-              {pr.reps}（估算 1RM {pr.e1rm} kg）
-            </p>
-          ))}
+          <ul className="finish-prs">
+            {summary.prs.map((pr) => (
+              <li key={pr.exerciseId}>
+                <span className="pr-badge">PR</span>
+                <span>
+                  <strong>
+                    {pr.nameZh} 估算 1RM {pr.e1rm} kg
+                  </strong>
+                  {pr.nameEn && <small>{pr.nameEn}</small>}
+                  <small>
+                    {pr.weightKg} kg × {pr.reps}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {tips.length > 0 && (

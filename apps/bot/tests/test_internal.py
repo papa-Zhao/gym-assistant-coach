@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -130,9 +131,8 @@ def test_notify_pushes_workout_done_flex() -> None:
     user_id, sent = line.pushes[0]
     assert user_id == USER
     text = json.dumps(sent, ensure_ascii=False)
-    assert "今天辛苦了！" in text
     assert "推日" in text
-    assert "新紀錄：槓鈴深蹲 估算 1RM 116.7 kg（100 kg × 5）" in text
+    assert "槓鈴深蹲 估算 1RM 116.7 kg" in text
     assert sent[0]["altText"] == "訓練完成"
 
 
@@ -177,29 +177,56 @@ def summary(**overrides: Any) -> WorkoutSummary:
     return WorkoutSummary.model_validate({**SUMMARY, **overrides})
 
 
+def _texts(node: Any) -> list[str]:
+    if isinstance(node, dict):
+        own = [node["text"]] if node.get("type") == "text" else []
+        return own + [t for v in node.values() for t in _texts(v)]
+    if isinstance(node, list):
+        return [t for v in node for t in _texts(v)]
+    return []
+
+
+NOW = datetime(2026, 12, 1, 17, 30, tzinfo=UTC)  # 12/2 01:30 in Taipei
+
+
 def test_workout_done_flex_is_valid_for_sdk() -> None:
-    with_pr = messages.workout_done(summary(), "推日", "1234-abcd")
+    with_pr = messages.workout_done(summary(), "推日", "1234-abcd", now=NOW)
     sdk = _to_sdk(with_pr)
     assert isinstance(sdk, FlexMessage)
     assert sdk.alt_text == "訓練完成"
-    text = json.dumps(with_pr, ensure_ascii=False)
-    for expected in ["4 個動作", "12 組", "總訓練量 4,211 kg", "推日", "看今天的總覽"]:
-        assert expected in text
-    assert "有氧" not in text
+    texts = _texts(with_pr)
+    assert texts[:3] == ["訓練完成・12/2 推日", "4,211", "kg 總訓練量"]
+    for expected in ["4", "動作", "12", "組", "PR", "槓鈴深蹲 估算 1RM 116.7 kg", "100 kg × 5"]:
+        assert expected in texts
+    assert "有氧" not in "".join(texts)
     button = with_pr["contents"]["footer"]["contents"][0]
     assert button["action"]["data"] == "action=today"
     assert button["action"]["displayText"] == "今日總覽"
 
+
+def test_workout_done_shows_cardio_tile_alongside_sets() -> None:
+    texts = _texts(messages.workout_done(summary(cardioMinutes=15, prs=[]), None, "x", now=NOW))
+    assert texts[0] == "訓練完成・12/2 訓練"
+    assert "15" in texts
+    assert "分鐘有氧" in texts
+    assert "PR" not in texts
+
+
+def test_workout_done_cardio_only_leads_with_minutes() -> None:
     cardio_only = messages.workout_done(
-        summary(setCount=0, volumeKg=0, exerciseCount=1, cardioMinutes=30, prs=[]), None, "x"
+        summary(setCount=0, volumeKg=0, exerciseCount=1, cardioMinutes=30, prs=[]),
+        None,
+        "x",
+        now=NOW,
     )
     assert isinstance(_to_sdk(cardio_only), FlexMessage)
-    text = json.dumps(cardio_only, ensure_ascii=False)
-    assert "有氧 30 分鐘" in text
-    assert "訓練" in text
-    assert "組" not in text
-    assert "總訓練量" not in text
-    assert "新紀錄" not in text
+    texts = _texts(cardio_only)
+    assert texts[:3] == ["訓練完成・12/2 訓練", "30", "分鐘有氧"]
+    assert "1" in texts and "動作" in texts
+    joined = "".join(texts)
+    assert "組" not in joined
+    assert "總訓練量" not in joined
+    assert "PR" not in texts
 
 
 MEAL_JSON: dict[str, Any] = {

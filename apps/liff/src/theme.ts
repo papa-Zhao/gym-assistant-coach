@@ -287,6 +287,22 @@ button.text-button { background: transparent; color: var(--color-primary); }
 .card-links a { display: inline-flex; align-items: center; min-height: ${minTouchTarget}px; padding: 0 var(--space-2); }
 .history-item h3 { margin: var(--space-3) 0 var(--space-1); font-size: var(--font-size-body); font-weight: 700; }
 .history-item p { margin: 0; }
+.finish-hero { padding: 0; overflow: hidden; }
+.finish-head { padding: var(--space-5) var(--space-6); background: var(--color-primary-soft); color: var(--color-primary-strong); }
+.finish-head h1 { margin: 0 0 var(--space-1); font-family: inherit; font-weight: 700; font-size: var(--font-size-caption); letter-spacing: 0.05em; }
+.finish-head p { margin: 0; line-height: 1.2; }
+.finish-value { font-family: var(--font-display); font-weight: 900; font-size: 40px; font-variant-numeric: tabular-nums; }
+.finish-unit { margin-left: var(--space-2); font-weight: 700; }
+.finish-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: var(--space-2); margin: 0; padding: var(--space-4) var(--space-6) var(--space-5); list-style: none; }
+.finish-stats li { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) var(--space-1); border-radius: var(--radius-sm); background: var(--color-surface-alt); }
+.finish-stats strong { font-size: var(--font-size-heading); font-variant-numeric: tabular-nums; }
+.finish-stats span { color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.finish-hero > .muted { margin: 0; padding: 0 var(--space-6) var(--space-5); }
+.finish-prs { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.finish-prs li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-accent); border-radius: var(--radius-sm); background: var(--color-accent-soft); color: var(--color-on-accent-soft); }
+.finish-prs li > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.finish-prs small { color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.pr-badge { flex-shrink: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-surface); font-size: var(--font-size-caption); font-weight: 700; line-height: 1; }
 .tips h2, .tips h3 { margin: 0; }
 .tips h3 { font-size: var(--font-size-body); font-weight: 700; }
 .tips ul { margin: 0; padding-left: var(--space-5); line-height: 1.7; }

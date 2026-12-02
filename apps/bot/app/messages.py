@@ -11,6 +11,7 @@ from app.api_client import (
     MetricRecorded,
     Program,
     TodayResult,
+    WorkoutPr,
     WorkoutSummary,
 )
 from app.commands import METRIC_LIMITS
@@ -18,6 +19,9 @@ from app.program_commands import PROGRAM_MAX_DAYS, program_save_data
 from app.settings import CONSENT_VERSION
 
 PRIMARY = "#B4492A"
+PRIMARY_STRONG = "#8F3920"
+PRIMARY_SOFT = "#F1E3D6"
+ON_PRIMARY = "#FFFFFF"
 SURFACE = "#FFFDF8"
 TEXT = "#2B2420"
 MUTED = "#6B5E55"
@@ -429,50 +433,132 @@ def _volume(kg: float) -> str:
     return f"{int(Decimal(str(kg)).quantize(Decimal('1'), ROUND_HALF_UP)):,}"
 
 
-def workout_done(summary: WorkoutSummary, template_name: str | None, liff_id: str) -> Message:
-    stats = [f"{summary.exercise_count} 個動作"]
-    if summary.set_count > 0:
-        stats.append(f"{summary.set_count} 組")
-        stats.append(f"總訓練量 {_volume(summary.volume_kg)} kg")
-    if summary.cardio_minutes > 0:
-        stats.append(f"有氧 {_num(summary.cardio_minutes)} 分鐘")
-    body: list[dict[str, Any]] = [
-        {"type": "text", "text": "今天辛苦了！", "weight": "bold", "size": "xl", "color": TEXT},
-        {"type": "text", "text": template_name or "訓練", "size": "sm", "color": MUTED},
-        {
-            "type": "box",
-            "layout": "vertical",
-            "spacing": "xs",
-            "contents": [
-                {"type": "text", "text": line, "size": "sm", "color": TEXT, "wrap": True}
-                for line in stats
-            ],
-        },
-    ]
-    for pr in summary.prs:
-        text = (
-            f"新紀錄：{pr.name_zh} 估算 1RM {_num(pr.e1rm)} kg"
-            f"（{_num(pr.weight_kg)} kg × {pr.reps}）"
-        )
-        body.append(
+def _stat_tile(value: str, label: str) -> dict[str, Any]:
+    return {
+        "type": "box",
+        "layout": "vertical",
+        "flex": 1,
+        "backgroundColor": SURFACE_ALT,
+        "cornerRadius": "10px",
+        "paddingTop": "8px",
+        "paddingBottom": "8px",
+        "contents": [
+            {
+                "type": "text",
+                "text": value,
+                "size": "lg",
+                "weight": "bold",
+                "color": TEXT,
+                "align": "center",
+            },
+            {"type": "text", "text": label, "size": "xxs", "color": MUTED, "align": "center"},
+        ],
+    }
+
+
+def _pr_row(pr: WorkoutPr) -> dict[str, Any]:
+    badge = {
+        "type": "box",
+        "layout": "vertical",
+        "flex": 0,
+        "backgroundColor": ACCENT,
+        "cornerRadius": "8px",
+        "paddingStart": "6px",
+        "paddingEnd": "6px",
+        "paddingTop": "2px",
+        "paddingBottom": "2px",
+        "contents": [
+            {"type": "text", "text": "PR", "size": "xxs", "weight": "bold", "color": ON_PRIMARY}
+        ],
+    }
+    detail = {
+        "type": "box",
+        "layout": "vertical",
+        "flex": 1,
+        "contents": [
+            {
+                "type": "text",
+                "text": f"{pr.name_zh} 估算 1RM {_num(pr.e1rm)} kg",
+                "size": "sm",
+                "weight": "bold",
+                "color": ON_ACCENT_SOFT,
+                "wrap": True,
+            },
+            {
+                "type": "text",
+                "text": f"{_num(pr.weight_kg)} kg × {pr.reps}",
+                "size": "xs",
+                "color": MUTED,
+            },
+        ],
+    }
+    return {
+        "type": "box",
+        "layout": "horizontal",
+        "spacing": "md",
+        "alignItems": "center",
+        "borderWidth": "1px",
+        "borderColor": ACCENT,
+        "cornerRadius": "10px",
+        "paddingAll": "10px",
+        "contents": [badge, detail],
+    }
+
+
+def workout_done(
+    summary: WorkoutSummary,
+    template_name: str | None,
+    liff_id: str,
+    now: datetime | None = None,
+) -> Message:
+    today = (now or datetime.now(_TAIPEI)).astimezone(_TAIPEI)
+    lifted = summary.set_count > 0
+    cardio = _num(summary.cardio_minutes)
+    if lifted:
+        hero_value, hero_unit = _volume(summary.volume_kg), "kg 總訓練量"
+    else:
+        hero_value, hero_unit = cardio, "分鐘有氧"
+    tiles = [_stat_tile(str(summary.exercise_count), "動作")]
+    if lifted:
+        tiles.append(_stat_tile(str(summary.set_count), "組"))
+        if summary.cardio_minutes > 0:
+            tiles.append(_stat_tile(cardio, "分鐘有氧"))
+    header = {
+        "type": "box",
+        "layout": "vertical",
+        "backgroundColor": PRIMARY_SOFT,
+        "paddingAll": "16px",
+        "spacing": "xs",
+        "contents": [
+            {
+                "type": "text",
+                "text": f"訓練完成・{_md(today)} {template_name or '訓練'}",
+                "size": "xs",
+                "color": PRIMARY_STRONG,
+                "wrap": True,
+            },
             {
                 "type": "box",
-                "layout": "vertical",
-                "backgroundColor": ACCENT_SOFT,
-                "cornerRadius": "8px",
-                "paddingAll": "12px",
+                "layout": "baseline",
+                "spacing": "sm",
                 "contents": [
                     {
                         "type": "text",
-                        "text": text,
-                        "size": "sm",
+                        "text": hero_value,
+                        "size": "3xl",
                         "weight": "bold",
-                        "color": ON_ACCENT_SOFT,
-                        "wrap": True,
-                    }
+                        "color": PRIMARY_STRONG,
+                        "flex": 0,
+                    },
+                    {"type": "text", "text": hero_unit, "size": "sm", "color": PRIMARY_STRONG},
                 ],
-            }
-        )
+            },
+        ],
+    }
+    details: list[dict[str, Any]] = [
+        {"type": "box", "layout": "horizontal", "spacing": "sm", "contents": tiles}
+    ]
+    details.extend(_pr_row(pr) for pr in summary.prs)
     return {
         "type": "flex",
         "altText": "訓練完成",
@@ -482,7 +568,22 @@ def workout_done(summary: WorkoutSummary, template_name: str | None, liff_id: st
                 "body": {"backgroundColor": SURFACE},
                 "footer": {"backgroundColor": SURFACE},
             },
-            "body": {"type": "box", "layout": "vertical", "spacing": "md", "contents": body},
+            "body": {
+                "type": "box",
+                "layout": "vertical",
+                "paddingAll": "0px",
+                "contents": [
+                    header,
+                    {
+                        "type": "box",
+                        "layout": "vertical",
+                        "spacing": "md",
+                        "paddingAll": "16px",
+                        "paddingBottom": "4px",
+                        "contents": details,
+                    },
+                ],
+            },
             "footer": {
                 "type": "box",
                 "layout": "vertical",
