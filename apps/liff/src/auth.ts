@@ -144,11 +144,15 @@ export async function acceptConsent(deps: ConsentDeps): Promise<ConsentResult> {
   try {
     const idToken = deps.liff.getIDToken();
     if (!idToken || !deps.apiUrl) return { kind: "failed" };
-    const res = await fetchWithTimeout(fetchImpl, `${deps.apiUrl}/auth/liff/consent`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ idToken, version: CONSENT_VERSION }),
-    });
+    const res = await fetchWithTimeout(
+      fetchImpl,
+      `${deps.apiUrl}/auth/liff/consent`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ idToken, version: CONSENT_VERSION }),
+      },
+    );
     if (res.status === 409) return { kind: "stale" };
     if (!res.ok) return { kind: "failed" };
     return ready((await res.json()) as LiffAuthResponse);

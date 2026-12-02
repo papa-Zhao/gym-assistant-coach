@@ -24,11 +24,17 @@ describe("login", () => {
     sessionStorage.clear();
     const liff = fakeLiff();
     const fetchImpl = vi.fn(() => json(401, { error: "unauthorized" }));
-    expect(await login({ ...base, liff, fetchImpl })).toEqual({ kind: "loading" });
+    expect(await login({ ...base, liff, fetchImpl })).toEqual({
+      kind: "loading",
+    });
     expect(liff.logout).toHaveBeenCalledTimes(1);
-    expect(liff.login).toHaveBeenCalledWith({ redirectUri: window.location.href });
+    expect(liff.login).toHaveBeenCalledWith({
+      redirectUri: window.location.href,
+    });
     // second try right away: no loop
-    expect(await login({ ...base, liff, fetchImpl })).toEqual({ kind: "error" });
+    expect(await login({ ...base, liff, fetchImpl })).toEqual({
+      kind: "error",
+    });
     expect(liff.logout).toHaveBeenCalledTimes(1);
   });
 
@@ -38,7 +44,9 @@ describe("login", () => {
     const tok = `h.${btoa(JSON.stringify({ exp }))}.s`;
     const liff = fakeLiff({ getIDToken: vi.fn().mockReturnValue(tok) });
     const fetchImpl = vi.fn();
-    expect(await login({ ...base, liff, fetchImpl })).toEqual({ kind: "loading" });
+    expect(await login({ ...base, liff, fetchImpl })).toEqual({
+      kind: "loading",
+    });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -47,10 +55,16 @@ describe("login", () => {
     const fetchImpl = vi.fn(
       (_u: unknown, init?: RequestInit) =>
         new Promise<Response>((_, rej) =>
-          init?.signal?.addEventListener("abort", () => rej(new Error("abort"))),
+          init?.signal?.addEventListener("abort", () =>
+            rej(new Error("abort")),
+          ),
         ),
     );
-    const p = login({ ...base, liff: fakeLiff(), fetchImpl: fetchImpl as never });
+    const p = login({
+      ...base,
+      liff: fakeLiff(),
+      fetchImpl: fetchImpl as never,
+    });
     await vi.advanceTimersByTimeAsync(16_000);
     expect(await p).toEqual({ kind: "error" });
     vi.useRealTimers();
