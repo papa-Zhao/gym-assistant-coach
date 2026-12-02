@@ -609,9 +609,12 @@ describe("exportUserData comments", () => {
         kind: "meal",
         body: "蛋白質不夠",
         createdAt: at(2).toISOString(),
-        readAt: null,
       },
     ]);
+    // The student's read time is the student's data too.
+    for (const row of coachOut.commentsAsCoach) {
+      expect(row).not.toHaveProperty("readAt");
+    }
     const coachJson = JSON.stringify(coachOut);
     for (const leaked of ["好的", "別人的", "2026-10-21", "學員小李"]) {
       expect(coachJson).not.toContain(leaked);
@@ -624,10 +627,11 @@ describe("exportUserData comments", () => {
         kind: "session",
         body: "舊建議",
         createdAt: at(1).toISOString(),
-        readAt: later.toISOString(),
       },
     ]);
+    expect(formerOut.commentsAsCoach[0]).not.toHaveProperty("readAt");
     expect(JSON.stringify(formerOut)).not.toContain("2026-10-20");
+    expect(JSON.stringify(formerOut)).not.toContain(later.toISOString());
   });
 });
 

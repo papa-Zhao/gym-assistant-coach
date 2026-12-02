@@ -410,7 +410,6 @@ export async function exportUserData(
         sessionId: coachComments.sessionId,
         body: coachComments.body,
         createdAt: coachComments.createdAt,
-        readAt: coachComments.readAt,
       })
       .from(coachComments)
       .where(
@@ -667,7 +666,6 @@ export async function exportUserData(
             : ("notes" as const),
       body: c.body,
       createdAt: c.createdAt.toISOString(),
-      readAt: iso(c.readAt),
     })),
   };
 }

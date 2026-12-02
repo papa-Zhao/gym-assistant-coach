@@ -77,13 +77,12 @@ export interface DataExport {
   }[];
   /**
    * As a coach: only the comments you wrote. No student-written comment, name
-   * or record date, since the link or grant may have ended. Oldest first.
+   * record date or read time, since the link or grant may have ended. Oldest first.
    */
   commentsAsCoach: {
     author: "coach";
     kind: "meal" | "session" | "notes";
     body: string;
     createdAt: string;
-    readAt: string | null;
   }[];
 }
