@@ -15,6 +15,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { apiErrorHandler } from "../http.js";
 import type { AppDeps } from "../deps.js";
 import { deadline } from "../notify/deadline";
+import { threadSummaries } from "../comments/repo";
 import { findLineUserId } from "../users/repo";
 import {
   addItem,
@@ -177,11 +178,20 @@ export const sessionRoutes =
     app.get<{ Querystring: { before?: string } }>(
       "/workouts/history",
       { ...auth, schema: historySchema },
-      async (req): Promise<WorkoutHistoryPage> =>
-        listFinishedSessions(db, uid(req), {
+      async (req): Promise<WorkoutHistoryPage> => {
+        const userId = uid(req);
+        const page = await listFinishedSessions(db, userId, {
           limit: WORKOUT_HISTORY_PAGE_SIZE,
           ...(req.query.before ? { before: new Date(req.query.before) } : {}),
-        }),
+        });
+        const comments = await threadSummaries(
+          db,
+          { role: "student", studentUserId: userId },
+          "session",
+          page.entries.map((e) => e.id),
+        );
+        return { ...page, comments };
+      },
     );
 
     app.post<{ Body: { templateId?: string } | null }>(

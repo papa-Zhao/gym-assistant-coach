@@ -91,12 +91,14 @@ describe("CoachHome", () => {
           displayName: "小明",
           linkedAt: "2026-11-05T02:00:00Z",
           dataShared: false,
+          unreadComments: 0,
         },
         {
           userId: "u2",
           displayName: "小華",
           linkedAt: "2026-11-20T02:00:00Z",
           dataShared: true,
+          unreadComments: 0,
         },
       ],
     });
@@ -144,7 +146,7 @@ describe("CoachHome", () => {
   it("lists students with their share status and no remove button", async () => {
     await renderStudents();
     expect(await screen.findByText("小明")).toBeInTheDocument();
-    expect(screen.getByText("加入於 11/5")).toBeInTheDocument();
+    expect(screen.queryByText(/加入於/)).toBeNull();
     expect(screen.getByText("未分享")).toBeInTheDocument();
     expect(screen.getByText("已分享")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "移除" })).toBeNull();
@@ -372,6 +374,7 @@ describe("CoachHome", () => {
       .mockResolvedValueOnce({
         entries: [],
         nextBefore: "2026-11-01T00:00:00Z",
+        comments: {},
       })
       .mockImplementationOnce(
         () =>

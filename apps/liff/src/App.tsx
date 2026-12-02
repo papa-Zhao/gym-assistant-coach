@@ -6,6 +6,7 @@ import { Splash } from "./components/Splash";
 import { AdminApplications } from "./pages/AdminApplications";
 import { Apply } from "./pages/Apply";
 import { BodyMetrics } from "./pages/BodyMetrics";
+import { CoachComments } from "./pages/CoachComments";
 import { Consent } from "./pages/Consent";
 import { Profile } from "./pages/Profile";
 import { Records } from "./pages/Records";
@@ -94,6 +95,8 @@ export function App({
           return <CoachHome liffId={liffId} onFatal={onFatal} />;
         case "bookings":
           return <Bookings liffId={liffId} onFatal={onFatal} />;
+        case "comments":
+          return <CoachComments onFatal={onFatal} />;
         case "apply":
           return <Apply onFatal={onFatal} />;
         case "admin":

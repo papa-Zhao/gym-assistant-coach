@@ -1,5 +1,5 @@
 import type { DataExport } from "@gac/shared";
-import { asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { StoredProgramDay } from "../ask/programs";
 import {
   aiConversations,
@@ -9,6 +9,7 @@ import {
   bodyMetrics,
   bookings,
   cardioEntries,
+  coachComments,
   coachProfiles,
   coachSettings,
   coachStudents,
@@ -81,6 +82,8 @@ export async function exportUserData(
     shareEventRows,
     accessRows,
     applicationRows,
+    commentRows,
+    coachCommentRows,
   ] = await Promise.all([
     db
       .select({ displayName: users.displayName, createdAt: users.createdAt })
@@ -381,6 +384,41 @@ export async function exportUserData(
       })
       .from(coachProfiles)
       .where(eq(coachProfiles.userId, userId)),
+    // As the student: every coach's threads on the student's own data.
+    db
+      .select({
+        author: coachComments.author,
+        coachName: coachComments.coachName,
+        mealDate: meals.eatenOn,
+        sessionDate: workoutSessions.performedOn,
+        body: coachComments.body,
+        createdAt: coachComments.createdAt,
+        readAt: coachComments.readAt,
+      })
+      .from(coachComments)
+      .leftJoin(meals, eq(meals.id, coachComments.mealId))
+      .leftJoin(
+        workoutSessions,
+        eq(workoutSessions.id, coachComments.sessionId),
+      )
+      .where(eq(coachComments.studentUserId, userId))
+      .orderBy(asc(coachComments.createdAt), asc(coachComments.id)),
+    // As the coach: only what the coach wrote, nothing about the student.
+    db
+      .select({
+        mealId: coachComments.mealId,
+        sessionId: coachComments.sessionId,
+        body: coachComments.body,
+        createdAt: coachComments.createdAt,
+      })
+      .from(coachComments)
+      .where(
+        and(
+          eq(coachComments.coachUserId, userId),
+          eq(coachComments.author, "coach"),
+        ),
+      )
+      .orderBy(asc(coachComments.createdAt), asc(coachComments.id)),
   ]);
 
   const [user] = account;
@@ -604,5 +642,30 @@ export async function exportUserData(
           reviewedAt: iso(application.reviewedAt),
         }
       : null,
+    comments: commentRows.map((c) => ({
+      // Limited to these two by coach_comments_author_check.
+      author: c.author as "coach" | "student",
+      coachName: c.coachName,
+      target:
+        c.mealDate !== null
+          ? { kind: "meal" as const, date: c.mealDate }
+          : c.sessionDate !== null
+            ? { kind: "session" as const, date: c.sessionDate }
+            : { kind: "notes" as const },
+      body: c.body,
+      createdAt: c.createdAt.toISOString(),
+      readAt: iso(c.readAt),
+    })),
+    commentsAsCoach: coachCommentRows.map((c) => ({
+      author: "coach" as const,
+      kind:
+        c.mealId !== null
+          ? ("meal" as const)
+          : c.sessionId !== null
+            ? ("session" as const)
+            : ("notes" as const),
+      body: c.body,
+      createdAt: c.createdAt.toISOString(),
+    })),
   };
 }

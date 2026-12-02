@@ -766,3 +766,57 @@ export const coachProfiles = pgTable(
     ),
   ],
 );
+
+/**
+ * Comments between a coach and a student. One thread per pair and target: a
+ * meal, a finished session, or the notes (both null). `coach_user_id` is the
+ * pair's coach whoever wrote it; the name snapshot outlives a purged coach.
+ */
+export const coachComments = pgTable(
+  "coach_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachUserId: uuid("coach_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    coachName: text("coach_name").notNull(),
+    studentUserId: uuid("student_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    author: text("author").notNull(),
+    mealId: uuid("meal_id").references(() => meals.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").references(() => workoutSessions.id, {
+      onDelete: "cascade",
+    }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    /** When the other side first read it. */
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "coach_comments_author_check",
+      sql`${t.author} in ('coach', 'student')`,
+    ),
+    check(
+      "coach_comments_body_length_check",
+      sql`char_length(${t.body}) between 1 and 1000`,
+    ),
+    check(
+      "coach_comments_one_target_check",
+      sql`num_nonnulls(${t.mealId}, ${t.sessionId}) <= 1`,
+    ),
+    index("coach_comments_pair_created_idx").on(
+      t.studentUserId,
+      t.coachUserId,
+      t.createdAt,
+    ),
+    index("coach_comments_meal_idx").on(t.mealId),
+    index("coach_comments_session_idx").on(t.sessionId),
+    // A coach's comments across students: the unread badge per student, the
+    // coach's export, and the SET NULL scan when the coach is purged.
+    index("coach_comments_coach_idx").on(t.coachUserId),
+  ],
+);

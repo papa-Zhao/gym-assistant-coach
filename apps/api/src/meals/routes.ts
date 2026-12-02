@@ -18,6 +18,7 @@ import { apiErrorHandler } from "../http.js";
 import type { AppDeps } from "../deps.js";
 import { withPhotoDeadline } from "../photos/store";
 import { errName } from "./photo";
+import { threadSummaries } from "../comments/repo";
 import { workoutAuth } from "../workouts/http";
 import {
   MealInputError,
@@ -190,12 +191,21 @@ export const mealRoutes =
       { ...auth, schema: daySchema },
       async (req): Promise<DayMeals> => {
         const clock = now();
-        return listDayMeals(
+        const userId = uid(req);
+        const day = await listDayMeals(
           db,
-          uid(req),
+          userId,
           req.query.date ?? taipeiDate(clock),
           clock,
         );
+        // Drafts cannot be opened as a thread, so they get no summary.
+        const comments = await threadSummaries(
+          db,
+          { role: "student", studentUserId: userId },
+          "meal",
+          day.meals.filter((m) => m.status === "confirmed").map((m) => m.id),
+        );
+        return { ...day, comments };
       },
     );
 

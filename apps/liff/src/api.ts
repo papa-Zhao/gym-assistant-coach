@@ -28,6 +28,10 @@ export function failureMessage(err: unknown, fallback: string): string {
     : fallback;
 }
 
+/** The API's own 404 `not_found` (not, say, a route missing mid-deploy). */
+export const isNotFound = (err: unknown): boolean =>
+  err instanceof ApiHttpError && err.status === 404 && err.code === "not_found";
+
 /** The session expired and a fresh login did not fix it. */
 export class AuthExpiredError extends Error {
   constructor() {

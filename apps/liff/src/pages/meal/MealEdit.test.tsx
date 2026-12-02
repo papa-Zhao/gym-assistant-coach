@@ -9,6 +9,15 @@ const today = "2026-10-22";
 
 const RICE_ITEM = meal().items[0] as MealItem;
 
+const EMPTY_THREAD = { comments: [], canReply: true };
+
+/** `fakeApi` with an empty comment thread for confirmed meals. */
+function mealApi(handler: (call: Call) => unknown): Call[] {
+  return fakeApi((c) =>
+    c.path.startsWith("/comments/") ? EMPTY_THREAD : handler(c),
+  );
+}
+
 function item(over: Partial<MealItem>): MealItem {
   return { ...RICE_ITEM, ...over };
 }
@@ -47,7 +56,7 @@ async function savedItems(calls: Call[], onDone: () => void) {
 
 describe("MealEdit", () => {
   it("adds a food at 100 g and posts the new meal", async () => {
-    const calls = fakeApi((c: Call) =>
+    const calls = mealApi((c: Call) =>
       c.path.startsWith("/foods") ? { foods: [RICE] } : meal(),
     );
     const onDone = vi.fn();
@@ -84,7 +93,7 @@ describe("MealEdit", () => {
   });
 
   it("explains a draft meal and marks AI-estimated items only", async () => {
-    fakeApi(() =>
+    mealApi(() =>
       meal({
         status: "draft",
         source: "text",
@@ -102,14 +111,14 @@ describe("MealEdit", () => {
   });
 
   it("shows no draft note or AI tag for a confirmed TFDA meal", async () => {
-    fakeApi(() => meal());
+    mealApi(() => meal());
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
     await screen.findByLabelText("白飯 份數");
     expect(screen.queryByText(/AI 估計/)).toBeNull();
   });
 
   it("renames an item and edits per-unit kcal", async () => {
-    const calls = fakeApi(() => meal({ items: [EGG] }));
+    const calls = mealApi(() => meal({ items: [EGG] }));
     const onDone = vi.fn();
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
@@ -136,7 +145,7 @@ describe("MealEdit", () => {
   });
 
   it("shows per-unit kcal for half portions", async () => {
-    fakeApi(() =>
+    mealApi(() =>
       meal({
         items: [item({ name: "滷肉飯", quantity: 0.5, unit: "碗", kcal: 140 })],
       }),
@@ -157,7 +166,7 @@ describe("MealEdit", () => {
       carbG: 0,
       fatG: 5.4,
     });
-    const calls = fakeApi(() => meal({ items: [legacy] }));
+    const calls = mealApi(() => meal({ items: [legacy] }));
     const onDone = vi.fn();
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
@@ -188,7 +197,7 @@ describe("MealEdit", () => {
       carbG: 0,
       fatG: 5.4,
     });
-    const calls = fakeApi(() => meal({ items: [legacy] }));
+    const calls = mealApi(() => meal({ items: [legacy] }));
     const onDone = vi.fn();
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
@@ -201,7 +210,7 @@ describe("MealEdit", () => {
   });
 
   it("disables save while a field is empty", async () => {
-    fakeApi(() => meal());
+    mealApi(() => meal());
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
     await screen.findByLabelText("白飯 份數");
     type("白飯 份數", "");
@@ -216,7 +225,7 @@ describe("MealEdit", () => {
   it.each(["0", "2001", "1.255"])(
     "disables save for quantity %s",
     async (value) => {
-      fakeApi(() => meal());
+      mealApi(() => meal());
       render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
       await screen.findByLabelText("白飯 份數");
       type("白飯 份數", value);
@@ -228,7 +237,7 @@ describe("MealEdit", () => {
   );
 
   it("rejects a fractional kcal and an empty name", async () => {
-    fakeApi(() => meal({ items: [EGG] }));
+    mealApi(() => meal({ items: [EGG] }));
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
     await screen.findByLabelText("滷蛋 名稱");
     fireEvent.click(screen.getByRole("button", { name: "修改 滷蛋 營養" }));
@@ -242,7 +251,7 @@ describe("MealEdit", () => {
   });
 
   it("keeps the AI tag on a quantity change and drops it on a unit change", async () => {
-    const calls = fakeApi(() => meal({ items: [EGG] }));
+    const calls = mealApi(() => meal({ items: [EGG] }));
     const onDone = vi.fn();
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
@@ -259,7 +268,7 @@ describe("MealEdit", () => {
   });
 
   it("adds a manual item", async () => {
-    const calls = fakeApi(() => meal());
+    const calls = mealApi(() => meal());
     const onDone = vi.fn();
     render(
       <MealEdit type="lunch" today={today} onFatal={vi.fn()} onDone={onDone} />,
@@ -289,7 +298,7 @@ describe("MealEdit", () => {
   });
 
   it("steps g items by 10 and others by 0.5", async () => {
-    fakeApi(() =>
+    mealApi(() =>
       meal({
         items: [RICE_ITEM, { ...EGG, id: "i2", quantity: 2, kcal: 150 }],
       }),
@@ -310,7 +319,7 @@ describe("MealEdit", () => {
   });
 
   it("shows the generic save error when the API rejects an item", async () => {
-    fakeApi((c) =>
+    mealApi((c) =>
       c.method === "PUT"
         ? new Response(JSON.stringify({ error: "invalid_item" }), {
             status: 400,
@@ -326,7 +335,7 @@ describe("MealEdit", () => {
   });
 
   it("deletes the meal only after an in-page confirmation", async () => {
-    const calls = fakeApi((c) => (c.method === "DELETE" ? undefined : meal()));
+    const calls = mealApi((c) => (c.method === "DELETE" ? undefined : meal()));
     const onDone = vi.fn();
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
@@ -339,7 +348,7 @@ describe("MealEdit", () => {
   });
 
   it("removes an item with its trash button", async () => {
-    fakeApi(() => meal());
+    mealApi(() => meal());
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "刪除 白飯" }));
     expect(screen.queryByLabelText("白飯 份數")).toBeNull();
@@ -347,7 +356,7 @@ describe("MealEdit", () => {
   });
 
   it("shows not-found with a link back on 404", async () => {
-    fakeApi(() => new Response("{}", { status: 404 }));
+    mealApi(() => new Response("{}", { status: 404 }));
     render(<MealEdit id="gone" today={today} onFatal={vi.fn()} />);
     expect(await screen.findByText("找不到這一餐")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "回到我的紀錄" })).toHaveAttribute(
@@ -357,24 +366,75 @@ describe("MealEdit", () => {
   });
 
   it("shows the meal photo when the API returns a url", async () => {
-    fakeApi(() => ({ ...meal(), photoUrl: "https://photos.test/m1.jpg" }));
+    mealApi(() => ({ ...meal(), photoUrl: "https://photos.test/m1.jpg" }));
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
     const img = await screen.findByAltText("這一餐的照片");
     expect(img).toHaveAttribute("src", "https://photos.test/m1.jpg");
   });
 
   it("shows no photo when photoUrl is null", async () => {
-    fakeApi(() => ({ ...meal(), photoUrl: null }));
+    mealApi(() => ({ ...meal(), photoUrl: null }));
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
     await screen.findByRole("heading", { name: "修改這一餐" });
     expect(screen.queryByAltText("這一餐的照片")).toBeNull();
   });
 
   it("hides the photo quietly when it fails to load", async () => {
-    fakeApi(() => ({ ...meal(), photoUrl: "https://photos.test/old.jpg" }));
+    mealApi(() => ({ ...meal(), photoUrl: "https://photos.test/old.jpg" }));
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
     fireEvent.error(await screen.findByAltText("這一餐的照片"));
     expect(screen.queryByAltText("這一餐的照片")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  describe("comments", () => {
+    it("shows the thread under a confirmed meal", async () => {
+      const calls = fakeApi((c) =>
+        c.path.startsWith("/comments/")
+          ? {
+              comments: [
+                {
+                  id: "c1",
+                  author: "coach",
+                  coachName: "王教練",
+                  body: "炸物下次換成滷的會更好。",
+                  createdAt: "2026-10-22T04:30:00.000Z",
+                  mine: false,
+                },
+              ],
+              canReply: true,
+            }
+          : meal(),
+      );
+      render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+      expect(
+        await screen.findByRole("heading", { name: "留言" }),
+      ).toBeInTheDocument();
+      const log = await screen.findByRole("log", { name: "這一餐的留言" });
+      expect(log).toHaveTextContent("炸物下次換成滷的會更好。");
+      expect(screen.getByLabelText("回覆這一餐")).toBeInTheDocument();
+      expect(calls.map((c) => c.path)).toContain("/comments/meals/m1");
+    });
+
+    it("shows the student empty text", async () => {
+      mealApi(() => meal());
+      render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+      expect(await screen.findByText("教練還沒有留言。")).toBeInTheDocument();
+    });
+
+    it("has no comments on a draft", async () => {
+      const calls = mealApi(() => meal({ status: "draft", source: "text" }));
+      render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+      await screen.findByText("AI 估計的草稿，按「儲存並確認」就會記錄");
+      expect(screen.queryByRole("heading", { name: "留言" })).toBeNull();
+      expect(calls.some((c) => c.path.startsWith("/comments/"))).toBe(false);
+    });
+
+    it("has no comments on a new meal", async () => {
+      const calls = mealApi(() => meal());
+      render(<MealEdit type="lunch" today={today} onFatal={vi.fn()} />);
+      expect(screen.queryByRole("heading", { name: "留言" })).toBeNull();
+      expect(calls).toHaveLength(0);
+    });
   });
 });

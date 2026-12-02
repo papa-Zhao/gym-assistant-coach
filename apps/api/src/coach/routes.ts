@@ -7,6 +7,7 @@ import type {
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
 import { apiErrorHandler } from "../http.js";
 import { cancelNotice, sendBookingNotices } from "../bookings/notify";
+import { coachUnreadByStudent } from "../comments/repo";
 import type { AppDeps } from "../deps.js";
 import { coachGuards, err } from "./guards";
 import {
@@ -91,11 +92,16 @@ export const coachRoutes =
       "/coach/students",
       coachOnly,
       async (req): Promise<CoachStudentsResponse> => {
-        const rows = await listStudents(db, req.coachSessionUserId as string);
+        const coachUserId = req.coachSessionUserId as string;
+        const [rows, unread] = await Promise.all([
+          listStudents(db, coachUserId),
+          coachUnreadByStudent(db, coachUserId),
+        ]);
         return {
           students: rows.map((r) => ({
             ...r,
             linkedAt: r.linkedAt.toISOString(),
+            unreadComments: unread.get(r.userId) ?? 0,
           })),
         };
       },

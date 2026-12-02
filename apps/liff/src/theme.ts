@@ -1205,5 +1205,71 @@ button.program-pick-row:disabled .pick-tag { opacity: 0.5; }
 .assigned-tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--color-accent-soft); color: var(--color-on-accent-soft); font-size: var(--font-size-caption); font-weight: 700; }
 .template-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .list .template-row .row.template-start:has(.template-meta) { padding: var(--space-3) 0; }
+/* Comments (PR 16.4) */
+.comment-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-primary); }
+.student-who { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.student-who button.student-open { flex: none; }
+.comment-new-line { display: inline-flex; align-items: center; gap: var(--space-1); margin-top: calc(var(--space-2) * -1); padding-bottom: var(--space-2); color: var(--color-primary); font-size: var(--font-size-caption); font-weight: 700; }
+button.comment-toggle { display: inline-flex; align-items: center; align-self: flex-start; gap: var(--space-2); margin-left: calc(var(--space-3) * -1); padding: 0 var(--space-3); background: transparent; color: var(--color-primary); }
+.history-card .record-comments { margin-top: var(--space-3); }
+.record-comments-panel { margin-top: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
+.comment-thread { display: flex; flex-direction: column; gap: var(--space-4); }
+.comment-log { display: flex; flex-direction: column; gap: var(--space-3); }
+.comment-log p { margin: 0; }
+button.comment-earlier { align-self: center; padding: 0 var(--space-3); font-size: var(--font-size-caption); }
+.comment-day { display: flex; justify-content: center; }
+.comment-day span { padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--color-surface-alt); color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.comment-new-divider { display: flex; align-items: center; gap: var(--space-2); color: var(--color-primary); font-size: var(--font-size-caption); font-weight: 700; }
+.comment-new-divider::before, .comment-new-divider::after { content: ""; flex: 1; height: 1px; background: var(--color-primary); }
+.comment { display: flex; flex-direction: column; align-items: flex-start; max-width: 85%; }
+.comment.mine { align-self: flex-end; align-items: flex-end; }
+.comment.pending { opacity: 0.6; }
+.comment .comment-meta { display: flex; gap: var(--space-2); margin-bottom: var(--space-1); color: var(--color-text-muted); font-size: var(--font-size-caption); }
+.comment-who { color: var(--color-text); font-weight: 700; }
+.comment-bubble { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-alt); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comment.mine .comment-bubble { background: var(--color-primary-soft); }
+button.comment-delete { margin-top: var(--space-2); padding: 0 var(--space-3); font-size: var(--font-size-caption); }
+.comment .confirm-row { margin-top: var(--space-2); }
+.comment-empty .muted { margin: 0; }
+.comment-toast { align-self: center; margin: 0; padding: var(--space-1) var(--space-4); border-radius: var(--radius-pill); background: var(--color-surface-alt); color: var(--color-text-muted); font-size: var(--font-size-caption); animation: comment-toast-in 150ms ease-out; }
+/* Kept in the page while empty so the live region is ready to announce. */
+.comment-toast:empty { padding: 0; animation: none; }
+@keyframes comment-toast-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .comment-toast { animation: none; } }
+.comment-empty-notes { display: flex; align-items: center; gap: var(--space-3); color: var(--color-text-muted); line-height: 1.7; }
+.comment-composer { display: flex; flex-direction: column; gap: var(--space-2); }
+.comment-composer label { font-weight: 700; }
+.comment-composer p { margin: 0; }
+.comment-field-row { display: flex; align-items: flex-end; gap: var(--space-2); }
+.comment-field-row textarea { flex: 1; box-sizing: border-box; min-width: 0; min-height: ${minTouchTarget}px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text); font: inherit; line-height: 1.6; resize: none; }
+.comment-field-row textarea[aria-invalid="true"] { border: 2px solid var(--color-danger); }
+.comment-field-row > button { flex: none; padding: 0 var(--space-4); }
+.comment-count { color: var(--color-text-muted); font-size: var(--font-size-caption); text-align: right; }
+.comment-count.over { color: var(--color-danger); font-weight: 700; }
+.comment-error { display: flex; align-items: flex-start; gap: var(--space-1); }
+.comment-error .icon { flex-shrink: 0; margin-top: 3px; }
+.comment-closed { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-alt); color: var(--color-text-muted); }
+.comment-closed .icon { flex-shrink: 0; margin-top: 3px; }
+/* The coach's notes tab: the composer covers the tab bar, the page keeps room for it. */
+.bottom-bar.comment-bar { z-index: 3; flex-direction: column; gap: var(--space-2); }
+/* Scrolling on open stops above the pinned composer, not under it. */
+.composer-bottom .comment-new-divider, .composer-bottom .comment-end { scroll-margin-bottom: calc(${minTouchTarget}px * 2 + var(--space-8) + env(safe-area-inset-bottom)); }
+main.with-tab-bar:has([role="tabpanel"]:not([hidden]) .comment-bar) { padding-bottom: calc(${minTouchTarget}px * 2 + var(--space-8) + env(safe-area-inset-bottom)); }
+.comment-closed p { margin: 0; line-height: 1.6; }
+.comment-closed a { display: inline-flex; align-items: center; min-height: ${minTouchTarget}px; color: var(--color-primary); font-weight: 700; }
+/* Student side: the bookings entry, the 「教練留言」 page, meals. */
+.comment-count-badge { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 var(--space-1); box-sizing: border-box; border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); font-size: var(--font-size-caption); font-weight: 700; }
+.comments-entry { margin-bottom: var(--space-4); padding-top: 0; padding-bottom: 0; }
+.coach-comments .section-label { margin: var(--space-6) 0 var(--space-2); }
+.coach-comments h1 + .section-label { margin-top: 0; }
+.comment-rows > .muted { margin: var(--space-2) 0; }
+.comment-row + .comment-row { border-top: 1px solid var(--color-border); }
+.list .comment-row .row { border-bottom: 0; }
+.comment-row-name { display: flex; flex-direction: column; gap: 2px; }
+.comment-row-name .muted { font-size: var(--font-size-caption); }
+.comment-row-panel { padding: var(--space-2) 0 var(--space-4); }
+.comment-new-tag { display: inline-flex; align-items: center; gap: 2px; color: var(--color-primary); font-size: var(--font-size-caption); font-weight: 700; }
+.meal-comments { margin-top: var(--space-4); }
+.meal-comments h2 { margin: 0 0 var(--space-4); }
 `;
 }

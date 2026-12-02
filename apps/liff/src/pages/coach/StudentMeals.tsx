@@ -7,16 +7,19 @@ import {
   type MealDetail,
   type Nutrition,
   type Targets,
+  type ThreadSummary,
 } from "@gac/shared";
 import { shortDate } from "../../bodyMetricsView";
 import { getStudentMeals } from "../../coachApi";
 import { Icon } from "../../components/Icon";
 import { Skeleton } from "../../components/Skeleton";
+import { CoachRecordComments } from "./CoachRecordComments";
 import { LoadError } from "./LoadError";
 import type { ReportError } from "./StudentDetail";
 
 interface StudentMealsProps {
   studentId: string;
+  studentName: string;
   /** From the overview; null hides the progress bar. */
   targets: Targets | null;
   report: ReportError;
@@ -71,7 +74,25 @@ function DayTotal({
   );
 }
 
-function MealCard({ meal }: { meal: MealDetail }) {
+interface MealCardProps {
+  meal: MealDetail;
+  studentId: string;
+  studentName: string;
+  summary: ThreadSummary | undefined;
+  commentsOpen: boolean;
+  onToggleComments: () => void;
+  report: ReportError;
+}
+
+function MealCard({
+  meal,
+  studentId,
+  studentName,
+  summary,
+  commentsOpen,
+  onToggleComments,
+  report,
+}: MealCardProps) {
   const id = useId();
   // Signed urls expire; a failed load just hides the photo.
   const [photoFailed, setPhotoFailed] = useState(false);
@@ -106,6 +127,18 @@ function MealCard({ meal }: { meal: MealDetail }) {
         ))}
       </ul>
       <p className="muted num">{macroLine(meal.total)}</p>
+      <CoachRecordComments
+        studentId={studentId}
+        studentName={studentName}
+        kind="meal"
+        id={meal.id}
+        title={name}
+        replyLabel="回覆這一餐"
+        summary={summary}
+        open={commentsOpen}
+        onToggle={onToggleComments}
+        report={report}
+      />
     </section>
   );
 }
@@ -113,6 +146,7 @@ function MealCard({ meal }: { meal: MealDetail }) {
 /** One day of the student's confirmed meals, with a date stepper. */
 export function StudentMeals({
   studentId,
+  studentName,
   targets,
   report,
 }: StudentMealsProps) {
@@ -123,6 +157,8 @@ export function StudentMeals({
   const [failed, setFailed] = useState(false);
   // Bumped by 重試 to fetch the same date again.
   const [attempt, setAttempt] = useState(0);
+  // One meal's comments open at a time.
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -200,7 +236,18 @@ export function StudentMeals({
               <>
                 <DayTotal consumed={shown.consumed} target={target} />
                 {shown.meals.map((m) => (
-                  <MealCard key={m.id} meal={m} />
+                  <MealCard
+                    key={m.id}
+                    meal={m}
+                    studentId={studentId}
+                    studentName={studentName}
+                    summary={shown.comments[m.id]}
+                    commentsOpen={openId === m.id}
+                    onToggleComments={() =>
+                      setOpenId((o) => (o === m.id ? null : m.id))
+                    }
+                    report={report}
+                  />
                 ))}
               </>
             )}

@@ -1,19 +1,29 @@
 import { useEffect, useRef, useState } from "react";
-import type { WorkoutHistoryEntry } from "@gac/shared";
+import type { ThreadSummaries, WorkoutHistoryEntry } from "@gac/shared";
+import { shortDate } from "../../bodyMetricsView";
 import { getStudentWorkouts } from "../../coachApi";
 import { Skeleton } from "../../components/Skeleton";
 import { HistoryEntryCard } from "../workout/HistoryEntryCard";
+import { CoachRecordComments } from "./CoachRecordComments";
 import { LoadError } from "./LoadError";
 import type { ReportError } from "./StudentDetail";
 
 interface StudentWorkoutsProps {
   studentId: string;
+  studentName: string;
   report: ReportError;
 }
 
 /** The student's finished sessions, newest first, in pages. */
-export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
+export function StudentWorkouts({
+  studentId,
+  studentName,
+  report,
+}: StudentWorkoutsProps) {
   const [entries, setEntries] = useState<WorkoutHistoryEntry[] | null>(null);
+  const [summaries, setSummaries] = useState<ThreadSummaries>({});
+  // One session's comments open at a time.
+  const [openId, setOpenId] = useState<string | null>(null);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
@@ -35,6 +45,7 @@ export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
       (res) => {
         if (!live) return;
         setEntries(res.entries);
+        setSummaries(res.comments);
         setNextBefore(res.nextBefore);
       },
       (err: unknown) => {
@@ -54,6 +65,7 @@ export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
       const res = await getStudentWorkouts(studentId, nextBefore);
       if (!mounted.current) return;
       setEntries((prev) => [...(prev ?? []), ...res.entries]);
+      setSummaries((prev) => ({ ...prev, ...res.comments }));
       setNextBefore(res.nextBefore);
     } catch (err) {
       if (mounted.current) report(err, () => setMoreFailed(true));
@@ -81,7 +93,22 @@ export function StudentWorkouts({ studentId, report }: StudentWorkoutsProps) {
           <p className="muted">還沒有訓練紀錄</p>
         </section>
       ) : (
-        entries.map((e) => <HistoryEntryCard key={e.id} entry={e} />)
+        entries.map((e) => (
+          <HistoryEntryCard key={e.id} entry={e}>
+            <CoachRecordComments
+              studentId={studentId}
+              studentName={studentName}
+              kind="session"
+              id={e.id}
+              title={`${shortDate(e.date)}・${e.templateName ?? "訓練"}`}
+              replyLabel="回覆這次訓練"
+              summary={summaries[e.id]}
+              open={openId === e.id}
+              onToggle={() => setOpenId((o) => (o === e.id ? null : e.id))}
+              report={report}
+            />
+          </HistoryEntryCard>
+        ))
       )}
       {moreFailed && (
         <p className="error-text" role="alert">

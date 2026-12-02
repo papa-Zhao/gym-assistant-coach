@@ -16,7 +16,9 @@ import {
   type Nutrition,
 } from "@gac/shared";
 import { ApiHttpError, apiFetch, failureMessage } from "../../api";
+import { CommentThread } from "../../components/CommentThread";
 import { Skeleton } from "../../components/Skeleton";
+import { myRecordThread } from "../MyRecordComments";
 import { ConfirmRow } from "../workout/ConfirmRow";
 import { isAuthExpired } from "../workout/fields";
 import { FoodSearch } from "./FoodSearch";
@@ -29,7 +31,7 @@ interface MealEditProps {
   type?: string | null;
   /** Taipei calendar date (`YYYY-MM-DD`). */
   today: string;
-  onFatal: () => void;
+  onFatal: (err?: unknown) => void;
   /** After a save or delete; defaults to going back to the records page. */
   onDone?: () => void;
 }
@@ -316,6 +318,17 @@ export function MealEdit({
         <p className="error-text" role="alert">
           {error}
         </p>
+      )}
+      {editing && !draft && (
+        <section className="card meal-comments" aria-labelledby="meal-comments">
+          <h2 id="meal-comments">留言</h2>
+          <CommentThread
+            {...myRecordThread("meal", id, onFatal)}
+            collapse
+            label="這一餐的留言"
+            composerLabel="回覆這一餐"
+          />
+        </section>
       )}
       <div className="bottom-bar meal-bar">
         <div className="meal-total-row">

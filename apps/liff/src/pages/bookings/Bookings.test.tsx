@@ -17,6 +17,7 @@ import {
   getMyCoachAvailability,
 } from "../../bookingApi";
 import { getMe } from "../../coachApi";
+import { getCommentsInbox } from "../../commentApi";
 import { bookingLabel } from "../coach/availabilityFormat";
 import { Bookings } from "./Bookings";
 
@@ -29,6 +30,7 @@ vi.mock("../../bookingApi", () => ({
   getMyCoachAvailability: vi.fn(),
 }));
 vi.mock("../../coachApi", () => ({ getMe: vi.fn() }));
+vi.mock("../../commentApi", () => ({ getCommentsInbox: vi.fn() }));
 vi.mock("../coach/CoachHome", () => ({
   CoachHome: () => <p>coach page</p>,
 }));
@@ -74,6 +76,7 @@ describe("Bookings", () => {
       cancelBooking,
       getMyCoachAvailability,
       getMe,
+      getCommentsInbox,
     ])
       vi.mocked(fn).mockReset();
     onFatal.mockReset();
@@ -89,6 +92,11 @@ describe("Bookings", () => {
     vi.mocked(getMyCoachAvailability).mockResolvedValue({
       coach: { name: "王教練", selfBookingEnabled: true },
       slots: [SLOT, SLOT2, SLOT3],
+    });
+    vi.mocked(getCommentsInbox).mockResolvedValue({
+      unread: 0,
+      notesUnread: 0,
+      records: [],
     });
   });
 
@@ -585,6 +593,43 @@ describe("Bookings", () => {
       expect(
         await screen.findByRole("button", { name: "我的課・4" }),
       ).toBeInTheDocument();
+    });
+  });
+
+  describe("coach comments entry", () => {
+    it("shows the unread number, hidden from screen readers", async () => {
+      vi.mocked(getCommentsInbox).mockResolvedValue({
+        unread: 3,
+        notesUnread: 1,
+        records: [],
+      });
+      renderPage();
+      const entry = await screen.findByRole("link", {
+        name: "教練留言，3 則新留言",
+      });
+      expect(entry).toHaveAttribute("href", "/comments");
+      const count = within(entry).getByText("3");
+      expect(count).toHaveAttribute("aria-hidden", "true");
+    });
+
+    it("stays without a coach and without unread comments", async () => {
+      vi.mocked(getMyCoachAvailability).mockResolvedValue({
+        coach: null,
+        slots: [],
+      });
+      renderPage();
+      const entry = await screen.findByRole("link", { name: "教練留言" });
+      expect(entry).toHaveAttribute("href", "/comments");
+      expect(within(entry).queryByText("0")).toBeNull();
+    });
+
+    it("stays when the unread count cannot load", async () => {
+      vi.mocked(getCommentsInbox).mockRejectedValue(new Error("offline"));
+      renderPage();
+      expect(
+        await screen.findByRole("link", { name: "教練留言" }),
+      ).toBeInTheDocument();
+      expect(onFatal).not.toHaveBeenCalled();
     });
   });
 });

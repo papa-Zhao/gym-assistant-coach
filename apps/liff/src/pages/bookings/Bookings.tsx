@@ -17,7 +17,10 @@ import {
   type MyCoachAvailability,
 } from "../../bookingApi";
 import { getMe } from "../../coachApi";
+import { getCommentsInbox } from "../../commentApi";
+import { Icon } from "../../components/Icon";
 import { Skeleton } from "../../components/Skeleton";
+import { UnreadCount } from "../../components/UnreadCount";
 import { CoachHome } from "../coach/CoachHome";
 import { bookingLabel } from "../coach/availabilityFormat";
 import { isAuthExpired } from "../workout/fields";
@@ -43,12 +46,32 @@ type Data =
 const isConflict = (err: unknown) =>
   err instanceof ApiHttpError && err.status === 409;
 
+/**
+ * The way to the coach's comments, with the unread count. Shown with or
+ * without a coach: a former coach's comments can still be read.
+ */
+function CommentsEntry({ unread }: { unread: number }) {
+  return (
+    <section className="card list comments-entry">
+      <a className="row" href="/comments">
+        <span className="row-icon">
+          <Icon name="chat" size={18} />
+        </span>
+        <span className="row-name">教練留言</span>
+        <UnreadCount count={unread} />
+        <Icon name="chevronRight" className="row-chevron" />
+      </a>
+    </section>
+  );
+}
+
 export function Bookings({ liffId, onFatal }: BookingsProps) {
   const [data, setData] = useState<Data>({ kind: "loading" });
   const [tab, setTab] = useState<Tab>("lessons");
   const [booked, setBooked] = useState<string | null>(null);
   const [bookingsFailed, setBookingsFailed] = useState(false);
   const [availabilityFailed, setAvailabilityFailed] = useState(false);
+  const [unread, setUnread] = useState(0);
 
   const patch = useCallback(
     (next: {
@@ -84,6 +107,15 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
     }
   }, [onFatal, patch]);
 
+  // A failure only hides the number.
+  const loadUnread = useCallback(async () => {
+    try {
+      setUnread((await getCommentsInbox()).unread);
+    } catch (err) {
+      if (isAuthExpired(err)) onFatal(err);
+    }
+  }, [onFatal]);
+
   useEffect(() => {
     let live = true;
     getMe().then(
@@ -93,6 +125,7 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
         setData({ kind: "student", bookings: null, availability: null });
         void loadBookings();
         void loadAvailability();
+        void loadUnread();
       },
       (err: unknown) => {
         if (live) onFatal(err);
@@ -101,7 +134,7 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
     return () => {
       live = false;
     };
-  }, [onFatal, loadBookings, loadAvailability]);
+  }, [onFatal, loadBookings, loadAvailability, loadUnread]);
 
   if (data.kind === "coach")
     return <CoachHome liffId={liffId} onFatal={onFatal} />;
@@ -121,11 +154,17 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
     </section>
   );
 
+  const entry = data.kind === "student" && <CommentsEntry unread={unread} />;
+
   if (data.kind === "loading" || !data.bookings || !data.availability)
     return failure ? (
-      <main>{failure}</main>
+      <main>
+        {entry}
+        {failure}
+      </main>
     ) : (
       <main>
+        {entry}
         <Skeleton layout="rows" />
       </main>
     );
@@ -213,6 +252,7 @@ export function Bookings({ liffId, onFatal }: BookingsProps) {
   return (
     <main className="bookings-page">
       <h1>約課</h1>
+      {entry}
       <div className="segmented">
         <button
           type="button"
