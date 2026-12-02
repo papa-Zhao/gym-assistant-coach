@@ -27,6 +27,8 @@ const TEMPLATES: Template[] = [
     id: "t1",
     name: "推日",
     items: [{ exercise: BENCH, targetSets: 3, targetReps: 8 }],
+    assignedBy: null,
+    createdAt: "2026-11-01T00:00:00.000Z",
   },
 ];
 
@@ -137,6 +139,33 @@ describe("WorkoutHome", () => {
       path: "/templates/t1",
       body: undefined,
     });
+  });
+
+  it("marks templates a coach assigned", async () => {
+    fakeApi(({ method, path }) => {
+      if (path === "/workouts/active") return null;
+      if (path === "/workouts/week") return WEEK;
+      if (path === "/templates" && method === "GET")
+        return [
+          ...TEMPLATES,
+          {
+            ...TEMPLATES[0]!,
+            id: "t2",
+            name: "上肢推 A",
+            assignedBy: "王教練",
+          },
+        ];
+      return null;
+    });
+    render_();
+    const assigned = await screen.findByRole("button", {
+      name: "開始 上肢推 A",
+    });
+    expect(assigned).toHaveTextContent("教練指派");
+    expect(assigned).toHaveTextContent("王教練・1 個動作");
+    const own = screen.getByRole("button", { name: "開始 推日" });
+    expect(own).not.toHaveTextContent("教練指派");
+    expect(own).toHaveTextContent("1 個動作");
   });
 
   it("start template sends templateId", async () => {

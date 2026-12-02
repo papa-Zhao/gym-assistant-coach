@@ -74,7 +74,7 @@ export class WorkoutError extends Error {
 
 type ExerciseRow = typeof exercises.$inferSelect;
 
-function toExercise(r: ExerciseRow): Exercise {
+export function toExercise(r: ExerciseRow): Exercise {
   const equipment = r.equipment as Equipment;
   return {
     id: r.id,
@@ -260,7 +260,7 @@ export async function archiveCustomExercise(
 
 // ---------- templates ----------
 
-async function loadTemplates(
+export async function loadTemplates(
   db: Db,
   where: ReturnType<typeof and>,
 ): Promise<Template[]> {
@@ -291,6 +291,8 @@ async function loadTemplates(
         targetSets: i.item.sets,
         targetReps: i.item.reps,
       })),
+    assignedBy: t.assignedByCoachName,
+    createdAt: t.createdAt.toISOString(),
   }));
 }
 

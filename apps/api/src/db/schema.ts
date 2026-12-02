@@ -230,11 +230,22 @@ export const workoutTemplates = pgTable(
       onDelete: "set null",
     }),
     sourceDay: integer("source_day"),
+    /** The coach who assigned it; null for the user's own or once the coach is purged. */
+    assignedByCoachId: uuid("assigned_by_coach_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    /** Coach name snapshot; non-null exactly when the template was assigned. */
+    assignedByCoachName: text("assigned_by_coach_name"),
   },
   (t) => [
     uniqueIndex("workout_templates_program_day_unique")
       .on(t.sourceProgramId, t.sourceDay)
       .where(sql`${t.sourceProgramId} is not null`),
+    index("workout_templates_assigned_idx").on(t.userId, t.assignedByCoachId),
+    check(
+      "workout_templates_assigned_name_check",
+      sql`${t.assignedByCoachId} is null or ${t.assignedByCoachName} is not null`,
+    ),
   ],
 );
 

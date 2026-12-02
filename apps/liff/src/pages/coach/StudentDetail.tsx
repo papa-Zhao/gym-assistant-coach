@@ -9,6 +9,7 @@ import { LoadError } from "./LoadError";
 import { isAuthExpired } from "../workout/fields";
 import { StudentMeals } from "./StudentMeals";
 import { StudentOverview, type Range } from "./StudentOverview";
+import { StudentPrograms } from "./StudentPrograms";
 import { StudentWorkouts } from "./StudentWorkouts";
 
 /**
@@ -31,12 +32,15 @@ interface StudentDetailProps {
   onFatal: (err?: unknown) => void;
 }
 
-type Tab = "overview" | "workouts" | "meals";
+type Tab = "overview" | "workouts" | "meals" | "programs";
 
-const TABS: readonly { id: Tab; label: string }[] = [
-  { id: "overview", label: "概況" },
-  { id: "workouts", label: "訓練" },
-  { id: "meals", label: "飲食" },
+/** `shared`: the tab shows the student's data, so it needs the share grant. */
+const TABS: readonly { id: Tab; label: string; shared: boolean }[] = [
+  { id: "overview", label: "概況", shared: true },
+  { id: "workouts", label: "訓練", shared: true },
+  { id: "meals", label: "飲食", shared: true },
+  // Assigning programs only needs the link.
+  { id: "programs", label: "課表", shared: false },
 ];
 
 const FAILED = "沒有成功，請稍後再試。";
@@ -102,7 +106,26 @@ function RemoveStudent({
   );
 }
 
-/** One student's overview, workouts and meals, for their coach. */
+function NotShared({ onPrograms }: { onPrograms: () => void }) {
+  return (
+    <section className="card stack not-shared">
+      <span className="card-icon not-shared-icon">
+        <Icon name="lock" size={24} />
+      </span>
+      <h2>學員尚未開啟分享</h2>
+      <p className="muted">
+        學員在
+        LIFF「設定」開啟「分享資料給教練」後，你才看得到他的身體數據、訓練與飲食紀錄。
+      </p>
+      <p className="muted">指派課表不需要分享，可以直接到「課表」分頁。</p>
+      <button type="button" className="secondary" onClick={onPrograms}>
+        前往課表
+      </button>
+    </section>
+  );
+}
+
+/** One student's overview, workouts, meals and assigned programs, for their coach. */
 export function StudentDetail({
   student,
   onBack,
@@ -126,6 +149,8 @@ export function StudentDetail({
   const [pendingDays, setPendingDays] = useState<Range | null>(null);
   const [overview, setOverview] = useState<CoachStudentOverview | null>(null);
   const [overviewFailed, setOverviewFailed] = useState(false);
+  // The program editor takes over the whole page while open.
+  const [editing, setEditing] = useState(false);
   const { userId } = student;
 
   const report = useCallback<ReportError>(
@@ -204,42 +229,26 @@ export function StudentDetail({
       </div>
     );
 
-  // While the first answer is pending, trust the list's share flag.
-  const showTabs = shared ?? student.dataShared;
+  const notShared = shared === false;
+  const sharedPanel = (content: ReactNode) =>
+    notShared ? <NotShared onPrograms={() => openTab("programs")} /> : content;
 
   return (
     <>
-      <div className="detail-head">
-        <button
-          type="button"
-          className="icon-btn detail-back"
-          aria-label="返回學員清單"
-          onClick={onBack}
-        >
-          <Icon name="chevronLeft" size={24} />
-        </button>
-        <h1>{student.displayName}</h1>
-      </div>
-
-      {shared === false ? (
-        <section className="card stack not-shared">
-          <span className="card-icon not-shared-icon">
-            <Icon name="lock" size={24} />
-          </span>
-          <h2>學員尚未開啟分享</h2>
-          <p className="muted">
-            學員在
-            LIFF「設定」開啟「分享資料給教練」後，你才看得到他的身體數據、訓練與飲食紀錄。
-          </p>
-        </section>
-      ) : !showTabs ? (
-        overviewFailed ? (
-          <LoadError onRetry={retryOverview} />
-        ) : (
-          <Skeleton layout="body" />
-        )
-      ) : (
+      {!editing && (
         <>
+          <div className="detail-head">
+            <button
+              type="button"
+              className="icon-btn detail-back"
+              aria-label="返回學員清單"
+              onClick={onBack}
+            >
+              <Icon name="chevronLeft" size={24} />
+            </button>
+            <h1>{student.displayName}</h1>
+          </div>
+
           <div className="seg detail-tabs" role="tablist" aria-label="學員資料">
             {TABS.map((t) => (
               <button
@@ -251,44 +260,58 @@ export function StudentDetail({
                 aria-controls={`student-panel-${t.id}`}
                 onClick={() => openTab(t.id)}
               >
+                {notShared && t.shared && <Icon name="lock" size={14} />}
                 {t.label}
               </button>
             ))}
           </div>
-          {panel(
-            "overview",
-            overview === null ? (
-              overviewFailed ? (
-                <LoadError onRetry={retryOverview} />
-              ) : (
-                <Skeleton layout="body" />
-              )
-            ) : (
-              <StudentOverview
-                overview={overview}
-                days={shownDays}
-                pending={pendingDays}
-                onDays={changeDays}
-                failed={overviewFailed}
-              />
-            ),
-          )}
-          {panel(
-            "workouts",
-            <StudentWorkouts studentId={userId} report={report} />,
-          )}
-          {panel(
-            "meals",
-            <StudentMeals
-              studentId={userId}
-              targets={overview?.targets ?? null}
-              report={report}
-            />,
-          )}
         </>
       )}
+      {panel(
+        "overview",
+        sharedPanel(
+          overview === null ? (
+            overviewFailed ? (
+              <LoadError onRetry={retryOverview} />
+            ) : (
+              <Skeleton layout="body" />
+            )
+          ) : (
+            <StudentOverview
+              overview={overview}
+              days={shownDays}
+              pending={pendingDays}
+              onDays={changeDays}
+              failed={overviewFailed}
+            />
+          ),
+        ),
+      )}
+      {panel(
+        "workouts",
+        sharedPanel(<StudentWorkouts studentId={userId} report={report} />),
+      )}
+      {panel(
+        "meals",
+        sharedPanel(
+          <StudentMeals
+            studentId={userId}
+            targets={overview?.targets ?? null}
+            report={report}
+          />,
+        ),
+      )}
+      {panel(
+        "programs",
+        <StudentPrograms
+          studentId={userId}
+          studentName={student.displayName}
+          report={report}
+          onEditing={setEditing}
+        />,
+      )}
 
-      <RemoveStudent student={student} onRemove={onRemove} />
+      {!editing && <RemoveStudent student={student} onRemove={onRemove} />}
     </>
   );
 }

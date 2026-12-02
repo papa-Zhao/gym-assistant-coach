@@ -80,7 +80,12 @@ async function seed(db: Db, userId: string, tag: string) {
     .returning({ id: exercises.id });
   const [template] = await db
     .insert(workoutTemplates)
-    .values({ userId, name: `範本${tag}` })
+    .values({
+      userId,
+      name: `範本${tag}`,
+      assignedByCoachId: null,
+      assignedByCoachName: tag === "A" ? "王教練" : null,
+    })
     .returning({ id: workoutTemplates.id });
   await db.insert(templateItems).values({
     templateId: must(template).id,
@@ -217,6 +222,7 @@ describe("exportUserData", () => {
     expect(out.workoutTemplates).toEqual([
       expect.objectContaining({
         name: "範本A",
+        assignedByCoachName: "王教練",
         items: [expect.objectContaining({ exercise: "自訂動作A", sets: 3 })],
       }),
     ]);

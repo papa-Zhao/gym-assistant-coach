@@ -20,6 +20,7 @@ import { ApiHttpError, AuthExpiredError } from "../../api";
 import {
   getStudentMeals,
   getStudentOverview,
+  getStudentPrograms,
   getStudentWorkouts,
 } from "../../coachApi";
 import { meal } from "../meal/testData";
@@ -29,6 +30,8 @@ vi.mock("../../coachApi", () => ({
   getStudentOverview: vi.fn(),
   getStudentWorkouts: vi.fn(),
   getStudentMeals: vi.fn(),
+  getStudentPrograms: vi.fn(),
+  getStrengthExercises: vi.fn(),
 }));
 
 const STUDENT: CoachStudent = {
@@ -110,6 +113,7 @@ describe("StudentDetail", () => {
       getStudentOverview,
       getStudentWorkouts,
       getStudentMeals,
+      getStudentPrograms,
       onBack,
       onGone,
       onUnshared,
@@ -262,14 +266,14 @@ describe("StudentDetail", () => {
     expect(await screen.findByText("這天沒有已確認的餐點")).toBeInTheDocument();
   });
 
-  it("shows the not-shared state on a 403 without tabs", async () => {
+  it("shows the not-shared state on a 403 and keeps the programs tab", async () => {
     vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(403));
     renderDetail();
     await waitFor(() => expect(onUnshared).toHaveBeenCalledWith("u1"));
     expect(
       await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
     expect(
       screen.getByRole("button", { name: "移除學員" }),
     ).toBeInTheDocument();
@@ -284,9 +288,36 @@ describe("StudentDetail", () => {
     expect(
       await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("tab")).toBeNull();
+    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    await openTab("概況");
+    expect(
+      screen.getByRole("heading", { name: "學員尚未開啟分享" }),
+    ).toBeVisible();
     expect(screen.queryByText("三個月減 5 公斤")).toBeNull();
     expect(onFatal).not.toHaveBeenCalled();
+  });
+
+  it("keeps the programs tab usable without a share grant", async () => {
+    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(403));
+    vi.mocked(getStudentPrograms).mockResolvedValue({ programs: [] });
+    renderDetail({ ...STUDENT, dataShared: false });
+    fireEvent.click(await screen.findByRole("button", { name: "前往課表" }));
+    expect(screen.getByRole("tab", { name: "課表" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByText("還沒有指派課表。")).toBeInTheDocument();
+    expect(getStudentPrograms).toHaveBeenCalledWith("u1");
+  });
+
+  it("hides the page chrome while the program editor is open", async () => {
+    vi.mocked(getStudentPrograms).mockResolvedValue({ programs: [] });
+    renderDetail();
+    await openTab("課表");
+    fireEvent.click(await screen.findByRole("button", { name: "新增課表" }));
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("button", { name: "移除學員" })).toBeNull();
+    expect(screen.getByLabelText("課表名稱")).toBeInTheDocument();
   });
 
   it("goes back on an unlink 404", async () => {
@@ -420,7 +451,6 @@ describe("StudentDetail", () => {
     expect(
       screen.getByRole("heading", { name: "學員尚未開啟分享" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByText("三個月減 5 公斤")).toBeNull();
   });
 

@@ -45,6 +45,8 @@ export interface ApiError {
     | "too_late"
     // Coach invites (POST /my-bookings/:id/accept|decline).
     | "invite_expired"
+    // Coach programs (POST /coach/students/:id/programs).
+    | "program_limit"
     // Meal input errors (see MealInputErrorCode in the api).
     | "invalid_item"
     | "unknown_food"

@@ -108,7 +108,10 @@ export function CoachHome({ liffId, onFatal }: CoachHomeProps) {
     setOpenId(null);
     if (backPending.current || !isDetailState(history.state)) return;
     backPending.current = true;
-    history.back();
+    // The program editor pushes one more entry on top of the detail page's.
+    const editor = (history.state as { programEditor?: unknown }).programEditor;
+    if (editor === true) history.go(-2);
+    else history.back();
   }, []);
   const dropStudent = useCallback((userId: string) => {
     setData((d) =>

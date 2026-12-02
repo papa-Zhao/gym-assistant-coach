@@ -175,6 +175,7 @@ export async function exportUserData(
         id: workoutTemplates.id,
         name: workoutTemplates.name,
         createdAt: workoutTemplates.createdAt,
+        assignedByCoachName: workoutTemplates.assignedByCoachName,
       })
       .from(workoutTemplates)
       .where(eq(workoutTemplates.userId, userId))
@@ -510,6 +511,7 @@ export async function exportUserData(
     workoutTemplates: templateRows.map((t) => ({
       name: t.name,
       createdAt: t.createdAt.toISOString(),
+      assignedByCoachName: t.assignedByCoachName,
       items: (itemsByTemplate.get(t.id) ?? []).map((i) => ({
         exercise: i.exercise,
         position: i.position,
