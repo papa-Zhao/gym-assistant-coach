@@ -20,6 +20,7 @@ import { getMe } from "../../coachApi";
 import { getCommentsInbox } from "../../commentApi";
 import { Icon } from "../../components/Icon";
 import { Skeleton } from "../../components/Skeleton";
+import { UnreadCount } from "../../components/UnreadCount";
 import { CoachHome } from "../coach/CoachHome";
 import { bookingLabel } from "../coach/availabilityFormat";
 import { isAuthExpired } from "../workout/fields";
@@ -57,14 +58,7 @@ function CommentsEntry({ unread }: { unread: number }) {
           <Icon name="chat" size={18} />
         </span>
         <span className="row-name">教練留言</span>
-        {unread > 0 && (
-          <>
-            <span className="comment-count-badge num" aria-hidden="true">
-              {unread}
-            </span>
-            <span className="sr-only">{`，${unread} 則新留言`}</span>
-          </>
-        )}
+        <UnreadCount count={unread} />
         <Icon name="chevronRight" className="row-chevron" />
       </a>
     </section>

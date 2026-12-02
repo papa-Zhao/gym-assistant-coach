@@ -193,6 +193,35 @@ describe("CoachComments", () => {
     expect(session.querySelector(".comment-count-badge")).toBeNull();
   });
 
+  it("has no new-comment line when a read row is opened again", async () => {
+    renderPage();
+    const session = await screen.findByRole("button", {
+      name: /12\/1・腿日 A/,
+    });
+    fireEvent.click(session);
+    const log = await screen.findByRole("log", { name: "12/1・腿日 A的留言" });
+    expect(within(log).getByText("以下是新留言")).toBeInTheDocument();
+    fireEvent.click(session);
+    expect(session).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(session);
+    const again = await screen.findByRole("log", {
+      name: "12/1・腿日 A的留言",
+    });
+    expect(within(again).getByText("加一份燙青菜就好。")).toBeVisible();
+    expect(within(again).queryByText("以下是新留言")).toBeNull();
+  });
+
+  it("goes fatal when the closed reason finds the session expired", async () => {
+    vi.mocked(getMyRecordThread).mockResolvedValue({
+      comments: [comment({})],
+      canReply: false,
+    });
+    vi.mocked(getDataShare).mockRejectedValue(new AuthExpiredError());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /12\/2・午餐/ }));
+    await waitFor(() => expect(onFatal).toHaveBeenCalled());
+  });
+
   it("explains a closed record thread when sharing is off", async () => {
     vi.mocked(getMyRecordThread).mockResolvedValue({
       comments: [comment({})],

@@ -13,6 +13,7 @@ import {
 } from "../commentApi";
 import { CommentThread } from "../components/CommentThread";
 import { Icon } from "../components/Icon";
+import { UnreadCount } from "../components/UnreadCount";
 import { Skeleton } from "../components/Skeleton";
 import { STUDENT_EMPTY, fatalOnly, myRecordThread } from "./MyRecordComments";
 import { isAuthExpired } from "./workout/fields";
@@ -28,19 +29,6 @@ interface Data {
 
 type Group = StudentNotesResponse["groups"][number];
 type InboxRecord = StudentCommentsInbox["records"][number];
-
-/** The unread number on a row, hidden from screen readers in favour of text. */
-function Unread({ count }: { count: number }) {
-  if (count === 0) return null;
-  return (
-    <>
-      <span className="comment-count-badge num" aria-hidden="true">
-        {count}
-      </span>
-      <span className="sr-only">{`，${count} 則新留言`}</span>
-    </>
-  );
-}
 
 /** A row that opens a thread in place below it. */
 function ThreadRow({
@@ -69,10 +57,10 @@ function ThreadRow({
         onClick={onToggle}
       >
         <span className="row-name comment-row-name">
-          <span className="num">{name}</span>
+          <span>{name}</span>
           <span className="muted">{detail}</span>
         </span>
-        <Unread count={unread} />
+        <UnreadCount count={unread} />
         <Icon
           name={open ? "chevronUp" : "chevronDown"}
           className="row-chevron"
@@ -183,7 +171,7 @@ export function CoachComments({ onFatal }: CoachCommentsProps) {
         <CommentThread
           {...myRecordThread(r.kind, r.id, onFatal)}
           collapse
-          unread={r.unread}
+          unread={unread}
           label={`${name}的留言`}
           composerLabel={r.kind === "meal" ? "回覆這一餐" : "回覆這次訓練"}
           onComments={(comments) =>

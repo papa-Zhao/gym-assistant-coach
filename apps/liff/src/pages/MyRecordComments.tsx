@@ -19,7 +19,7 @@ export const STUDENT_EMPTY = <p className="muted">教練還沒有留言。</p>;
  * link to turn it back on) or there is no current coach. Asks the API only
  * when shown, which is only when `canReply` is false.
  */
-function ClosedReason() {
+function ClosedReason({ onFatal }: { onFatal: (err?: unknown) => void }) {
   const [share, setShare] = useState<DataShareStatus | "failed" | null>(null);
   useEffect(() => {
     let live = true;
@@ -27,14 +27,16 @@ function ClosedReason() {
       (res) => {
         if (live) setShare(res);
       },
-      () => {
-        if (live) setShare("failed");
+      (err: unknown) => {
+        if (!live) return;
+        if (isAuthExpired(err)) onFatal(err);
+        else setShare("failed");
       },
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [onFatal]);
 
   if (share === null) return null;
   if (share !== "failed" && share.coach && !share.granted)
@@ -80,7 +82,7 @@ export function myRecordThread(
     send: (body) => addMyRecordComment(kind, id, body),
     remove: deleteMyComment,
     report: fatalOnly(onFatal),
-    closedReason: <ClosedReason />,
+    closedReason: <ClosedReason onFatal={onFatal} />,
     otherParty: "教練",
     empty: STUDENT_EMPTY,
   };
