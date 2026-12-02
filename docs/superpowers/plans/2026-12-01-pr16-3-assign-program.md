@@ -201,12 +201,33 @@
 
 ## 狀態
 
-Task 1、2 完成（分支 `pr16-3-assign-program`，從 `origin/main` 94682f7 開出），api 全部測試通過。Task 3 設計稿已出，等使用者確認後做 Task 4、5。
+Task 1–5 完成（分支 `pr16-3-assign-program`，從 `origin/main` 94682f7 開出）。lint（apps、packages）／typecheck／test（api 814、liff 484、shared 103）／build 全部通過，已在瀏覽器手機尺寸預覽課表清單、未分享、編輯器（錯誤提示、未儲存離開）、動作多選、學員端標記。尚未開 PR、尚未部署。
+
+使用者 2026-12-01 決定：不升 `CONSENT_VERSION`；設計稿採用 UX 檢查的 8 點調整。
 
 ## 交接備註
 
-（實作後填寫）
+與原計畫不同之處：
+
+- `Template` 多了 `createdAt`（ISO），清單要顯示「M/D 指派」。學員端 `/templates` 也會回這個欄位。
+- 動作挑選是獨立元件 `ProgramExercisePicker.tsx`（不是沿用學員端的 `ExercisePicker`，因為那個會打 `/exercises`、含自訂動作與有氧、單選）。內建重訓動作每次進學員詳細頁只抓一次（`StudentPrograms` 裡的 promise ref，失敗會清掉重抓）。
+- 編輯器開啟時，`StudentDetail` 隱藏標題、子分頁和「移除學員」，整頁交給編輯器。
+- 編輯器自己推一筆 history（`{ coachStudent, programEditor: true }`）。已是這個狀態就不再推（React StrictMode 會跑兩次 effect，預覽時抓到返回不會跳確認的 bug）。
+- `CoachHome.closeStudent`：目前 history 是編輯器那筆時改用 `history.go(-2)`，否則學員在編輯中被解除綁定時，退一層會落回詳細頁那筆、又把學員打開。
+- PUT 404 時先打一次 `GET programs`：成功＝學員刪了這份（顯示「這份課表已被學員刪除」並重讀）；也 404＝解除綁定（走 `report` → `onGone`）。清單上的刪除 404 一律重讀清單。
+- 學員端「我的範本」：教練指派的列加「教練指派」標記與教練名稱，該列上下多一點 padding。
+- 這個分支上另有一個不屬於本 PR 的 commit `dce2f6b feat(bot): welcome card with first steps for approved coaches`（別的 session 在同一個資料夾 commit 的），開 PR 前要決定拿掉或分出去。
+- `apps/liff/preview/mock.ts` 是本機未追蹤檔，這次為了預覽加了課表 mock，沒有 commit。
+
+已知但沒處理：
+
+- 編輯器在沒有經過 `leave()` 的情況下被卸載（例如未來有別的路徑直接關掉詳細頁），history 會多留一筆編輯器狀態；目前只有 `closeStudent` 這條路，已處理。
+- 「已儲存」提示 4 秒後消失，沒有提供手動關閉。
+- 教練在編輯器時學員剛好撤回分享：課表不需要分享，不受影響（符合 spec）。
 
 ## 下一個 PR 需要知道的事
 
-（實作後填寫）
+- 16.4 留言的「備註」分頁加在 `StudentDetail.tsx` 的 `TABS`，`shared: false`（只需要綁定）就會在未分享時照常可用、不顯示鎖頭；單筆留言才需要授權。
+- 子分頁要整頁接管畫面（像編輯器）時，用 `onEditing` 同樣的方式讓 `StudentDetail` 隱藏標題與子分頁；要推 history 時記得 `closeStudent` 目前只認得 `programEditor` 這一層。
+- `ApiError` 已有 `program_limit`；16.4 若要新錯誤代碼，加在 `packages/shared/src/auth.ts`。
+- 教練端寫入路由的寫法可參考 `coach/program-repo.ts` 的 `withLink`：transaction 內 `studentAccess(..., { lock: true })` 鎖住綁定列再寫。
