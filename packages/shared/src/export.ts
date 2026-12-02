@@ -63,4 +63,19 @@ export interface DataExport {
     submittedAt: string;
     reviewedAt: string | null;
   } | null;
+  /**
+   * As a student, every thread on your records and notes, any coach; as a
+   * coach, your own threads with your students. Oldest first.
+   */
+  comments: {
+    author: "coach" | "student";
+    /** The coach's name when the comment was written. */
+    coachName: string;
+    /** A record is named by its date, not its id. */
+    target: { kind: "notes" } | { kind: "meal" | "session"; date: string };
+    body: string;
+    createdAt: string;
+    /** When the other side read it; null while unread. */
+    readAt: string | null;
+  }[];
 }

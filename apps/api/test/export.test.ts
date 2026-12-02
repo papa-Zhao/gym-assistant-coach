@@ -10,6 +10,7 @@ import {
   aiMessages,
   aiUsageDaily,
   bodyMetrics,
+  coachComments,
   dataAccessLog,
   exercises,
   foods,
@@ -312,6 +313,7 @@ describe("exportUserData", () => {
       "bookings",
       "dataShareEvents",
       "dataAccessLog",
+      "comments",
     ] as const) {
       expect(out[key], key).toEqual([]);
     }
@@ -497,6 +499,115 @@ describe("exportUserData data sharing", () => {
     const coachOut = await exportUserData(t.db, coach, NOW);
     expect(coachOut.dataShareEvents).toEqual([]);
     expect(coachOut.dataAccessLog).toEqual([]);
+  });
+});
+
+describe("exportUserData comments", () => {
+  let close: (() => Promise<void>) | undefined;
+  afterEach(async () => {
+    await close?.();
+    close = undefined;
+  });
+
+  it("exports the student's threads from every coach and the coach's own", async () => {
+    const t = await createTestDb();
+    close = t.close;
+    const coach = (await syncUser(t.db, LINE_A, "教練小王")).userId;
+    const former = (await syncUser(t.db, `U${"d".repeat(32)}`, "前任")).userId;
+    const student = (await syncUser(t.db, LINE_B, "學員小李")).userId;
+    const other = (await syncUser(t.db, `U${"c".repeat(32)}`, "學員小陳"))
+      .userId;
+    const [meal] = await t.db
+      .insert(meals)
+      .values({
+        userId: student,
+        eatenOn: "2026-10-21",
+        mealType: "lunch",
+        status: "confirmed",
+        source: "text",
+      })
+      .returning({ id: meals.id });
+    const [session] = await t.db
+      .insert(workoutSessions)
+      .values({ userId: student, performedOn: "2026-10-20", endedAt: NOW })
+      .returning({ id: workoutSessions.id });
+    const at = (s: number) => new Date(NOW.getTime() + s * 1000);
+    const later = new Date("2026-10-23T04:00:00Z");
+    await t.db.insert(coachComments).values([
+      {
+        coachUserId: former,
+        coachName: "前任",
+        studentUserId: student,
+        author: "coach",
+        body: "舊建議",
+        sessionId: must(session).id,
+        createdAt: at(1),
+        readAt: later,
+      },
+      {
+        coachUserId: coach,
+        coachName: "教練小王",
+        studentUserId: student,
+        author: "coach",
+        body: "蛋白質不夠",
+        mealId: must(meal).id,
+        createdAt: at(2),
+      },
+      {
+        coachUserId: coach,
+        coachName: "教練小王",
+        studentUserId: student,
+        author: "student",
+        body: "好的",
+        createdAt: at(3),
+      },
+      {
+        coachUserId: coach,
+        coachName: "教練小王",
+        studentUserId: other,
+        author: "student",
+        body: "別人的",
+        createdAt: at(4),
+      },
+    ]);
+
+    const out = await exportUserData(t.db, student, NOW);
+    expect(out.comments).toEqual([
+      {
+        author: "coach",
+        coachName: "前任",
+        target: { kind: "session", date: "2026-10-20" },
+        body: "舊建議",
+        createdAt: at(1).toISOString(),
+        readAt: later.toISOString(),
+      },
+      {
+        author: "coach",
+        coachName: "教練小王",
+        target: { kind: "meal", date: "2026-10-21" },
+        body: "蛋白質不夠",
+        createdAt: at(2).toISOString(),
+        readAt: null,
+      },
+      {
+        author: "student",
+        coachName: "教練小王",
+        target: { kind: "notes" },
+        body: "好的",
+        createdAt: at(3).toISOString(),
+        readAt: null,
+      },
+    ]);
+
+    // The coach gets every comment of their own pairs, not the former coach's.
+    const coachOut = await exportUserData(t.db, coach, NOW);
+    expect(coachOut.comments.map((c) => c.body)).toEqual([
+      "蛋白質不夠",
+      "好的",
+      "別人的",
+    ]);
+    const formerOut = await exportUserData(t.db, former, NOW);
+    expect(formerOut.comments.map((c) => c.body)).toEqual(["舊建議"]);
   });
 });
 

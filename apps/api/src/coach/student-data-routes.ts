@@ -10,6 +10,7 @@ import {
 } from "@gac/shared";
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from "fastify";
 import type { AppDeps } from "../deps.js";
+import { threadSummaries, type Viewer } from "../comments/repo";
 import { apiErrorHandler } from "../http.js";
 import { errName } from "../meals/photo";
 import { daysProperty } from "../metrics/routes";
@@ -100,6 +101,14 @@ export const studentDataRoutes =
       preHandler: checkAccess,
       schema,
     });
+    // Reached only past checkAccess, so the grant is active.
+    const coachViewer = (
+      req: FastifyRequest<{ Params: StudentParams }>,
+    ): Viewer => ({
+      role: "coach",
+      coachUserId: req.coachSessionUserId as string,
+      studentUserId: req.params.studentId,
+    });
     // Logged after the read succeeded; a failed write fails the request.
     const record = (
       req: FastifyRequest<{ Params: StudentParams }>,
@@ -157,8 +166,14 @@ export const studentDataRoutes =
           limit: WORKOUT_HISTORY_PAGE_SIZE,
           ...(req.query.before ? { before: new Date(req.query.before) } : {}),
         });
+        const comments = await threadSummaries(
+          db,
+          coachViewer(req),
+          "session",
+          page.entries.map((e) => e.id),
+        );
         await record(req, "workouts");
-        return page;
+        return { ...page, comments };
       },
     );
 
@@ -190,8 +205,14 @@ export const studentDataRoutes =
             return { ...meal, photoUrl };
           }),
         );
+        const comments = await threadSummaries(
+          db,
+          coachViewer(req),
+          "meal",
+          day.meals.map((m) => m.id),
+        );
         await record(req, `meals:${date}`);
-        return { date, meals: withUrls, consumed: day.consumed };
+        return { date, meals: withUrls, consumed: day.consumed, comments };
       },
     );
   };

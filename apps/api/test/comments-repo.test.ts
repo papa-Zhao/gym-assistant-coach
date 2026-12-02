@@ -549,6 +549,24 @@ describe("comments repo", () => {
     });
   });
 
+  it("coach unread skips records the coach can no longer open", async () => {
+    await link(C1);
+    await share(true);
+    const m = await meal();
+    const w = await session();
+    await add(student(), M(m));
+    await add(student(), W(w));
+    await add(student(), NOTES);
+    expect(await coachUnread(C1)).toBe(3);
+    // Back to draft, and the session reopened: the coach cannot open either.
+    await t.db.update(meals).set({ status: "draft" }).where(eq(meals.id, m));
+    await t.db
+      .update(workoutSessions)
+      .set({ endedAt: null })
+      .where(eq(workoutSessions.id, w));
+    expect(await coachUnread(C1)).toBe(1);
+  });
+
   it("thread summaries", async () => {
     const a = await meal();
     const b = await meal({ type: "dinner" });

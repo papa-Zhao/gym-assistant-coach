@@ -1,5 +1,7 @@
 // Meal types and nutrition math. Pure functions, no I/O.
 
+import type { ThreadSummaries } from "./comments";
+
 export const MEAL_TYPES = ["breakfast", "lunch", "dinner", "snack"] as const;
 export type MealType = (typeof MEAL_TYPES)[number];
 
@@ -113,6 +115,8 @@ export interface DayMeals {
   date: string;
   meals: Meal[];
   consumed: Nutrition;
+  /** Comment threads on the confirmed meals, every coach's. */
+  comments: ThreadSummaries;
 }
 
 /** Nutrition fields are totals for the whole quantity. */

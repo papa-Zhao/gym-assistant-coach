@@ -168,6 +168,7 @@ describe("coach routes", () => {
         displayName: "Student One",
         linkedAt: "2026-12-01T04:00:00.000Z",
         dataShared: false,
+        unreadComments: 0,
       },
     ]);
   });

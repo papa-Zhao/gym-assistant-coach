@@ -91,12 +91,14 @@ describe("CoachHome", () => {
           displayName: "小明",
           linkedAt: "2026-11-05T02:00:00Z",
           dataShared: false,
+          unreadComments: 0,
         },
         {
           userId: "u2",
           displayName: "小華",
           linkedAt: "2026-11-20T02:00:00Z",
           dataShared: true,
+          unreadComments: 0,
         },
       ],
     });
@@ -372,6 +374,7 @@ describe("CoachHome", () => {
       .mockResolvedValueOnce({
         entries: [],
         nextBefore: "2026-11-01T00:00:00Z",
+        comments: {},
       })
       .mockImplementationOnce(
         () =>

@@ -1272,7 +1272,7 @@ export async function listFinishedSessions(
   db: Db,
   userId: string,
   opts: { before?: Date; limit: number },
-): Promise<WorkoutHistoryPage> {
+): Promise<Omit<WorkoutHistoryPage, "comments">> {
   // One extra row tells whether an older session exists.
   const rows = await db
     .select({

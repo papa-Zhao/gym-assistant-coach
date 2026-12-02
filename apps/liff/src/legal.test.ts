@@ -47,6 +47,7 @@ describe("privacy.html", () => {
     "在你開啟分享後，讓你綁定的教練查看你的資料以提供指導",
     "教練申請：你填的姓名、任教場館與簡介，僅供管理員審核",
     "教練也可以指派訓練範本給你",
+    "解除綁定後你仍看得到，但不能再回覆",
   ])("mentions %s", (text) => {
     expect(pages["privacy.html"]).toContain(text);
   });

@@ -1,3 +1,4 @@
+import type { ThreadSummaries } from "./comments";
 import type { BodyMetricsResponse } from "./metrics";
 import type { MealDetail, Nutrition } from "./meals";
 import type { ActivityLevel, Goal, Sex, Targets } from "./targets";
@@ -21,6 +22,8 @@ export interface CoachStudent {
   linkedAt: string;
   /** The student has an active data share grant to this coach. */
   dataShared: boolean;
+  /** Student comments this coach has not read and can open now. */
+  unreadComments: number;
 }
 
 export interface CoachStudentOverview {
@@ -50,6 +53,8 @@ export interface CoachStudentMealsDay {
   meals: MealDetail[];
   /** Sum of the confirmed meals. */
   consumed: Nutrition;
+  /** This coach's threads on these meals. */
+  comments: ThreadSummaries;
 }
 
 /** Bounds on what a coach may assign; reps follow `SET_LIMITS.reps`. */

@@ -39,6 +39,7 @@ const STUDENT: CoachStudent = {
   displayName: "小明",
   linkedAt: "2026-11-05T02:00:00Z",
   dataShared: true,
+  unreadComments: 0,
 };
 
 const sets = (over: Partial<Record<MuscleGroup, number>>) =>
@@ -95,6 +96,7 @@ const MEALS: CoachStudentMealsDay = {
   date: "2026-12-01",
   meals: [{ ...meal({ eatenOn: "2026-12-01" }), photoUrl: null }],
   consumed: { kcal: 234, proteinG: 4.9, carbG: 50.8, fatG: 0.5 },
+  comments: {},
 };
 
 describe("StudentDetail", () => {
@@ -125,6 +127,7 @@ describe("StudentDetail", () => {
     vi.mocked(getStudentWorkouts).mockResolvedValue({
       entries: [ENTRY],
       nextBefore: null,
+      comments: {},
     });
     vi.mocked(getStudentMeals).mockResolvedValue(MEALS);
   });
@@ -209,10 +212,12 @@ describe("StudentDetail", () => {
       .mockResolvedValueOnce({
         entries: [ENTRY],
         nextBefore: "2026-11-30T10:00:00.000Z",
+        comments: {},
       })
       .mockResolvedValueOnce({
         entries: [{ ...ENTRY, id: "w0", date: "2026-11-28" }],
         nextBefore: null,
+        comments: {},
       });
     renderDetail();
     await openTab("訓練");
@@ -231,6 +236,7 @@ describe("StudentDetail", () => {
     vi.mocked(getStudentWorkouts).mockResolvedValue({
       entries: [],
       nextBefore: null,
+      comments: {},
     });
     renderDetail();
     await openTab("訓練");
@@ -260,6 +266,7 @@ describe("StudentDetail", () => {
       date: "2026-12-01",
       meals: [],
       consumed: { kcal: 0, proteinG: 0, carbG: 0, fatG: 0 },
+      comments: {},
     });
     renderDetail();
     await openTab("飲食");
@@ -351,7 +358,11 @@ describe("StudentDetail", () => {
   it("shows a retry instead of the fatal page when a first load fails", async () => {
     vi.mocked(getStudentWorkouts)
       .mockRejectedValueOnce(new Error("boom"))
-      .mockResolvedValueOnce({ entries: [ENTRY], nextBefore: null });
+      .mockResolvedValueOnce({
+        entries: [ENTRY],
+        nextBefore: null,
+        comments: {},
+      });
     renderDetail();
     await openTab("訓練");
     expect(await screen.findByRole("alert")).toHaveTextContent(

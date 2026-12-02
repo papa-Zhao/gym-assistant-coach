@@ -452,7 +452,8 @@ function unreadCount(author: Author) {
 
 /**
  * Unread student comments per linked student. Record comments count only
- * under an active grant, because the coach cannot open them otherwise.
+ * under an active grant and on a record the coach can still open (confirmed
+ * meal, finished session), so the badge always clears.
  */
 export async function coachUnreadByStudent(
   db: Db,
@@ -469,12 +470,29 @@ export async function coachUnreadByStudent(
         isNull(coachStudents.unlinkedAt),
       ),
     )
+    .leftJoin(
+      meals,
+      and(eq(meals.id, coachComments.mealId), eq(meals.status, "confirmed")),
+    )
+    .leftJoin(
+      workoutSessions,
+      and(
+        eq(workoutSessions.id, coachComments.sessionId),
+        isNotNull(workoutSessions.endedAt),
+      ),
+    )
     .where(
       and(
         eq(coachComments.coachUserId, coachUserId),
         eq(coachComments.author, "student"),
         isNull(coachComments.readAt),
-        or(isNotes, activeGrant),
+        or(
+          isNotes,
+          and(
+            activeGrant,
+            or(isNotNull(meals.id), isNotNull(workoutSessions.id)),
+          ),
+        ),
       ),
     )
     .groupBy(coachComments.studentUserId);

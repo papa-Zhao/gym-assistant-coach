@@ -1,3 +1,4 @@
+import type { ThreadSummaries } from "./comments";
 import { addDays, roundMetric } from "./metrics";
 
 export const MUSCLE_GROUPS = [
@@ -261,6 +262,11 @@ export interface WorkoutHistoryPage {
   entries: WorkoutHistoryEntry[];
   /** Pass as `before` for the next page; null when there is no more. */
   nextBefore: string | null;
+  /**
+   * Comment threads on these sessions as the caller sees them: the student
+   * every coach's, a coach only their own.
+   */
+  comments: ThreadSummaries;
 }
 
 export const WORKOUT_HISTORY_PAGE_SIZE = 10;

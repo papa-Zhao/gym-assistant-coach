@@ -60,7 +60,7 @@ describe("WorkoutHistory", () => {
   });
 
   it("shows each set with rest", async () => {
-    pages = [{ entries: [STRENGTH], nextBefore: null }];
+    pages = [{ entries: [STRENGTH], nextBefore: null, comments: {} }];
     render(<WorkoutHistory onFatal={vi.fn()} />);
     expect(await screen.findByText("10/5・推日")).toBeInTheDocument();
     expect(screen.getByText("臥推")).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe("WorkoutHistory", () => {
   });
 
   it("links back to the records page", async () => {
-    pages = [{ entries: [STRENGTH], nextBefore: null }];
+    pages = [{ entries: [STRENGTH], nextBefore: null, comments: {} }];
     render(<WorkoutHistory onFatal={vi.fn()} />);
     expect(screen.getByRole("link", { name: "我的紀錄" })).toHaveAttribute(
       "href",
@@ -78,7 +78,7 @@ describe("WorkoutHistory", () => {
   });
 
   it("cardio entry shows minutes", async () => {
-    pages = [{ entries: [CARDIO], nextBefore: null }];
+    pages = [{ entries: [CARDIO], nextBefore: null, comments: {} }];
     render(<WorkoutHistory onFatal={vi.fn()} />);
     expect(await screen.findByText("10/4・訓練")).toBeInTheDocument();
     expect(screen.getByText("20 分鐘・3 km")).toBeInTheDocument();
@@ -86,8 +86,12 @@ describe("WorkoutHistory", () => {
 
   it("load more fetches with before and appends", async () => {
     pages = [
-      { entries: [STRENGTH], nextBefore: "2026-10-05T10:00:00.000Z" },
-      { entries: [CARDIO], nextBefore: null },
+      {
+        entries: [STRENGTH],
+        nextBefore: "2026-10-05T10:00:00.000Z",
+        comments: {},
+      },
+      { entries: [CARDIO], nextBefore: null, comments: {} },
     ];
     render(<WorkoutHistory onFatal={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "載入更多" }));
@@ -99,7 +103,11 @@ describe("WorkoutHistory", () => {
 
   it("load more failure shows inline error", async () => {
     pages = [
-      { entries: [STRENGTH], nextBefore: "2026-10-05T10:00:00.000Z" },
+      {
+        entries: [STRENGTH],
+        nextBefore: "2026-10-05T10:00:00.000Z",
+        comments: {},
+      },
       new Error("boom"),
     ];
     const onFatal = vi.fn();
@@ -113,7 +121,11 @@ describe("WorkoutHistory", () => {
 
   it("load more auth expiry calls onFatal", async () => {
     pages = [
-      { entries: [STRENGTH], nextBefore: "2026-10-05T10:00:00.000Z" },
+      {
+        entries: [STRENGTH],
+        nextBefore: "2026-10-05T10:00:00.000Z",
+        comments: {},
+      },
       new AuthExpiredError(),
     ];
     const onFatal = vi.fn();
@@ -124,7 +136,7 @@ describe("WorkoutHistory", () => {
   });
 
   it("empty state", async () => {
-    pages = [{ entries: [], nextBefore: null }];
+    pages = [{ entries: [], nextBefore: null, comments: {} }];
     render(<WorkoutHistory onFatal={vi.fn()} />);
     expect(await screen.findByText("還沒有完成的訓練")).toBeInTheDocument();
   });

@@ -186,7 +186,7 @@ export async function listDayMeals(
   userId: string,
   date: string,
   now: Date,
-): Promise<DayMeals> {
+): Promise<Omit<DayMeals, "comments">> {
   const rows = await dayMealRows(db, userId, date, { confirmedOnly: false });
   const list = await loadMeals(db, rows);
   const createdAt = new Map(rows.map((r) => [r.id, r.createdAt]));
