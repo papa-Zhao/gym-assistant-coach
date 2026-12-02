@@ -216,7 +216,7 @@ Task 1–5 完成（分支 `pr16-3-assign-program`，從 `origin/main` 94682f7 �
 - `CoachHome.closeStudent`：目前 history 是編輯器那筆時改用 `history.go(-2)`，否則學員在編輯中被解除綁定時，退一層會落回詳細頁那筆、又把學員打開。
 - PUT 404 時先打一次 `GET programs`：成功＝學員刪了這份（顯示「這份課表已被學員刪除」並重讀）；也 404＝解除綁定（走 `report` → `onGone`）。清單上的刪除 404 一律重讀清單。
 - 學員端「我的範本」：教練指派的列加「教練指派」標記與教練名稱，該列上下多一點 padding。
-- 這個分支上另有一個不屬於本 PR 的 commit `dce2f6b feat(bot): welcome card with first steps for approved coaches`（別的 session 在同一個資料夾 commit 的），開 PR 前要決定拿掉或分出去。
+- 這個分支上另有一個不屬於本 PR 的 commit `dce2f6b feat(bot): welcome card with first steps for approved coaches`（別的 session 在同一個資料夾 commit 的）。使用者 2026-12-02 決定一起留在本 PR。
 - `apps/liff/preview/mock.ts` 是本機未追蹤檔，這次為了預覽加了課表 mock，沒有 commit。
 
 已知但沒處理：
