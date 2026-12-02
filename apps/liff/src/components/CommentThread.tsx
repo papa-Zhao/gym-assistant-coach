@@ -260,7 +260,13 @@ export function CommentThread({
   const shown = all.slice(start);
 
   return (
-    <div className="comment-thread">
+    <div
+      className={
+        composer === "bottom"
+          ? "comment-thread composer-bottom"
+          : "comment-thread"
+      }
+    >
       <div className="comment-log" role="log" aria-label={label}>
         {start > 0 && (
           <button
@@ -337,7 +343,7 @@ export function CommentThread({
             <p className="comment-bubble">{pending}</p>
           </div>
         )}
-        <div ref={endRef} />
+        <div className="comment-end" ref={endRef} />
       </div>
       <p className="comment-toast" role="status">
         {deleted ? "已刪除" : ""}

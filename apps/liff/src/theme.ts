@@ -1252,6 +1252,8 @@ button.comment-delete { margin-top: var(--space-2); padding: 0 var(--space-3); f
 .comment-closed .icon { flex-shrink: 0; margin-top: 3px; }
 /* The coach's notes tab: the composer covers the tab bar, the page keeps room for it. */
 .bottom-bar.comment-bar { z-index: 3; flex-direction: column; gap: var(--space-2); }
+/* Scrolling on open stops above the pinned composer, not under it. */
+.composer-bottom .comment-new-divider, .composer-bottom .comment-end { scroll-margin-bottom: calc(${minTouchTarget}px * 2 + var(--space-8) + env(safe-area-inset-bottom)); }
 main.with-tab-bar:has([role="tabpanel"]:not([hidden]) .comment-bar) { padding-bottom: calc(${minTouchTarget}px * 2 + var(--space-8) + env(safe-area-inset-bottom)); }
 .comment-closed p { margin: 0; line-height: 1.6; }
 .comment-closed a { display: inline-flex; align-items: center; min-height: ${minTouchTarget}px; color: var(--color-primary); font-weight: 700; }

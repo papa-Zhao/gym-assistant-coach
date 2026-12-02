@@ -347,4 +347,24 @@ describe("CommentThread", () => {
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.contexts[0]).toBe(log.lastElementChild);
   });
+
+  it("scrolls clear of a pinned composer on open", async () => {
+    const scroll = vi.fn();
+    // jsdom has no scrollIntoView; afterEach removes the stub.
+    Element.prototype.scrollIntoView = scroll;
+    setup(undefined, { composer: "bottom" });
+    await screen.findByText("蛋白質夠了");
+    const target = scroll.mock.contexts[0] as Element;
+    // The theme gives this target a scroll margin the size of the bar.
+    expect(target).toHaveClass("comment-end");
+    expect(target.closest(".comment-thread")).toHaveClass("composer-bottom");
+  });
+
+  it("leaves an inline composer's thread without the pinned-bar margin", async () => {
+    setup();
+    await screen.findByText("蛋白質夠了");
+    expect(screen.getByRole("log").closest(".comment-thread")).not.toHaveClass(
+      "composer-bottom",
+    );
+  });
 });

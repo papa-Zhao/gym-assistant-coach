@@ -27,3 +27,14 @@ describe("themeCss control borders", () => {
     );
   });
 });
+
+describe("themeCss comment threads", () => {
+  it("keeps the open-scroll target above the pinned composer", () => {
+    const decl = rule(
+      themeCss(),
+      ".composer-bottom .comment-new-divider, .composer-bottom .comment-end",
+    );
+    expect(decl).toContain("scroll-margin-bottom");
+    expect(decl).toContain("env(safe-area-inset-bottom)");
+  });
+});
