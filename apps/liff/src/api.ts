@@ -1,4 +1,4 @@
-import { getAccessToken, type AuthState } from "./auth";
+import { fetchWithTimeout, getAccessToken, type AuthState } from "./auth";
 
 interface ApiConfig {
   apiUrl: string;
@@ -74,7 +74,7 @@ export async function apiFetch<T>(
     const raw = init.body instanceof Blob || init.body instanceof ArrayBuffer;
     if (init.body !== undefined && init.body !== null && !raw)
       headers.set("content-type", "application/json");
-    return (config?.fetchImpl ?? fetch)(`${apiUrl}${path}`, {
+    return fetchWithTimeout(config?.fetchImpl ?? fetch, `${apiUrl}${path}`, {
       ...init,
       headers,
     });
