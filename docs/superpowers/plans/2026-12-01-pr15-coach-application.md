@@ -276,6 +276,8 @@ UPDATE users SET is_admin = true WHERE id = '<你的 user id>';
 
 ## 狀態
 
+- 已合併：[PR #44](https://github.com/papa-Zhao/gym-assistant-coach/pull/44)，merge commit `e418425`（2026-12-01，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 實作完成（分支 `pr15-coach-application`，7 個 task 加 1 個審查修正），尚未 push、未開 PR。已在瀏覽器以 mock 資料檢查 `/apply`、`/admin`、設定頁（手機寬度、深色與淺色）。尚待：PR、部署（migration → bot → api → LIFF）、設定 `is_admin`、手機實測（申請、通過、退回、兩種推播）。
 
 ## 交接備註

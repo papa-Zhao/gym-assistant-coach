@@ -213,6 +213,8 @@
 
 ## 狀態
 
+- 已合併：[PR #45](https://github.com/papa-Zhao/gym-assistant-coach/pull/45)，merge commit `f2640f4`（2026-12-01，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 實作完成（分支 `pr16-1-data-share`），已合併 `origin/main`（含 PR 15 教練申請，PR #44），尚未開 PR、尚未部署。Migration 已改為 `0020_data_share`。
 
 ## 交接備註

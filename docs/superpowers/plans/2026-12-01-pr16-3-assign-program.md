@@ -201,6 +201,8 @@
 
 ## 狀態
 
+- 已合併：[PR #51](https://github.com/papa-Zhao/gym-assistant-coach/pull/51)，merge commit `0aa0840`（2026-12-02，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 Task 1–5 完成（分支 `pr16-3-assign-program`，從 `origin/main` 94682f7 開出）。lint（apps、packages）／typecheck／test（api 814、liff 484、shared 103）／build 全部通過，已在瀏覽器手機尺寸預覽課表清單、未分享、編輯器（錯誤提示、未儲存離開）、動作多選、學員端標記。尚未開 PR、尚未部署。
 
 使用者 2026-12-01 決定：不升 `CONSENT_VERSION`；設計稿採用 UX 檢查的 8 點調整。

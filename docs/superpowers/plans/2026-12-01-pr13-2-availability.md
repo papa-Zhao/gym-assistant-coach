@@ -382,6 +382,8 @@ git commit -m "feat(liff): weekly availability and exception editors for coaches
 
 ## 狀態
 
+- 已合併：[PR #39](https://github.com/papa-Zhao/gym-assistant-coach/pull/39)，merge commit `9b86a9c`（2026-11-30，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 - 已實作（2026-12-01），分支 `pr13-2-availability`，從 `pr13-1-coach-binding` 開出。#37（13.1）已合併，所以 PR 直接以 `main` 為 base。
 - 每個 task 都經過 subagent 實作和獨立審查，LIFF 部分另外用預覽檢查過 375px 寬、淺色和深色模式。
 - commit：

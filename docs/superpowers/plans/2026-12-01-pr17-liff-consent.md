@@ -20,6 +20,8 @@ PR 16.1 把 `CONSENT_VERSION` 升到 `2026-12-01` 之後，所有舊使用者也
 
 ## 狀態
 
+- 已合併：[PR #46](https://github.com/papa-Zhao/gym-assistant-coach/pull/46)，merge commit `b2460e9`（2026-12-01，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 - 已實作，分支 `pr17-liff-consent`（從 `origin/main` `f2640f4` 開出），尚未 commit、未開 PR。
 - 測試：api 736、liff 427 全數通過；typecheck、eslint、prettier、LIFF build 皆乾淨。
 - 已在瀏覽器預覽 `/preview/?page=join&code=abc&state=consent` 確認同意頁，尺寸 375px，淺色與深色都看過。
@@ -32,6 +34,6 @@ PR 16.1 把 `CONSENT_VERSION` 升到 `2026-12-01` 之後，所有舊使用者也
 
 ## 下一個 PR 需要知道的事
 
-- **LINE Developers 後台設定（程式碼做不到）**：LIFF app 的「加入好友選項」（bot link feature）請設成 `Aggressive`，讓使用者登入 LIFF 時一併被詢問是否加官方帳號好友。沒加好友的學員收不到約課推播。這個設定是否已開，程式碼裡看不出來。
+- **LINE Developers 後台設定（程式碼做不到）**：LIFF app 的「加入好友選項」（bot link feature）請設成 `Aggressive`，讓使用者登入 LIFF 時一併被詢問是否加官方帳號好友。沒加好友的學員收不到約課推播。2026-12-02 使用者確認已設定完成。
 - 之後可以考慮在 `/join` 成功頁用 `liff.getFriendship()` 檢查，沒加好友時顯示「加入官方帳號」提示。
 - `docs/superpowers/specs/2026-12-01-follow-role-choice-design.md` 只改 bot 的 `consent_done`，和這個 PR 不衝突。

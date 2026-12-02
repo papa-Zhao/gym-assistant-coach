@@ -89,6 +89,8 @@ git commit -m "feat(bot): ask student or coach after consent"
 
 ## 狀態
 
+- 已合併：[PR #47](https://github.com/papa-Zhao/gym-assistant-coach/pull/47)，merge commit `3035661`（2026-12-01，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 已實作（2026-12-01），分支 `pr18-follow-role-choice`。尚未 push、尚未部署。
 
 測試：bot 250 通過；ruff check、ruff format 皆乾淨。
