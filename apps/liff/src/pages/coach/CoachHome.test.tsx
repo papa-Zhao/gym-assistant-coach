@@ -146,7 +146,7 @@ describe("CoachHome", () => {
   it("lists students with their share status and no remove button", async () => {
     await renderStudents();
     expect(await screen.findByText("小明")).toBeInTheDocument();
-    expect(screen.getByText("加入於 11/5")).toBeInTheDocument();
+    expect(screen.queryByText(/加入於/)).toBeNull();
     expect(screen.getByText("未分享")).toBeInTheDocument();
     expect(screen.getByText("已分享")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "移除" })).toBeNull();

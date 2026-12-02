@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { taipeiDate, type CoachStudent } from "@gac/shared";
+import type { CoachStudent } from "@gac/shared";
 import { ConfirmRow } from "../workout/ConfirmRow";
 
 interface CoachStudentsProps {
@@ -13,12 +13,6 @@ interface CoachStudentsProps {
 }
 
 const FAILED = "沒有成功，請稍後再試。";
-
-/** ISO instant -> Taipei `M/D`. */
-function joinedOn(iso: string): string {
-  const [, m, d] = taipeiDate(new Date(iso)).split("-");
-  return `${Number(m)}/${Number(d)}`;
-}
 
 export function CoachStudents({
   students,
@@ -122,18 +116,25 @@ export function CoachStudents({
               <button
                 type="button"
                 className="student-open"
+                aria-describedby={
+                  s.unreadComments > 0
+                    ? `student-unread-${s.userId}`
+                    : undefined
+                }
                 onClick={() => onOpen(s.userId)}
               >
                 {s.displayName}
               </button>
               {s.unreadComments > 0 && (
-                <span className="comment-new-line">
+                <span
+                  className="comment-new-line"
+                  id={`student-unread-${s.userId}`}
+                >
                   <span className="comment-dot" aria-hidden="true" />
                   {`${s.unreadComments} 則新留言`}
                 </span>
               )}
             </div>
-            <span className="muted">加入於 {joinedOn(s.linkedAt)}</span>
             <span
               className={s.dataShared ? "share-badge shared" : "share-badge"}
             >

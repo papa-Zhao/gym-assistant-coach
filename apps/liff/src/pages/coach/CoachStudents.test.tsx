@@ -41,8 +41,15 @@ describe("CoachStudents", () => {
       "true",
     );
     expect(screen.getAllByText(/則新留言/)).toHaveLength(1);
-    // The name stays the button's whole name; the share badge stays.
-    expect(screen.getByRole("button", { name: "林小美" })).toBeInTheDocument();
+    // The name stays the button's whole name; the line describes it.
+    expect(
+      screen.getByRole("button", { name: "林小美" }),
+    ).toHaveAccessibleDescription("2 則新留言");
+    expect(screen.getByRole("button", { name: "王思涵" })).not.toHaveAttribute(
+      "aria-describedby",
+    );
+    // Only the share badge is on the right; no join date.
+    expect(screen.queryByText(/加入於/)).toBeNull();
     expect(screen.getByText("未分享")).toBeInTheDocument();
   });
 });

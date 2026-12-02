@@ -52,6 +52,8 @@ export interface CommentThreadProps {
 const SHOWN = 3;
 /** The character count shows from here on. */
 const COUNT_FROM = 900;
+/** How long 「已刪除」 stays on screen. */
+const TOAST_MS = 3000;
 const FAILED = "沒有成功，請稍後再試。";
 const SEND_FAILED = "沒有送出，請檢查網路後再試一次。留言內容還在。";
 
@@ -162,6 +164,13 @@ export function CommentThread({
     if (divider) divider.scrollIntoView?.({ block: "center" });
     else endRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [thread]);
+
+  // The 「已刪除」 toast goes away by itself.
+  useEffect(() => {
+    if (!deleted) return;
+    const timer = setTimeout(() => setDeleted(false), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [deleted]);
 
   const notify = useEffectEvent((comments: Comment[]) =>
     onComments?.(comments),
@@ -330,7 +339,7 @@ export function CommentThread({
         )}
         <div ref={endRef} />
       </div>
-      <p className="sr-only" role="status">
+      <p className="comment-toast" role="status">
         {deleted ? "已刪除" : ""}
       </p>
       {deleteError && (

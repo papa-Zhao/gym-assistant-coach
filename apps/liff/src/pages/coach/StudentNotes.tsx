@@ -5,8 +5,7 @@ import {
 } from "../../commentApi";
 import { CommentThread } from "../../components/CommentThread";
 import { Icon } from "../../components/Icon";
-import { handledBy } from "./CoachRecordComments";
-import type { ReportError } from "./StudentDetail";
+import { handledBy, type ReportError } from "./report";
 
 interface StudentNotesProps {
   studentId: string;

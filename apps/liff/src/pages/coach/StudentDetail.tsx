@@ -12,13 +12,9 @@ import { StudentNotes } from "./StudentNotes";
 import { StudentOverview, type Range } from "./StudentOverview";
 import { StudentPrograms } from "./StudentPrograms";
 import { StudentWorkouts } from "./StudentWorkouts";
+import type { ReportError } from "./report";
 
-/**
- * Reports a failed load. A 403 and an unlink 404 are handled by the detail
- * page and an expired session is fatal; anything else goes to `soft`, which
- * shows it inline.
- */
-export type ReportError = (err: unknown, soft: () => void) => void;
+export type { ReportError } from "./report";
 
 interface StudentDetailProps {
   student: CoachStudent;

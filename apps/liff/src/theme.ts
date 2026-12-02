@@ -1231,6 +1231,11 @@ button.comment-earlier { align-self: center; padding: 0 var(--space-3); font-siz
 button.comment-delete { margin-top: var(--space-2); padding: 0 var(--space-3); font-size: var(--font-size-caption); }
 .comment .confirm-row { margin-top: var(--space-2); }
 .comment-empty .muted { margin: 0; }
+.comment-toast { align-self: center; margin: 0; padding: var(--space-1) var(--space-4); border-radius: var(--radius-pill); background: var(--color-surface-alt); color: var(--color-text-muted); font-size: var(--font-size-caption); animation: comment-toast-in 150ms ease-out; }
+/* Kept in the page while empty so the live region is ready to announce. */
+.comment-toast:empty { padding: 0; animation: none; }
+@keyframes comment-toast-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .comment-toast { animation: none; } }
 .comment-empty-notes { display: flex; align-items: center; gap: var(--space-3); color: var(--color-text-muted); line-height: 1.7; }
 .comment-composer { display: flex; flex-direction: column; gap: var(--space-2); }
 .comment-composer label { font-weight: 700; }

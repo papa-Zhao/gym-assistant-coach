@@ -6,21 +6,7 @@ import {
   type RecordKind,
 } from "../../commentApi";
 import { RecordComments } from "../../components/RecordComments";
-import type { ReportError } from "./StudentDetail";
-
-/**
- * Adapts the detail page's `report` to a comment thread's: true when the
- * page handled the error (unshared, unlinked, expired session).
- */
-export function handledBy(report: ReportError): (err: unknown) => boolean {
-  return (err) => {
-    let handled = true;
-    report(err, () => {
-      handled = false;
-    });
-    return handled;
-  };
-}
+import { handledBy, type ReportError } from "./report";
 
 interface CoachRecordCommentsProps {
   studentId: string;

@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Comment, CommentThread as ThreadData } from "@gac/shared";
 import { CommentThread, type CommentThreadProps } from "./CommentThread";
 
@@ -55,6 +55,11 @@ const type = (text: string) =>
   fireEvent.change(box(), { target: { value: text } });
 
 describe("CommentThread", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
   it("lists the comments with a day marker, times and the other author", async () => {
     setup({
       comments: [
@@ -297,5 +302,49 @@ describe("CommentThread", () => {
     setup(undefined, { composer: "bottom" });
     await screen.findByText("蛋白質夠了");
     expect(box().closest(".bottom-bar")).not.toBeNull();
+  });
+
+  it("shows 「已刪除」 for a few seconds", async () => {
+    const timeout = vi.spyOn(globalThis, "setTimeout");
+    setup();
+    await screen.findByText("蛋白質夠了");
+    fireEvent.click(screen.getByRole("button", { name: "刪除" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "確認刪除" })).getByRole(
+        "button",
+        { name: "刪除" },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("已刪除"),
+    );
+    expect(screen.getByRole("status")).not.toHaveClass("sr-only");
+    // Fire the toast's own 3 s timer instead of waiting for it.
+    await waitFor(() =>
+      expect(timeout.mock.calls.some(([, ms]) => ms === 3000)).toBe(true),
+    );
+    const [hide] = timeout.mock.calls.find(([, ms]) => ms === 3000)!;
+    act(() => (hide as () => void)());
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("scrolls to the first unread comment on open", async () => {
+    const scroll = vi.fn();
+    // jsdom has no scrollIntoView; afterEach removes the stub.
+    Element.prototype.scrollIntoView = scroll;
+    setup(undefined, { unread: 1 });
+    const divider = await screen.findByText("以下是新留言");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(divider);
+  });
+
+  it("scrolls to the newest comment on open without unread ones", async () => {
+    const scroll = vi.fn();
+    // jsdom has no scrollIntoView; afterEach removes the stub.
+    Element.prototype.scrollIntoView = scroll;
+    setup();
+    const log = await screen.findByRole("log");
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(log.lastElementChild);
   });
 });
