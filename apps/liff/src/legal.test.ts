@@ -48,6 +48,7 @@ describe("privacy.html", () => {
     "教練申請：你填的姓名、任教場館與簡介，僅供管理員審核",
     "教練也可以指派訓練範本給你",
     "解除綁定後你仍看得到，但不能再回覆",
+    "你只能刪除自己寫的留言；刪除一筆紀錄時，上面的留言會一併刪除",
   ])("mentions %s", (text) => {
     expect(pages["privacy.html"]).toContain(text);
   });
