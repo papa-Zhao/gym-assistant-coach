@@ -16,6 +16,7 @@ const liff: LiffLike = {
   isLoggedIn: () => true,
   login: () => {},
   getIDToken: () => "id-token",
+  logout: () => {},
   closeWindow: () => {},
 };
 

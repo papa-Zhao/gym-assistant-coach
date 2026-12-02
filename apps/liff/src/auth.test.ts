@@ -8,6 +8,7 @@ function fakeLiff(overrides: Partial<LiffLike> = {}): LiffLike {
     isLoggedIn: vi.fn().mockReturnValue(true),
     login: vi.fn(),
     getIDToken: vi.fn().mockReturnValue("id-token"),
+    logout: vi.fn(),
     closeWindow: vi.fn(),
     ...overrides,
   };
@@ -19,6 +20,42 @@ const json = (status: number, body: unknown) =>
 const base = { liffId: "liff-1", apiUrl: "https://api.test" };
 
 describe("login", () => {
+  it("drops a stale LIFF session and signs in again on 401 (once per minute)", async () => {
+    sessionStorage.clear();
+    const liff = fakeLiff();
+    const fetchImpl = vi.fn(() => json(401, { error: "unauthorized" }));
+    expect(await login({ ...base, liff, fetchImpl })).toEqual({ kind: "loading" });
+    expect(liff.logout).toHaveBeenCalledTimes(1);
+    expect(liff.login).toHaveBeenCalledWith({ redirectUri: window.location.href });
+    // second try right away: no loop
+    expect(await login({ ...base, liff, fetchImpl })).toEqual({ kind: "error" });
+    expect(liff.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("signs in again when the ID token is already expired, without calling the api", async () => {
+    sessionStorage.clear();
+    const exp = Math.floor(Date.now() / 1000) - 60;
+    const tok = `h.${btoa(JSON.stringify({ exp }))}.s`;
+    const liff = fakeLiff({ getIDToken: vi.fn().mockReturnValue(tok) });
+    const fetchImpl = vi.fn();
+    expect(await login({ ...base, liff, fetchImpl })).toEqual({ kind: "loading" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("errors instead of hanging when the request never answers", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn(
+      (_u: unknown, init?: RequestInit) =>
+        new Promise<Response>((_, rej) =>
+          init?.signal?.addEventListener("abort", () => rej(new Error("abort"))),
+        ),
+    );
+    const p = login({ ...base, liff: fakeLiff(), fetchImpl: fetchImpl as never });
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(await p).toEqual({ kind: "error" });
+    vi.useRealTimers();
+  });
+
   it("logs in when not logged in", async () => {
     const liff = fakeLiff({ isLoggedIn: vi.fn().mockReturnValue(false) });
     const fetchImpl = vi.fn();
