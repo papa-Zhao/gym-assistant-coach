@@ -23,6 +23,12 @@ import {
   getStudentPrograms,
   getStudentWorkouts,
 } from "../../coachApi";
+import {
+  addCoachRecordComment,
+  addStudentNote,
+  getCoachRecordThread,
+  getStudentNotes,
+} from "../../commentApi";
 import { meal } from "../meal/testData";
 import { StudentDetail } from "./StudentDetail";
 
@@ -32,6 +38,13 @@ vi.mock("../../coachApi", () => ({
   getStudentMeals: vi.fn(),
   getStudentPrograms: vi.fn(),
   getStrengthExercises: vi.fn(),
+}));
+vi.mock("../../commentApi", () => ({
+  getStudentNotes: vi.fn(),
+  addStudentNote: vi.fn(),
+  getCoachRecordThread: vi.fn(),
+  addCoachRecordComment: vi.fn(),
+  deleteCoachComment: vi.fn(),
 }));
 
 const STUDENT: CoachStudent = {
@@ -116,6 +129,10 @@ describe("StudentDetail", () => {
       getStudentWorkouts,
       getStudentMeals,
       getStudentPrograms,
+      getStudentNotes,
+      addStudentNote,
+      getCoachRecordThread,
+      addCoachRecordComment,
       onBack,
       onGone,
       onUnshared,
@@ -130,6 +147,14 @@ describe("StudentDetail", () => {
       comments: {},
     });
     vi.mocked(getStudentMeals).mockResolvedValue(MEALS);
+    vi.mocked(getStudentNotes).mockResolvedValue({
+      comments: [],
+      canReply: true,
+    });
+    vi.mocked(getCoachRecordThread).mockResolvedValue({
+      comments: [],
+      canReply: true,
+    });
   });
 
   afterEach(() => {
@@ -280,7 +305,7 @@ describe("StudentDetail", () => {
     expect(
       await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
     expect(
       screen.getByRole("button", { name: "移除學員" }),
     ).toBeInTheDocument();
@@ -295,7 +320,7 @@ describe("StudentDetail", () => {
     expect(
       await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
     ).toBeInTheDocument();
-    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
     await openTab("概況");
     expect(
       screen.getByRole("heading", { name: "學員尚未開啟分享" }),
@@ -499,5 +524,73 @@ describe("StudentDetail", () => {
     expect(await screen.findByText("2,000")).toBeInTheDocument();
     await openTab("飲食");
     expect(await screen.findByText("／ 2,000 kcal")).toBeInTheDocument();
+  });
+
+  it("opens the notes without a share grant", async () => {
+    vi.mocked(getStudentOverview).mockRejectedValue(new ApiHttpError(403));
+    renderDetail({ ...STUDENT, dataShared: false });
+    await screen.findByRole("heading", { name: "學員尚未開啟分享" });
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
+    await openTab("備註");
+    expect(screen.getByRole("tab", { name: "備註" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(getStudentNotes).toHaveBeenCalledWith("u1");
+    expect(
+      await screen.findByText(
+        "還沒有備註。可以寫下這位學員的長期目標、注意事項。",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "寫給小明" })).toBeVisible();
+  });
+
+  it("adds a note", async () => {
+    vi.mocked(addStudentNote).mockResolvedValue({
+      id: "n1",
+      author: "coach",
+      coachName: "王教練",
+      body: "深蹲先固定 60 kg",
+      createdAt: "2026-12-01T03:00:00.000Z",
+      mine: true,
+    });
+    renderDetail();
+    await openTab("備註");
+    fireEvent.change(await screen.findByRole("textbox", { name: "寫給小明" }), {
+      target: { value: "深蹲先固定 60 kg" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(await screen.findByText("深蹲先固定 60 kg")).toBeInTheDocument();
+    expect(addStudentNote).toHaveBeenCalledWith("u1", "深蹲先固定 60 kg");
+  });
+
+  it("goes back when a comment send finds the student unlinked", async () => {
+    vi.mocked(addCoachRecordComment).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    renderDetail();
+    await openTab("飲食");
+    fireEvent.click(await screen.findByRole("button", { name: "留言" }));
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: "回覆這一餐" }),
+      { target: { value: "很好" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+    expect(onGone).toHaveBeenCalledWith("u1");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the not-shared state when a record thread gets a 403", async () => {
+    vi.mocked(getCoachRecordThread).mockRejectedValue(
+      new ApiHttpError(403, "not_allowed"),
+    );
+    renderDetail();
+    await openTab("飲食");
+    fireEvent.click(await screen.findByRole("button", { name: "留言" }));
+    expect(
+      await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
+    ).toBeInTheDocument();
+    expect(onUnshared).toHaveBeenCalledWith("u1");
   });
 });

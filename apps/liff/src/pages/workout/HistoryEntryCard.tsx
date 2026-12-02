@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { CardioEntry, WorkoutHistoryEntry, WorkoutSet } from "@gac/shared";
 import { Icon } from "../../components/Icon";
 import { formatRest } from "./RestTimer";
@@ -27,8 +28,17 @@ function cardioLine(c: CardioEntry): string {
     .join("・");
 }
 
-/** One finished session: date, template, stats, then each exercise with its sets. */
-export function HistoryEntryCard({ entry }: { entry: WorkoutHistoryEntry }) {
+/**
+ * One finished session: date, template, stats, then each exercise with its
+ * sets. `children` go at the bottom of the card (the session's comments).
+ */
+export function HistoryEntryCard({
+  entry,
+  children,
+}: {
+  entry: WorkoutHistoryEntry;
+  children?: ReactNode;
+}) {
   let sets = 0;
   let volume = 0;
   let cardioMin = 0;
@@ -69,6 +79,7 @@ export function HistoryEntryCard({ entry }: { entry: WorkoutHistoryEntry }) {
           </div>
         </div>
       ))}
+      {children}
     </section>
   );
 }

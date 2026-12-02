@@ -118,13 +118,21 @@ export function CoachStudents({
         )}
         {students.map((s) => (
           <div className="row student-row" key={s.userId}>
-            <button
-              type="button"
-              className="student-open"
-              onClick={() => onOpen(s.userId)}
-            >
-              {s.displayName}
-            </button>
+            <div className="student-who">
+              <button
+                type="button"
+                className="student-open"
+                onClick={() => onOpen(s.userId)}
+              >
+                {s.displayName}
+              </button>
+              {s.unreadComments > 0 && (
+                <span className="comment-new-line">
+                  <span className="comment-dot" aria-hidden="true" />
+                  {`${s.unreadComments} 則新留言`}
+                </span>
+              )}
+            </div>
             <span className="muted">加入於 {joinedOn(s.linkedAt)}</span>
             <span
               className={s.dataShared ? "share-badge shared" : "share-badge"}
