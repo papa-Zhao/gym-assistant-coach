@@ -314,6 +314,7 @@ describe("exportUserData", () => {
       "dataShareEvents",
       "dataAccessLog",
       "comments",
+      "commentsAsCoach",
     ] as const) {
       expect(out[key], key).toEqual([]);
     }
@@ -509,7 +510,7 @@ describe("exportUserData comments", () => {
     close = undefined;
   });
 
-  it("exports the student's threads from every coach and the coach's own", async () => {
+  it("exports the student's threads from every coach and only the coach's own words", async () => {
     const t = await createTestDb();
     close = t.close;
     const coach = (await syncUser(t.db, LINE_A, "教練小王")).userId;
@@ -599,15 +600,34 @@ describe("exportUserData comments", () => {
       },
     ]);
 
-    // The coach gets every comment of their own pairs, not the former coach's.
+    // A coach gets only what they wrote: no student comment, name or date.
     const coachOut = await exportUserData(t.db, coach, NOW);
-    expect(coachOut.comments.map((c) => c.body)).toEqual([
-      "蛋白質不夠",
-      "好的",
-      "別人的",
+    expect(coachOut.comments).toEqual([]);
+    expect(coachOut.commentsAsCoach).toEqual([
+      {
+        author: "coach",
+        kind: "meal",
+        body: "蛋白質不夠",
+        createdAt: at(2).toISOString(),
+        readAt: null,
+      },
     ]);
+    const coachJson = JSON.stringify(coachOut);
+    for (const leaked of ["好的", "別人的", "2026-10-21", "學員小李"]) {
+      expect(coachJson).not.toContain(leaked);
+    }
+    // Unlinked long ago, the former coach still sees only their own words.
     const formerOut = await exportUserData(t.db, former, NOW);
-    expect(formerOut.comments.map((c) => c.body)).toEqual(["舊建議"]);
+    expect(formerOut.commentsAsCoach).toEqual([
+      {
+        author: "coach",
+        kind: "session",
+        body: "舊建議",
+        createdAt: at(1).toISOString(),
+        readAt: later.toISOString(),
+      },
+    ]);
+    expect(JSON.stringify(formerOut)).not.toContain("2026-10-20");
   });
 });
 

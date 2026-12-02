@@ -1,5 +1,5 @@
 import type { DataExport } from "@gac/shared";
-import { asc, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { StoredProgramDay } from "../ask/programs";
 import {
   aiConversations,
@@ -83,6 +83,7 @@ export async function exportUserData(
     accessRows,
     applicationRows,
     commentRows,
+    coachCommentRows,
   ] = await Promise.all([
     db
       .select({ displayName: users.displayName, createdAt: users.createdAt })
@@ -383,7 +384,7 @@ export async function exportUserData(
       })
       .from(coachProfiles)
       .where(eq(coachProfiles.userId, userId)),
-    // As the student every coach's threads; as the coach only their own.
+    // As the student: every coach's threads on the student's own data.
     db
       .select({
         author: coachComments.author,
@@ -400,10 +401,22 @@ export async function exportUserData(
         workoutSessions,
         eq(workoutSessions.id, coachComments.sessionId),
       )
+      .where(eq(coachComments.studentUserId, userId))
+      .orderBy(asc(coachComments.createdAt), asc(coachComments.id)),
+    // As the coach: only what the coach wrote, nothing about the student.
+    db
+      .select({
+        mealId: coachComments.mealId,
+        sessionId: coachComments.sessionId,
+        body: coachComments.body,
+        createdAt: coachComments.createdAt,
+        readAt: coachComments.readAt,
+      })
+      .from(coachComments)
       .where(
-        or(
-          eq(coachComments.studentUserId, userId),
+        and(
           eq(coachComments.coachUserId, userId),
+          eq(coachComments.author, "coach"),
         ),
       )
       .orderBy(asc(coachComments.createdAt), asc(coachComments.id)),
@@ -640,6 +653,18 @@ export async function exportUserData(
           : c.sessionDate !== null
             ? { kind: "session" as const, date: c.sessionDate }
             : { kind: "notes" as const },
+      body: c.body,
+      createdAt: c.createdAt.toISOString(),
+      readAt: iso(c.readAt),
+    })),
+    commentsAsCoach: coachCommentRows.map((c) => ({
+      author: "coach" as const,
+      kind:
+        c.mealId !== null
+          ? ("meal" as const)
+          : c.sessionId !== null
+            ? ("session" as const)
+            : ("notes" as const),
       body: c.body,
       createdAt: c.createdAt.toISOString(),
       readAt: iso(c.readAt),
