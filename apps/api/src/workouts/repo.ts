@@ -292,6 +292,7 @@ export async function loadTemplates(
         targetReps: i.item.reps,
       })),
     assignedBy: t.assignedByCoachName,
+    createdAt: t.createdAt.toISOString(),
   }));
 }
 

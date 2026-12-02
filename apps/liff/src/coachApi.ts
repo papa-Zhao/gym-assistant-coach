@@ -9,6 +9,10 @@ import type {
   CoachStudentMealsDay,
   CoachStudentOverview,
   CoachStudentsResponse,
+  CoachProgramsResponse,
+  Exercise,
+  ProgramInput,
+  Template,
   DataShareStatus,
   JoinPreviewResponse,
   JoinResponse,
@@ -136,4 +140,35 @@ export const markScheduleSeen = (seenUpTo: string) =>
   apiFetch<void>("/coach/schedule-seen", {
     method: "POST",
     body: JSON.stringify({ seenUpTo }),
+  });
+
+/** Built-in strength exercises a coach may assign. */
+export const getStrengthExercises = () =>
+  apiFetch<Exercise[]>("/coach/exercises");
+
+const programsUrl = (studentId: string) =>
+  `/coach/students/${encodeURIComponent(studentId)}/programs`;
+
+export const getStudentPrograms = (studentId: string) =>
+  apiFetch<CoachProgramsResponse>(programsUrl(studentId));
+
+export const createStudentProgram = (studentId: string, input: ProgramInput) =>
+  apiFetch<Template>(programsUrl(studentId), {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+
+export const updateStudentProgram = (
+  studentId: string,
+  programId: string,
+  input: ProgramInput,
+) =>
+  apiFetch<Template>(
+    `${programsUrl(studentId)}/${encodeURIComponent(programId)}`,
+    { method: "PUT", body: JSON.stringify(input) },
+  );
+
+export const deleteStudentProgram = (studentId: string, programId: string) =>
+  apiFetch<void>(`${programsUrl(studentId)}/${encodeURIComponent(programId)}`, {
+    method: "DELETE",
   });

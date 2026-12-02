@@ -13,8 +13,10 @@ import {
   getMe,
   getStudentOverview,
   getStudentMeals,
+  getStudentPrograms,
   getStudentWorkouts,
   removeStudent,
+  updateStudentProgram,
   rotateInviteCode,
   setSelfBooking,
 } from "../../coachApi";
@@ -31,6 +33,11 @@ vi.mock("../../coachApi", () => ({
   getStudentOverview: vi.fn(),
   getStudentWorkouts: vi.fn(),
   getStudentMeals: vi.fn(),
+  getStudentPrograms: vi.fn(),
+  getStrengthExercises: vi.fn(),
+  createStudentProgram: vi.fn(),
+  updateStudentProgram: vi.fn(),
+  deleteStudentProgram: vi.fn(),
   getCoachBookings: vi.fn(async () => ({
     upcoming: [],
     history: [],
@@ -141,6 +148,45 @@ describe("CoachHome", () => {
     expect(screen.getByText("未分享")).toBeInTheDocument();
     expect(screen.getByText("已分享")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "移除" })).toBeNull();
+  });
+
+  it("pops the editor entry too when an unlink closes the page mid-edit", async () => {
+    const go = vi.spyOn(history, "go").mockImplementation(() => undefined);
+    const gone = new ApiHttpError(404, "not_found");
+    vi.mocked(getStudentPrograms)
+      .mockReset()
+      .mockResolvedValueOnce({
+        programs: [
+          {
+            id: "p1",
+            name: "上肢推 A",
+            items: [
+              {
+                exercise: { id: "e1", nameZh: "臥推" } as never,
+                targetSets: 3,
+                targetReps: 10,
+              },
+            ],
+            assignedBy: "教練",
+            createdAt: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+      })
+      .mockRejectedValue(gone);
+    vi.mocked(updateStudentProgram).mockReset().mockRejectedValue(gone);
+    await renderStudents();
+    fireEvent.click(await screen.findByRole("button", { name: "小明" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "課表" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "編輯 上肢推 A" }),
+    );
+    expect(history.state).toMatchObject({ programEditor: true });
+    fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    await screen.findByRole("heading", { level: 1, name: "學員" });
+    expect(go).toHaveBeenCalledWith(-2);
+    expect(screen.queryByText("小明")).toBeNull();
+    go.mockRestore();
+    history.replaceState(null, "");
   });
 
   it("opens a student with pushState and closes on popstate", async () => {
