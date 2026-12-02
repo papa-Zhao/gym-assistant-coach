@@ -17,6 +17,9 @@ import {
 } from "../db/schema";
 import type { Db } from "../users/repo";
 
+/** The name shown for a user without a LINE display name. */
+export const FALLBACK_NAME = "LINE 使用者";
+
 type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** "HH:MM:SS" (incl. "24:00:00") to "HH:MM". */
@@ -300,7 +303,7 @@ export async function getStudentCoach(
   if (!row) return null;
   return {
     coachUserId: row.coachUserId,
-    coachName: row.displayName ?? "LINE 使用者",
+    coachName: row.displayName ?? FALLBACK_NAME,
     selfBookingEnabled: row.selfBookingEnabled ?? true,
   };
 }

@@ -3,14 +3,14 @@ import type { UserRole } from "@gac/shared";
 import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
-import { endMs, startMs } from "./availability-repo";
+import { FALLBACK_NAME, endMs, startMs } from "./availability-repo";
 import { activeGrant, revokeInTx } from "./data-share-repo";
 
 export type { UserRole };
+export { FALLBACK_NAME };
 
 const INVITE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const INVITE_LENGTH = 10;
-export const FALLBACK_NAME = "LINE 使用者";
 
 /** 10 chars from an alphabet without look-alikes (0/O, 1/I/L). */
 export function newInviteCode(): string {

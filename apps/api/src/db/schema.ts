@@ -815,5 +815,8 @@ export const coachComments = pgTable(
     ),
     index("coach_comments_meal_idx").on(t.mealId),
     index("coach_comments_session_idx").on(t.sessionId),
+    // A coach's comments across students: the unread badge per student, the
+    // coach's export, and the SET NULL scan when the coach is purged.
+    index("coach_comments_coach_idx").on(t.coachUserId),
   ],
 );

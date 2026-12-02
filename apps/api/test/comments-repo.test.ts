@@ -1,5 +1,5 @@
 import { COMMENT_LIMITS, type CommentTarget } from "@gac/shared";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setDataShare } from "../src/coach/data-share-repo";
 import {
@@ -587,5 +587,14 @@ describe("comments repo", () => {
     await share(true);
     expect(await threadSummaries(t.db, coach(C2), "meal", [a, b])).toEqual({});
     expect(await threadSummaries(t.db, student(), "meal", [])).toEqual({});
+  });
+  it("indexes coach_user_id for the unread badge and the coach purge", async () => {
+    const res = (await t.db.execute(sql`
+      select indexdef from pg_indexes
+      where tablename = 'coach_comments' and indexname = 'coach_comments_coach_idx'
+    `)) as unknown as { rows: { indexdef: string }[] };
+    expect(res.rows.map((r) => r.indexdef)).toEqual([
+      expect.stringContaining("(coach_user_id)"),
+    ]);
   });
 });

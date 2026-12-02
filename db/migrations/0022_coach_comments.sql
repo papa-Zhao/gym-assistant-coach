@@ -20,4 +20,5 @@ ALTER TABLE "coach_comments" ADD CONSTRAINT "coach_comments_meal_id_meals_id_fk"
 ALTER TABLE "coach_comments" ADD CONSTRAINT "coach_comments_session_id_workout_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."workout_sessions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "coach_comments_pair_created_idx" ON "coach_comments" USING btree ("student_user_id","coach_user_id","created_at");--> statement-breakpoint
 CREATE INDEX "coach_comments_meal_idx" ON "coach_comments" USING btree ("meal_id");--> statement-breakpoint
-CREATE INDEX "coach_comments_session_idx" ON "coach_comments" USING btree ("session_id");
+CREATE INDEX "coach_comments_session_idx" ON "coach_comments" USING btree ("session_id");--> statement-breakpoint
+CREATE INDEX "coach_comments_coach_idx" ON "coach_comments" USING btree ("coach_user_id");
