@@ -19,12 +19,29 @@ import { shortDate } from "../bodyMetricsView";
 import { ConfirmRow } from "../pages/workout/ConfirmRow";
 import { Icon } from "./Icon";
 
+/** The call that failed. */
+export type ThreadOp = "load" | "send" | "remove";
+
+/**
+ * What a failed call means, decided before `report` sees it:
+ * - `report`: hand it to `report` (and show the usual failure if unhandled);
+ * - `gone`: the record was deleted; the thread shows that instead;
+ * - `reload`: load the thread again (say, replying just closed);
+ * - `removed`: the comment was already deleted; drop it as if deleted now;
+ * - `failed`: show the usual failure without `report`.
+ */
+export type Recovery = "report" | "gone" | "reload" | "removed" | "failed";
+
 export interface CommentThreadProps {
   load: () => Promise<ThreadData>;
+  /** Loads the thread again for a `reload` recovery; defaults to `load`. */
+  reload?: () => Promise<ThreadData>;
   send: (body: string) => Promise<Comment>;
   remove: (commentId: string) => Promise<void>;
   /** 404/403 and auth errors go here; the component shows its own retry for the rest. */
   report: (err: unknown) => boolean; // true = handled by the parent
+  /** Looks at a failed call first; without it every failure goes to `report`. */
+  recover?: (err: unknown, op: ThreadOp) => Promise<Recovery>;
   /** Shown instead of the composer when `canReply` is false. */
   closedReason?: ReactNode;
   /** Accessible name of the thread, e.g. 「午餐的留言」. */
@@ -56,6 +73,7 @@ const COUNT_FROM = 900;
 const TOAST_MS = 3000;
 const FAILED = "沒有成功，請稍後再試。";
 const SEND_FAILED = "沒有送出，請檢查網路後再試一次。留言內容還在。";
+const GONE = "這筆紀錄已刪除。";
 
 const thousands = (n: number) => n.toLocaleString("en-US");
 
@@ -94,9 +112,11 @@ function firstUnread(comments: Comment[], unread: number): string | null {
  */
 export function CommentThread({
   load,
+  reload,
   send,
   remove,
   report,
+  recover,
   closedReason,
   label,
   composerLabel,
@@ -123,6 +143,8 @@ export function CommentThread({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleted, setDeleted] = useState(false);
+  // The record was deleted while the thread was open.
+  const [gone, setGone] = useState(false);
   const id = useId();
   const dividerRef = useRef<HTMLParagraphElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -136,7 +158,16 @@ export function CommentThread({
     };
   }, []);
 
+  /** Runs `recover` (or says `report`) for a failed call. */
+  const recoveryFor = (err: unknown, op: ThreadOp): Promise<Recovery> =>
+    recover
+      ? recover(err, op).catch(() => "failed" as const)
+      : Promise.resolve("report");
+
   const fetchThread = useEffectEvent(() => load());
+  const recoverLoad = useEffectEvent((err: unknown) =>
+    recoveryFor(err, "load"),
+  );
   const reportLoad = useEffectEvent((err: unknown) => report(err));
   const unreadAtOpen = useEffectEvent(() => unread);
   useEffect(() => {
@@ -147,8 +178,12 @@ export function CommentThread({
         setNewFrom(firstUnread(res.comments, unreadAtOpen()));
         setThread(res);
       },
-      (err: unknown) => {
-        if (live && !reportLoad(err)) setLoadFailed(true);
+      async (err: unknown) => {
+        if (!live) return;
+        const next = await recoverLoad(err);
+        if (!live) return;
+        if (next === "gone") setGone(true);
+        else if (next === "failed" || !reportLoad(err)) setLoadFailed(true);
       },
     );
     return () => {
@@ -179,6 +214,13 @@ export function CommentThread({
   useEffect(() => {
     if (comments) notify(comments);
   }, [comments]);
+
+  if (gone)
+    return (
+      <p className="muted comment-gone" role="status">
+        {GONE}
+      </p>
+    );
 
   if (thread === null)
     return loadFailed ? (
@@ -223,11 +265,34 @@ export function CommentThread({
       setThread((t) => t && { ...t, comments: [...t.comments, added] });
       setDraft("");
     } catch (err) {
-      if (mounted.current && !report(err))
+      const next = await recoveryFor(err, "send");
+      if (!mounted.current) return;
+      if (next === "gone") setGone(true);
+      else if (next === "reload") await reloadAfterSend();
+      else if (next === "failed" || !report(err))
         setSendError(failureMessage(err, SEND_FAILED));
     } finally {
       if (mounted.current) setPending(null);
     }
+  };
+
+  /** Loads the thread again after a refused send; the draft stays. */
+  const reloadAfterSend = async () => {
+    try {
+      const res = await (reload ?? load)();
+      if (mounted.current) setThread(res);
+    } catch (err) {
+      if (mounted.current && !report(err)) setSendError(SEND_FAILED);
+    }
+  };
+
+  const dropComment = (commentId: string) => {
+    setThread(
+      (t) =>
+        t && { ...t, comments: t.comments.filter((c) => c.id !== commentId) },
+    );
+    setConfirming(null);
+    setDeleted(true);
   };
 
   const removeOne = async (commentId: string) => {
@@ -237,14 +302,13 @@ export function CommentThread({
     try {
       await remove(commentId);
       if (!mounted.current) return;
-      setThread(
-        (t) =>
-          t && { ...t, comments: t.comments.filter((c) => c.id !== commentId) },
-      );
-      setConfirming(null);
-      setDeleted(true);
+      dropComment(commentId);
     } catch (err) {
-      if (mounted.current && !report(err))
+      const next = await recoveryFor(err, "remove");
+      if (!mounted.current) return;
+      if (next === "removed") dropComment(commentId);
+      else if (next === "gone") setGone(true);
+      else if (next === "failed" || !report(err))
         setDeleteError(failureMessage(err, FAILED));
     } finally {
       if (mounted.current) setDeleting(false);

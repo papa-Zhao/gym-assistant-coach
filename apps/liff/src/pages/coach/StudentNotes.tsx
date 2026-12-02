@@ -5,7 +5,7 @@ import {
 } from "../../commentApi";
 import { CommentThread } from "../../components/CommentThread";
 import { Icon } from "../../components/Icon";
-import { handledBy, type ReportError } from "./report";
+import { handledBy, recoverUnlessUnlinked, type ReportError } from "./report";
 
 interface StudentNotesProps {
   studentId: string;
@@ -30,6 +30,7 @@ export function StudentNotes({
         send={(body) => addStudentNote(studentId, body)}
         remove={(commentId) => deleteCoachComment(studentId, commentId)}
         report={handledBy(report)}
+        recover={recoverUnlessUnlinked(studentId, "notes")}
         label={`和${studentName}的整體備註`}
         composerLabel={`寫給${studentName}`}
         placeholder="建議、提醒…"

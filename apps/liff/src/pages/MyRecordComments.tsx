@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DataShareStatus, ThreadSummary } from "@gac/shared";
+import { ApiHttpError, isNotFound } from "../api";
 import { getDataShare } from "../coachApi";
 import {
   addMyRecordComment,
@@ -7,7 +8,11 @@ import {
   getMyRecordThread,
   type RecordKind,
 } from "../commentApi";
-import type { CommentThreadProps } from "../components/CommentThread";
+import type {
+  CommentThreadProps,
+  Recovery,
+  ThreadOp,
+} from "../components/CommentThread";
 import { RecordComments } from "../components/RecordComments";
 import { isAuthExpired } from "./workout/fields";
 
@@ -60,12 +65,43 @@ export const fatalOnly =
     return true;
   };
 
+/**
+ * A student record thread's `recover`. A 403 on send means replying just
+ * closed (sharing off, or no coach): load again so the reason shows. A 404
+ * means the record is gone (it never depends on the link), or on delete that
+ * the comment already is.
+ */
+export async function recoverRecord(
+  err: unknown,
+  op: ThreadOp,
+): Promise<Recovery> {
+  if (op === "send" && err instanceof ApiHttpError && err.status === 403)
+    return "reload";
+  if (isNotFound(err)) return op === "remove" ? "removed" : "gone";
+  return "report";
+}
+
+/**
+ * The student's notes' `recover`: a 403 on send means the coach is no longer
+ * linked; a 404 on delete that the comment is already gone.
+ */
+export async function recoverNotes(
+  err: unknown,
+  op: ThreadOp,
+): Promise<Recovery> {
+  if (op === "send" && err instanceof ApiHttpError && err.status === 403)
+    return "reload";
+  if (op === "remove" && isNotFound(err)) return "removed";
+  return "report";
+}
+
 type ThreadCalls = Pick<
   CommentThreadProps,
   | "load"
   | "send"
   | "remove"
   | "report"
+  | "recover"
   | "closedReason"
   | "otherParty"
   | "empty"
@@ -82,6 +118,7 @@ export function myRecordThread(
     send: (body) => addMyRecordComment(kind, id, body),
     remove: deleteMyComment,
     report: fatalOnly(onFatal),
+    recover: recoverRecord,
     closedReason: <ClosedReason onFatal={onFatal} />,
     otherParty: "教練",
     empty: STUDENT_EMPTY,

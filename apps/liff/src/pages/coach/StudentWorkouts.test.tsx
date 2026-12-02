@@ -2,11 +2,14 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Exercise, WorkoutHistoryEntry } from "@gac/shared";
 import { ApiHttpError } from "../../api";
-import { getStudentWorkouts } from "../../coachApi";
+import { getStudentPrograms, getStudentWorkouts } from "../../coachApi";
 import { addCoachRecordComment, getCoachRecordThread } from "../../commentApi";
 import { StudentWorkouts } from "./StudentWorkouts";
 
-vi.mock("../../coachApi", () => ({ getStudentWorkouts: vi.fn() }));
+vi.mock("../../coachApi", () => ({
+  getStudentWorkouts: vi.fn(),
+  getStudentPrograms: vi.fn(),
+}));
 vi.mock("../../commentApi", () => ({
   getCoachRecordThread: vi.fn(),
   addCoachRecordComment: vi.fn(),
@@ -32,6 +35,7 @@ describe("StudentWorkouts comments", () => {
   beforeEach(() => {
     for (const fn of [
       getStudentWorkouts,
+      getStudentPrograms,
       getCoachRecordThread,
       addCoachRecordComment,
       report,
@@ -77,9 +81,12 @@ describe("StudentWorkouts comments", () => {
     expect(await screen.findByText("還沒有留言。")).toBeInTheDocument();
   });
 
-  it("reports a 404 on send to the detail page", async () => {
+  it("reports a 404 on send to the detail page when the link is gone", async () => {
     const gone = new ApiHttpError(404, "not_found");
     vi.mocked(addCoachRecordComment).mockRejectedValue(gone);
+    vi.mocked(getStudentPrograms).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
     renderWorkouts();
     fireEvent.click(
       await screen.findByRole("button", { name: "留言 1，1 則新留言" }),

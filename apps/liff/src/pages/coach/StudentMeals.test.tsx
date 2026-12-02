@@ -2,12 +2,15 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoachStudentMealsDay } from "@gac/shared";
 import { ApiHttpError } from "../../api";
-import { getStudentMeals } from "../../coachApi";
+import { getStudentMeals, getStudentPrograms } from "../../coachApi";
 import { addCoachRecordComment, getCoachRecordThread } from "../../commentApi";
 import { meal } from "../meal/testData";
 import { StudentMeals } from "./StudentMeals";
 
-vi.mock("../../coachApi", () => ({ getStudentMeals: vi.fn() }));
+vi.mock("../../coachApi", () => ({
+  getStudentMeals: vi.fn(),
+  getStudentPrograms: vi.fn(),
+}));
 vi.mock("../../commentApi", () => ({
   getCoachRecordThread: vi.fn(),
   addCoachRecordComment: vi.fn(),
@@ -35,6 +38,7 @@ describe("StudentMeals comments", () => {
     vi.setSystemTime(new Date("2026-12-01T04:00:00Z"));
     for (const fn of [
       getStudentMeals,
+      getStudentPrograms,
       getCoachRecordThread,
       addCoachRecordComment,
       report,
@@ -125,9 +129,12 @@ describe("StudentMeals comments", () => {
     expect(getCoachRecordThread).toHaveBeenLastCalledWith("u1", "meal", "m2");
   });
 
-  it("reports a 404 on send to the detail page", async () => {
+  it("reports a 404 on send to the detail page when the link is gone", async () => {
     const gone = new ApiHttpError(404, "not_found");
     vi.mocked(addCoachRecordComment).mockRejectedValue(gone);
+    vi.mocked(getStudentPrograms).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
     renderMeals();
     fireEvent.click(
       await screen.findByRole("button", { name: "留言 5，2 則新留言" }),
@@ -144,6 +151,48 @@ describe("StudentMeals comments", () => {
       "u1",
       "meal",
       "m1",
+      "晚餐加青菜",
+    );
+  });
+  it("shows a deleted meal in place when the link is intact", async () => {
+    vi.mocked(addCoachRecordComment).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    vi.mocked(getStudentPrograms).mockResolvedValue({ programs: [] });
+    renderMeals();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "留言 5，2 則新留言" }),
+    );
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: "回覆這一餐" }),
+      { target: { value: "晚餐加青菜" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(await screen.findByText("這筆紀錄已刪除。")).toBeInTheDocument();
+    expect(getStudentPrograms).toHaveBeenCalledWith("u1");
+    expect(report).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows a plain failure when the link check itself fails", async () => {
+    vi.mocked(addCoachRecordComment).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    vi.mocked(getStudentPrograms).mockRejectedValue(new Error("offline"));
+    renderMeals();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "留言 5，2 則新留言" }),
+    );
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: "回覆這一餐" }),
+      { target: { value: "晚餐加青菜" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "沒有送出，請檢查網路後再試一次。留言內容還在。",
+    );
+    expect(report).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "回覆這一餐" })).toHaveValue(
       "晚餐加青菜",
     );
   });

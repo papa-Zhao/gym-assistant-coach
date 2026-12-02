@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Comment, StudentCommentsInbox } from "@gac/shared";
-import { AuthExpiredError } from "../api";
+import { ApiHttpError, AuthExpiredError } from "../api";
 import { getDataShare } from "../coachApi";
 import {
   addMyNote,
@@ -295,5 +295,111 @@ describe("CoachComments", () => {
     vi.mocked(getCommentsInbox).mockRejectedValue(new AuthExpiredError());
     renderPage();
     await waitFor(() => expect(onFatal).toHaveBeenCalled());
+  });
+  const openMealThread = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: /12\/2・午餐/ }));
+    const box = await screen.findByLabelText("回覆這一餐");
+    fireEvent.change(box, { target: { value: "要加青菜嗎？" } });
+    const form = box.closest("form") as HTMLFormElement;
+    fireEvent.click(within(form).getByRole("button", { name: "送出" }));
+  };
+
+  it("closes a record thread when a send finds sharing off", async () => {
+    vi.mocked(addMyRecordComment).mockRejectedValue(
+      new ApiHttpError(403, "not_allowed"),
+    );
+    vi.mocked(getMyRecordThread)
+      .mockResolvedValueOnce({ comments: [comment({})], canReply: true })
+      .mockResolvedValueOnce({ comments: [comment({})], canReply: false });
+    vi.mocked(getDataShare).mockResolvedValue({
+      coach: { name: "王教練" },
+      granted: false,
+      grantedAt: null,
+    });
+    renderPage();
+    await openMealThread();
+    expect(
+      await screen.findByText(
+        "分享已關閉，教練看不到新留言。重新開啟分享就能回覆。",
+      ),
+    ).toBeInTheDocument();
+    expect(getMyRecordThread).toHaveBeenCalledTimes(2);
+    expect(screen.queryByLabelText("回覆這一餐")).toBeNull();
+    expect(screen.queryByText(/沒有送出/)).toBeNull();
+  });
+
+  it("says the record was deleted when a send finds it gone", async () => {
+    vi.mocked(addMyRecordComment).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    renderPage();
+    await openMealThread();
+    expect(await screen.findByText("這筆紀錄已刪除。")).toBeInTheDocument();
+    expect(screen.queryByLabelText("回覆這一餐")).toBeNull();
+    expect(screen.queryByText(/沒有送出/)).toBeNull();
+  });
+
+  it("says the record was deleted when its thread no longer opens", async () => {
+    vi.mocked(getMyRecordThread).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /12\/2・午餐/ }));
+    expect(await screen.findByText("這筆紀錄已刪除。")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重試" })).toBeNull();
+  });
+
+  it("closes the notes when a send finds the coach unlinked", async () => {
+    vi.mocked(addMyNote).mockRejectedValue(
+      new ApiHttpError(403, "not_allowed"),
+    );
+    renderPage();
+    const log = await screen.findByRole("log", { name: "和王教練的整體備註" });
+    vi.mocked(getMyNotes).mockResolvedValue({
+      groups: [
+        {
+          coachName: "王教練",
+          current: false,
+          thread: { comments: [comment({})], canReply: false },
+        },
+      ],
+    });
+    fireEvent.change(screen.getByLabelText("寫給王教練"), {
+      target: { value: "好的" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(
+      await screen.findByText(
+        "已解除綁定，無法回覆。你仍然可以閱讀和刪除自己的留言。",
+      ),
+    ).toBeInTheDocument();
+    expect(getMyNotes).toHaveBeenCalledTimes(2);
+    expect(within(log).getByText("先把深蹲重量固定在 60 kg。")).toBeVisible();
+    expect(screen.queryByLabelText("寫給王教練")).toBeNull();
+    expect(screen.queryByText(/沒有送出/)).toBeNull();
+  });
+
+  it("drops the student's comment already deleted elsewhere", async () => {
+    vi.mocked(getMyRecordThread).mockResolvedValue({
+      comments: [
+        comment({ id: "r9", author: "student", body: "我的留言", mine: true }),
+      ],
+      canReply: true,
+    });
+    vi.mocked(deleteMyComment).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /12\/2・午餐/ }));
+    const log = await screen.findByRole("log", { name: "12/2・午餐的留言" });
+    fireEvent.click(within(log).getByRole("button", { name: "刪除" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "確認刪除" })).getByRole(
+        "button",
+        { name: "刪除" },
+      ),
+    );
+    await waitFor(() => expect(screen.queryByText("我的留言")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

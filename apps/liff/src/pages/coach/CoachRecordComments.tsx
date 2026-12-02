@@ -6,7 +6,7 @@ import {
   type RecordKind,
 } from "../../commentApi";
 import { RecordComments } from "../../components/RecordComments";
-import { handledBy, type ReportError } from "./report";
+import { handledBy, recoverUnlessUnlinked, type ReportError } from "./report";
 
 interface CoachRecordCommentsProps {
   studentId: string;
@@ -45,6 +45,7 @@ export function CoachRecordComments({
       send={(body) => addCoachRecordComment(studentId, kind, id, body)}
       remove={(commentId) => deleteCoachComment(studentId, commentId)}
       report={handledBy(report)}
+      recover={recoverUnlessUnlinked(studentId, "record")}
       label={`${title}的留言`}
       composerLabel={replyLabel}
       theirName={studentName}

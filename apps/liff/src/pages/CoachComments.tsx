@@ -15,7 +15,12 @@ import { CommentThread } from "../components/CommentThread";
 import { Icon } from "../components/Icon";
 import { UnreadCount } from "../components/UnreadCount";
 import { Skeleton } from "../components/Skeleton";
-import { STUDENT_EMPTY, fatalOnly, myRecordThread } from "./MyRecordComments";
+import {
+  STUDENT_EMPTY,
+  fatalOnly,
+  myRecordThread,
+  recoverNotes,
+} from "./MyRecordComments";
 import { isAuthExpired } from "./workout/fields";
 
 interface CoachCommentsProps {
@@ -76,6 +81,21 @@ function ThreadRow({
 }
 
 const resolved = (group: Group) => () => Promise.resolve(group.thread);
+
+/**
+ * The coach's notes fresh from the API, after a send found replying closed:
+ * the same coach's group, now read-only once they are no longer current.
+ */
+const reloadNotes = (group: Group) => async () => {
+  const { groups } = await getMyNotes();
+  const same = groups.filter((g) => g.coachName === group.coachName);
+  const found = same.find((g) => g.current) ?? same[0];
+  return found?.thread ?? { ...group.thread, canReply: false };
+};
+
+const NOTES_CLOSED = (
+  <p>已解除綁定，無法回覆。你仍然可以閱讀和刪除自己的留言。</p>
+);
 
 /**
  * The student's 「教練留言」 page: the current coach's notes, the comments on
@@ -194,9 +214,12 @@ export function CoachComments({ onFatal }: CoachCommentsProps) {
           <section className="card">
             <CommentThread
               load={resolved(current)}
+              reload={reloadNotes(current)}
               send={addMyNote}
               remove={deleteMyComment}
               report={report}
+              recover={recoverNotes}
+              closedReason={NOTES_CLOSED}
               collapse
               unread={inbox.notesUnread}
               label={`和${current.coachName}的整體備註`}
@@ -231,6 +254,7 @@ export function CoachComments({ onFatal }: CoachCommentsProps) {
                   send={addMyNote}
                   remove={deleteMyComment}
                   report={report}
+                  recover={recoverNotes}
                   collapse
                   label={`和${g.coachName}的整體備註`}
                   composerLabel={`寫給${g.coachName}`}

@@ -368,3 +368,88 @@ describe("CommentThread", () => {
     );
   });
 });
+
+describe("CommentThread recover", () => {
+  const failing = () =>
+    vi.fn(async (): Promise<never> => {
+      throw new Error("404");
+    });
+
+  it("shows a deleted record instead of the thread when a send finds it gone", async () => {
+    const recover = vi.fn(async () => "gone" as const);
+    const props = setup(undefined, { send: failing(), recover });
+    await screen.findByText("蛋白質夠了");
+    type("好");
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(await screen.findByText("這筆紀錄已刪除。")).toBeInTheDocument();
+    expect(recover).toHaveBeenCalledWith(expect.any(Error), "send");
+    expect(props.report).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows a deleted record when the load finds it gone", async () => {
+    const props = setup(undefined, {
+      load: failing(),
+      recover: vi.fn(async () => "gone" as const),
+    });
+    expect(await screen.findByText("這筆紀錄已刪除。")).toBeInTheDocument();
+    expect(props.report).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "重試" })).toBeNull();
+  });
+
+  it("loads the thread again on reload and shows why replying closed", async () => {
+    const load = vi
+      .fn<() => Promise<ThreadData>>()
+      .mockResolvedValueOnce({ comments: [MINE], canReply: true })
+      .mockResolvedValueOnce({ comments: [MINE], canReply: false });
+    const props = setup(undefined, {
+      load,
+      send: failing(),
+      recover: vi.fn(async () => "reload" as const),
+      closedReason: "分享已關閉，教練看不到新留言。",
+    });
+    await screen.findByText("蛋白質夠了");
+    type("好");
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(
+      await screen.findByText("分享已關閉，教練看不到新留言。"),
+    ).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(props.report).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops a comment that was already deleted and says so", async () => {
+    const props = setup(undefined, {
+      remove: failing(),
+      recover: vi.fn(async () => "removed" as const),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "刪除" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "確認刪除" })).getByRole(
+        "button",
+        { name: "刪除" },
+      ),
+    );
+    await waitFor(() => expect(screen.queryByText("蛋白質夠了")).toBeNull());
+    expect(screen.getByRole("status")).toHaveTextContent("已刪除");
+    expect(props.report).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("leaves the error to report when recover says so", async () => {
+    const props = setup(undefined, {
+      send: failing(),
+      recover: vi.fn(async () => "report" as const),
+    });
+    await screen.findByText("蛋白質夠了");
+    type("好");
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "沒有送出，請檢查網路後再試一次。留言內容還在。",
+    );
+    expect(props.report).toHaveBeenCalled();
+  });
+});

@@ -26,6 +26,7 @@ import {
 import {
   addCoachRecordComment,
   addStudentNote,
+  deleteCoachComment,
   getCoachRecordThread,
   getStudentNotes,
 } from "../../commentApi";
@@ -133,6 +134,7 @@ describe("StudentDetail", () => {
       addStudentNote,
       getCoachRecordThread,
       addCoachRecordComment,
+      deleteCoachComment,
       onBack,
       onGone,
       onUnshared,
@@ -568,6 +570,10 @@ describe("StudentDetail", () => {
     vi.mocked(addCoachRecordComment).mockRejectedValue(
       new ApiHttpError(404, "not_found"),
     );
+    // The link check agrees: the student is no longer linked.
+    vi.mocked(getStudentPrograms).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
     renderDetail();
     await openTab("飲食");
     fireEvent.click(await screen.findByRole("button", { name: "留言" }));
@@ -592,5 +598,91 @@ describe("StudentDetail", () => {
       await screen.findByRole("heading", { name: "學員尚未開啟分享" }),
     ).toBeInTheDocument();
     expect(onUnshared).toHaveBeenCalledWith("u1");
+  });
+  it("stays when a comment send finds the meal deleted but the link intact", async () => {
+    vi.mocked(addCoachRecordComment).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    vi.mocked(getStudentPrograms).mockResolvedValue({ programs: [] });
+    renderDetail();
+    await openTab("飲食");
+    fireEvent.click(await screen.findByRole("button", { name: "留言" }));
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: "回覆這一餐" }),
+      { target: { value: "很好" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(await screen.findByText("這筆紀錄已刪除。")).toBeInTheDocument();
+    expect(getStudentPrograms).toHaveBeenCalledWith("u1");
+    expect(onGone).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "回覆這一餐" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "飲食" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("stays when opening a deleted meal's thread with the link intact", async () => {
+    vi.mocked(getCoachRecordThread).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    vi.mocked(getStudentPrograms).mockResolvedValue({ programs: [] });
+    renderDetail();
+    await openTab("飲食");
+    fireEvent.click(await screen.findByRole("button", { name: "留言" }));
+    expect(await screen.findByText("這筆紀錄已刪除。")).toBeInTheDocument();
+    expect(onGone).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("goes back when opening a thread finds the student unlinked", async () => {
+    vi.mocked(getCoachRecordThread).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    vi.mocked(getStudentPrograms).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    renderDetail();
+    await openTab("飲食");
+    fireEvent.click(await screen.findByRole("button", { name: "留言" }));
+    await waitFor(() => expect(onGone).toHaveBeenCalledWith("u1"));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a note already deleted elsewhere without leaving the page", async () => {
+    vi.mocked(getStudentNotes).mockResolvedValue({
+      comments: [
+        {
+          id: "n1",
+          author: "coach",
+          coachName: "王教練",
+          body: "深蹲先固定 60 kg",
+          createdAt: "2026-12-01T03:00:00.000Z",
+          mine: true,
+        },
+      ],
+      canReply: true,
+    });
+    vi.mocked(deleteCoachComment).mockRejectedValue(
+      new ApiHttpError(404, "not_found"),
+    );
+    vi.mocked(getStudentPrograms).mockResolvedValue({ programs: [] });
+    renderDetail();
+    await openTab("備註");
+    fireEvent.click(await screen.findByRole("button", { name: "刪除" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "確認刪除" })).getByRole(
+        "button",
+        { name: "刪除" },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("深蹲先固定 60 kg")).toBeNull(),
+    );
+    expect(screen.getByText("已刪除")).toBeInTheDocument();
+    expect(onGone).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
