@@ -1,15 +1,15 @@
-import type { Meal } from "@gac/shared";
+import type { Meal, ThreadSummaries } from "@gac/shared";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { fakeApi } from "../workout/testHelpers";
 import { MealsCard, mealSummary } from "./MealsCard";
 import { meal } from "./testData";
 
-function api(targetKcal: number | null) {
+function api(targetKcal: number | null, comments: ThreadSummaries = {}) {
   const m = meal();
   fakeApi((call) =>
     call.path === "/meals"
-      ? { date: "2026-10-22", meals: [m], consumed: m.total }
+      ? { date: "2026-10-22", meals: [m], consumed: m.total, comments }
       : { profile: null, targets: targetKcal ? { kcal: targetKcal } : null },
   );
 }
@@ -46,7 +46,7 @@ describe("MealsCard", () => {
     const m = meal({ status: "draft" });
     fakeApi((call) =>
       call.path === "/meals"
-        ? { date: "2026-10-22", meals: [m], consumed: m.total }
+        ? { date: "2026-10-22", meals: [m], consumed: m.total, comments: {} }
         : { profile: null, targets: null },
     );
     render(<MealsCard onFatal={vi.fn()} />);
@@ -85,5 +85,20 @@ describe("MealsCard", () => {
     render(<MealsCard onFatal={vi.fn()} />);
     await screen.findByRole("link", { name: /午餐/ });
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("marks a meal with new coach comments with an icon and text", async () => {
+    api(2000, { m1: { count: 2, unread: 1 } });
+    render(<MealsCard onFatal={vi.fn()} />);
+    const lunch = await screen.findByRole("link", { name: /午餐/ });
+    const tag = within(lunch).getByText("新留言");
+    expect(tag.querySelector("svg")).toBeInTheDocument();
+  });
+
+  it("has no marker once the comments are read", async () => {
+    api(2000, { m1: { count: 2, unread: 0 } });
+    render(<MealsCard onFatal={vi.fn()} />);
+    const lunch = await screen.findByRole("link", { name: /午餐/ });
+    expect(within(lunch).queryByText("新留言")).toBeNull();
   });
 });

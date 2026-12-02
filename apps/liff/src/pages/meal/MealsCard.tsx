@@ -159,6 +159,12 @@ export function MealsCard({ onFatal }: MealsCardProps) {
               <span className="meal-type">{MEAL_TYPE_LABELS[type]}</span>
               <span className="row-name">{mealSummary(meal)}</span>
               <span className="meal-row-kcal">
+                {(day.comments[meal.id]?.unread ?? 0) > 0 && (
+                  <span className="comment-new-tag">
+                    <Icon name="chat" size={14} />
+                    新留言
+                  </span>
+                )}
                 {meal.status === "draft" && (
                   <span className="badge draft-badge">草稿</span>
                 )}

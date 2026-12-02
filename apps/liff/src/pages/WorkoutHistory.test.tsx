@@ -147,4 +147,78 @@ describe("WorkoutHistory", () => {
     render(<WorkoutHistory onFatal={onFatal} />);
     await waitFor(() => expect(onFatal).toHaveBeenCalled());
   });
+
+  describe("comments", () => {
+    it("shows the count and unread marker, and opens the thread", async () => {
+      pages = [
+        {
+          entries: [STRENGTH, CARDIO],
+          nextBefore: null,
+          comments: { w1: { count: 1, unread: 1 } },
+        },
+        {
+          comments: [
+            {
+              id: "c1",
+              author: "coach",
+              coachName: "王教練",
+              body: "這次深蹲很穩。",
+              createdAt: "2026-10-05T12:00:00.000Z",
+              mine: false,
+            },
+          ],
+          canReply: true,
+        } as unknown as WorkoutHistoryPage,
+      ];
+      render(<WorkoutHistory onFatal={vi.fn()} />);
+      const toggle = await screen.findByRole("button", {
+        name: "留言 1，1 則新留言",
+      });
+      expect(toggle.querySelector(".comment-dot")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      const log = await screen.findByRole("log", { name: "10/5・推日的留言" });
+      expect(log).toHaveTextContent("這次深蹲很穩。");
+      expect(paths[1]).toBe("/comments/sessions/w1");
+      expect(screen.getByLabelText("回覆這次訓練")).toBeInTheDocument();
+      await waitFor(() => expect(toggle).toHaveAccessibleName("留言 1"));
+    });
+
+    it("offers 留言 on a session without comments", async () => {
+      pages = [
+        { entries: [CARDIO], nextBefore: null, comments: {} },
+        { comments: [], canReply: true } as unknown as WorkoutHistoryPage,
+      ];
+      render(<WorkoutHistory onFatal={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: "留言" }));
+      expect(await screen.findByText("教練還沒有留言。")).toBeInTheDocument();
+      expect(paths[1]).toBe("/comments/sessions/w2");
+    });
+
+    it("keeps the summaries of earlier pages after load more", async () => {
+      pages = [
+        {
+          entries: [STRENGTH],
+          nextBefore: "2026-10-05T10:00:00.000Z",
+          comments: { w1: { count: 2, unread: 0 } },
+        },
+        {
+          entries: [CARDIO],
+          nextBefore: null,
+          comments: { w2: { count: 1, unread: 0 } },
+        },
+      ];
+      render(<WorkoutHistory onFatal={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: "載入更多" }));
+      expect(
+        await screen.findByRole("button", { name: "留言 1" }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: "留言 2" }),
+      ).toBeInTheDocument();
+    });
+  });
 });

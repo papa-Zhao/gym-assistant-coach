@@ -9,6 +9,7 @@ type Route =
   | "join"
   | "coach"
   | "bookings"
+  | "comments"
   | "apply"
   | "admin";
 
@@ -23,6 +24,7 @@ const ROUTES: readonly Route[] = [
   "join",
   "coach",
   "bookings",
+  "comments",
   "apply",
   "admin",
 ];

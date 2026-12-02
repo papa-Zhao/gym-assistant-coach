@@ -1253,5 +1253,21 @@ button.comment-delete { margin-top: var(--space-2); padding: 0 var(--space-3); f
 /* The coach's notes tab: the composer covers the tab bar, the page keeps room for it. */
 .bottom-bar.comment-bar { z-index: 3; flex-direction: column; gap: var(--space-2); }
 main.with-tab-bar:has([role="tabpanel"]:not([hidden]) .comment-bar) { padding-bottom: calc(${minTouchTarget}px * 2 + var(--space-8) + env(safe-area-inset-bottom)); }
+.comment-closed p { margin: 0; line-height: 1.6; }
+.comment-closed a { display: inline-flex; align-items: center; min-height: ${minTouchTarget}px; color: var(--color-primary); font-weight: 700; }
+/* Student side: the bookings entry, the 「教練留言」 page, meals. */
+.comment-count-badge { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 var(--space-1); box-sizing: border-box; border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); font-size: var(--font-size-caption); font-weight: 700; }
+.comments-entry { margin-bottom: var(--space-4); padding-top: 0; padding-bottom: 0; }
+.coach-comments .section-label { margin: var(--space-6) 0 var(--space-2); }
+.coach-comments h1 + .section-label { margin-top: 0; }
+.comment-rows > .muted { margin: var(--space-2) 0; }
+.comment-row + .comment-row { border-top: 1px solid var(--color-border); }
+.list .comment-row .row { border-bottom: 0; }
+.comment-row-name { display: flex; flex-direction: column; gap: 2px; }
+.comment-row-name .muted { font-size: var(--font-size-caption); }
+.comment-row-panel { padding: var(--space-2) 0 var(--space-4); }
+.comment-new-tag { display: inline-flex; align-items: center; gap: 2px; color: var(--color-primary); font-size: var(--font-size-caption); font-weight: 700; }
+.meal-comments { margin-top: var(--space-4); }
+.meal-comments h2 { margin: 0 0 var(--space-4); }
 `;
 }
