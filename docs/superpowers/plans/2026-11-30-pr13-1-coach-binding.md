@@ -394,6 +394,8 @@ update users set role = 'coach' where id in (…);
 
 ## 狀態
 
+- 已合併：[PR #37](https://github.com/papa-Zhao/gym-assistant-coach/pull/37)，merge commit `25559ef`（2026-11-30，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 - 已實作（2026-12-01），分支 `pr13-1-coach-binding`，已開 [PR #37](https://github.com/papa-Zhao/gym-assistant-coach/pull/37)。
   - [PR #36](https://github.com/papa-Zhao/gym-assistant-coach/pull/36) 也叫 13.1，也用 migration `0015`。使用者決定 #36 先合併，所以本分支 rebase 到 #36 之上，migration 改成 `0016_coach_booking`，snapshot 和 journal 也重新產生，`db:generate` 顯示沒有變更。每個 task 都經過 subagent 實作和獨立審查。
 - commit 依序如下：

@@ -415,6 +415,8 @@ git commit -m "feat(liff): schedule changes summary and 約課 entry in settings
 
 ## 狀態
 
+- 已合併：[PR #42](https://github.com/papa-Zhao/gym-assistant-coach/pull/42)，merge commit `d7e871b`（2026-12-01，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 - 已實作（2026-12-02），Task 1–5 全部完成並通過逐任務審查。分支 `pr13-5-notifications`，從 `pr13-4-coach-invites` 開出；#41 合併後需要 rebase 到 `main`。
 - 整個分支經過最終審查（opus），一輪修正後再審查通過。
 - 測試：bot 244、api 664、shared 103、liff 365 全數通過；typecheck、eslint、prettier、LIFF build 皆乾淨。

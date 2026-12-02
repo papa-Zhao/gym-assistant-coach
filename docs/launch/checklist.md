@@ -38,20 +38,24 @@
 
 ## 4. LINE 官方帳號
 
-- [ ] **【使用者】** 名稱、頭像（核准的 logo）、狀態消息設定好
+2026-12-02 使用者確認本節全部完成。
+
+- [x] **【使用者】** 名稱、頭像（核准的 logo）、狀態消息設定好
   - 怎麼確認：手機搜尋官方帳號，看到的名稱與頭像正確。
-- [ ] **【使用者】** Messaging API 的 webhook 已開啟並驗證成功
+- [x] **【使用者】** Messaging API 的 webhook 已開啟並驗證成功
   - 怎麼做：LINE Developers → Messaging API channel → **Webhook settings** → **Use webhook** 開啟，按 **Verify**。
   - 怎麼確認：Verify 顯示 Success。
-- [ ] **【使用者】** 自動回應訊息與加入好友的歡迎訊息關閉（由 bot 處理）、聊天模式是 bot
+- [x] **【使用者】** 自動回應訊息與加入好友的歡迎訊息關閉（由 bot 處理）、聊天模式是 bot
   - 怎麼做：LINE Official Account Manager → **設定 → 回應設定**：聊天關閉（Bot 模式）、自動回應訊息關閉、Webhook 開啟；**加入好友的歡迎訊息**關閉。
   - 怎麼確認：用新帳號加好友，只收到 bot 的同意卡片，沒有重複的系統訊息。
-- [ ] Rich Menu 已設定為預設
+- [x] Rich Menu 已設定為預設
   - 怎麼確認：用新帳號加好友後，聊天室下方有選單，每個按鈕都能用。
-- [ ] **【使用者】** **LINE Login channel 從「開發中」改成「已發布」**
+- [x] **【使用者】** **LINE Login channel 從「開發中」改成「已發布」**
   - 怎麼做：LINE Developers → LINE Login channel → 頂端狀態 **Developing → Publish**。
   - 怎麼確認：用**不是**該 channel 管理員或測試者的 LINE 帳號打開 LIFF，可以正常登入（開發中只有管理員與測試者能用）。
-- [ ] **【使用者】** 確認目前方案與本月訊息用量
+- [x] **【使用者】** LIFF app 的「加入好友選項」（bot link feature）設成 `Aggressive`（PR 17）
+  - 怎麼確認：沒加好友的帳號打開邀請連結，登入時會被詢問是否加官方帳號好友。
+- [x] **【使用者】** 確認目前方案與本月訊息用量
   - 怎麼做：LINE Official Account Manager → **用量**。
   - 怎麼確認：知道目前是輕用量（每月 200 則 push），以及用完後訓練完成通知會停（`docs/launch/cost-estimate.md` 的「LINE push」）。是否升級中用量（2026-11-01 起 NT$1,000／月）已經決定。
 

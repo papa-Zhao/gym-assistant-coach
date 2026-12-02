@@ -221,6 +221,8 @@
 
 ## 狀態
 
+- 已合併：[PR #49](https://github.com/papa-Zhao/gym-assistant-coach/pull/49)，merge commit `94682f7`（2026-12-01，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 實作完成（分支 `pr16-2-coach-view`，從 `origin/main` f2640f4 開出），全部 lint／typecheck／test／build 通過，已在瀏覽器手機尺寸預覽五個畫面。尚未開 PR、尚未部署。
 
 ## 交接備註

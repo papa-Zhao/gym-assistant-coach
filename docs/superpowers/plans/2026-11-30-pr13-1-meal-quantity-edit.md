@@ -238,6 +238,8 @@ describe("perUnit / totalFor", () => {
 
 ## 狀態
 
+- 已合併：[PR #36](https://github.com/papa-Zhao/gym-assistant-coach/pull/36)，merge commit `c7e3b5e`（2026-11-30，GitHub 時間 UTC）。以下是合併前的紀錄。
+
 - 已開 [PR #36](https://github.com/papa-Zhao/gym-assistant-coach/pull/36)（分支 `pr13-1-meal-quantity`，2026-11-30），尚未合併。
 - 測試：shared 80、api 508、liff 279、bot 233，全部通過；typecheck、eslint、prettier 乾淨；`db:generate` 無 schema 變更。
 - 已驗證：遷移回填（PGlite 舊資料，總量不變）、舊 api 插入形狀（只有 grams）仍可寫入、390 px 淺色／深色瀏覽器檢查。
