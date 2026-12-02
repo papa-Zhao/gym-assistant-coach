@@ -21,3 +21,4 @@ export * from "./export";
 export * from "./availability";
 export * from "./bookings";
 export * from "./coachApplication";
+export * from "./comments";
