@@ -254,7 +254,19 @@ function Home({ data, onData, onStarted, onFatal }: HomeProps) {
                   >
                     <span className="row-name">
                       <strong>{t.name}</strong>
-                      <span className="muted">{t.items.length} 個動作</span>
+                      {t.assignedBy === null ? (
+                        <span className="muted">{t.items.length} 個動作</span>
+                      ) : (
+                        <span className="template-meta">
+                          <span className="assigned-tag">
+                            <Icon name="user" size={14} />
+                            教練指派
+                          </span>
+                          <span className="muted">
+                            {t.assignedBy}・{t.items.length} 個動作
+                          </span>
+                        </span>
+                      )}
                     </span>
                     <span className="template-go">
                       開始
