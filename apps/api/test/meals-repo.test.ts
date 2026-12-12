@@ -15,6 +15,7 @@ import {
   searchFoods,
   updateMeal,
 } from "../src/meals/repo";
+import { exportUserData } from "../src/users/export";
 import { syncUser } from "../src/users/repo";
 import { createTestDb } from "./db";
 
@@ -105,34 +106,102 @@ describe("meals repo", () => {
   });
 
   describe("searchFoods", () => {
+    it("scopes name and alias searches and meal references to public or owned foods", async () => {
+      const { db, userId, otherId, chicken } = await setup();
+      await db
+        .update(foods)
+        .set({ ownerUserId: otherId, aliases: "secret-alias" })
+        .where(eq(foods.id, chicken.id));
+      for (const q of [chicken.name, "secret-alias"]) {
+        expect(await searchFoods(db, userId, q)).toEqual([]);
+        expect(await searchFoods(db, otherId, q)).toMatchObject([
+          { id: chicken.id },
+        ]);
+      }
+      const input = {
+        eatenOn: "2026-10-22",
+        mealType: "lunch" as const,
+        items: [foodItem(chicken, 100)],
+      };
+      await expect(
+        createMeal(db, userId, input, "manual", NOW),
+      ).rejects.toMatchObject({ code: "unknown_food" });
+      const meal = await createMeal(db, otherId, input, "manual", NOW);
+      expect(meal.items[0]?.foodId).toBe(chicken.id);
+      const unlinked = foodItem(chicken, 100);
+      delete unlinked.foodId;
+      const own = await createMeal(
+        db,
+        userId,
+        { ...input, items: [unlinked] },
+        "manual",
+        NOW,
+      );
+      await expect(
+        updateMeal(db, userId, own.id, input, NOW),
+      ).rejects.toMatchObject({ code: "unknown_food" });
+    });
+
+    it("removes a historical foreign reference on edit and hides its food name from export", async () => {
+      const { db, userId, otherId, chicken } = await setup();
+      const meal = await createMeal(
+        db,
+        userId,
+        {
+          eatenOn: "2026-10-22",
+          mealType: "lunch",
+          items: [foodItem(chicken, 100)],
+        },
+        "manual",
+        NOW,
+      );
+      await db
+        .update(foods)
+        .set({ ownerUserId: otherId, name: "private label" })
+        .where(eq(foods.id, chicken.id));
+      const data = await exportUserData(db, userId, NOW);
+      expect(data.meals).toMatchObject([{ items: [{ food: null }] }]);
+      const updated = await updateMeal(
+        db,
+        userId,
+        meal.id,
+        { mealType: "lunch", items: [same(meal.items[0]!)] },
+        NOW,
+      );
+      expect(updated?.items[0]).toMatchObject({
+        foodId: null,
+        name: chicken.name,
+      });
+    });
+
     it("finds foods by alias", async () => {
-      const { db } = await setup();
-      const r = await searchFoods(db, "高麗菜");
+      const { db, userId } = await setup();
+      const r = await searchFoods(db, userId, "高麗菜");
       expect(r.length).toBeGreaterThan(0);
       expect(r.some((f) => f.aliases?.includes("高麗菜"))).toBe(true);
     });
 
     it("ranks exact name first", async () => {
-      const { db } = await setup();
-      const r = await searchFoods(db, "白飯");
+      const { db, userId } = await setup();
+      const r = await searchFoods(db, userId, "白飯");
       expect(must(r[0]).name).toBe("白飯");
     });
 
     it("treats % as a literal", async () => {
-      const { db } = await setup();
+      const { db, userId } = await setup();
       // The seed has a few real "100%" names; every hit must contain it literally.
-      for (const f of await searchFoods(db, "100%")) {
+      for (const f of await searchFoods(db, userId, "100%")) {
         expect(`${f.name}${f.aliases ?? ""}`).toContain("100%");
       }
       // As a wildcard "1%0" would match anything like "100".
-      expect(await searchFoods(db, "1%0")).toEqual([]);
-      expect(await searchFoods(db, "白_飯")).toEqual([]);
+      expect(await searchFoods(db, userId, "1%0")).toEqual([]);
+      expect(await searchFoods(db, userId, "白_飯")).toEqual([]);
     });
 
     it("honours limit and blank query", async () => {
-      const { db } = await setup();
-      expect((await searchFoods(db, "飯", 3)).length).toBe(3);
-      expect(await searchFoods(db, "  ")).toEqual([]);
+      const { db, userId } = await setup();
+      expect((await searchFoods(db, userId, "飯", 3)).length).toBe(3);
+      expect(await searchFoods(db, userId, "  ")).toEqual([]);
     });
   });
 

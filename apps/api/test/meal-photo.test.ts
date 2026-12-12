@@ -84,6 +84,7 @@ describe("logMealFromPhoto", () => {
       logMealFromPhoto(
         {
           db: t.db,
+          sessionSecret: new Uint8Array(32),
           parser,
           photos: photos.store,
           now: () => clock,

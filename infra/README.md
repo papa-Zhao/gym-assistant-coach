@@ -152,7 +152,7 @@ push 到 `main` 且 CI 成功後，Deploy workflow 會自動執行：備份 Neon
 
 ### 每日排程（PR 10.1）
 
-Cloud Scheduler 的 `daily` 工作每天台北時間 04:00 以 `scheduler-invoker` 服務帳號簽 OIDC token（audience `gac-api-internal`）呼叫 api 的 `POST /jobs/daily`：刪除已申請刪除滿 6 天的帳號（含照片物件，每次最多 100 個），並清理超過 90 天的 AI 對話與課表。api 只接受 `SCHEDULER_SA_EMAIL` 這個帳號的 token。失敗會重試 1 次。
+Cloud Scheduler 的 `daily` 工作每天台北時間 04:00 以 `scheduler-invoker` 服務帳號簽 OIDC token（audience `gac-api-internal`）呼叫 api 的 `POST /jobs/daily`：刪除已申請刪除滿 6 天的帳號（含照片物件，每批 100 個，於執行時間內連續處理），並清理超過 90 天的 AI 對話與課表。api 只接受 `SCHEDULER_SA_EMAIL` 這個帳號的 token。失敗會重試 1 次。
 
 部署順序：
 
@@ -169,9 +169,13 @@ gcloud scheduler jobs run daily --location=asia-southeast1
 
 到 Cloud Logging 搜尋 `daily_job`，會看到刪除的帳號數與耗時。
 
+另有 `purge` 排程每 15 分鐘呼叫 `POST /jobs/purge`。個別失敗會在 15、30、60、120 分鐘後重試，最長間隔為 120 分鐘。最早待清除帳號超過第 6 天達 12 小時時，Cloud Monitoring 寄出通知；Cloud Logging 的 `purge_overdue` 事件記錄等待秒數。
+
 ## 9. 回滾：migration 出錯時
 
-每次 migration 前會建立 Neon branch `pre-migrate-<sha>`，只保留最新 3 個。
+每次 migration 前會建立 Neon branch `pre-migrate-<sha>`，最多保留最新 3 個。
+
+GitHub Actions 的 **Expire migration backups** 每小時第 17 分獨立清理。備份建立時讀取正式資料庫內最早的帳號刪除時間，以該時間或建立時刻中較早者起算，將第 7 天前 4 小時設為 Neon 原生分支到期時間（expires_at）。已到期的資料會阻擋建立新備份，須先清理逾期帳號。未標注期限的舊版 `pre-migrate-` 分支會在首次清理時刪除。若專案已啟用 Neon Branch Recovery，請將實際復原時數設為 GitHub Actions 變數 `NEON_BRANCH_RECOVERY_HOURS`；建立備份時會扣除此時數。未啟用時預設為 0。清理工作會檢查已刪除分支的 recoverable_until，超過期限即報錯。修正後手動重跑 **Expire migration backups**。
 
 1. 決定還原時間點：取 GitHub Actions 該次 Deploy 的 migrate job 開始時間，或 `pre-migrate-<sha>` branch 在 Neon **Branches** 頁顯示的建立時間，並取稍早於此的時間。
 2. 在 Neon console 選取預設分支（`main` 或 `production`），進入 **Postgres database** > **Backup & Restore** > **Restore from history**。

@@ -1,3 +1,4 @@
+import { shareWithCurrentCoach, displayedBinding } from "./coach-binding";
 import type {
   Comment,
   CommentTarget,
@@ -9,7 +10,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { issueSession } from "../src/auth/session";
-import { setDataShare } from "../src/coach/data-share-repo";
+
 import {
   getOrCreateCoachSettings,
   joinCoach,
@@ -114,7 +115,7 @@ describe("comment routes", () => {
     expect(result).toBe("linked");
   }
   const share = (on: boolean, student = S) =>
-    setDataShare(t.db, student, on, NOW);
+    shareWithCurrentCoach(t.db, student, on, NOW);
 
   async function meal(user = S, type: "lunch" | "dinner" = "lunch") {
     const [m] = await t.db
@@ -138,7 +139,13 @@ describe("comment routes", () => {
   }
 
   async function seed(v: Viewer, target: CommentTarget, body = "hi") {
-    const c = await addComment(t.db, v, target, body);
+    const c = await addComment(
+      t.db,
+      v,
+      target,
+      body,
+      await displayedBinding(t.db, v.studentUserId),
+    );
     if (typeof c === "string") throw new Error(c);
     return c;
   }
@@ -149,7 +156,7 @@ describe("comment routes", () => {
   });
   const asStudent = (s = S): Viewer => ({ role: "student", studentUserId: s });
 
-  const call = (
+  const call = async (
     method: "GET" | "POST" | "DELETE",
     url: string,
     headers: Record<string, string>,
@@ -159,7 +166,16 @@ describe("comment routes", () => {
       method,
       url,
       headers,
-      ...(payload === undefined ? {} : { payload: payload as object }),
+      ...(payload === undefined
+        ? {}
+        : {
+            payload: {
+              ...(method === "POST" && url.startsWith("/comments/")
+                ? { binding: await displayedBinding(t.db, S) }
+                : {}),
+              ...(payload as object),
+            },
+          }),
     });
 
   const coachBase = (s = S) => `/coach/students/${s}`;
@@ -217,6 +233,61 @@ describe("comment routes", () => {
     const recordComment = (await seed(asCoach(), { kind: "meal", id: m })).id;
     return { meal: m, notesComment, recordComment };
   }
+
+  it("binds notes and consent to the displayed coach and link generation", async () => {
+    await link();
+    const old = (await call("GET", "/comments/notes", studentH)).json()
+      .groups[0].thread.binding;
+    expect(old).toMatchObject({
+      coachUserId: C,
+      bindingVersion: expect.any(String),
+    });
+    for (const coach of [C2, C]) {
+      await link(coach, true);
+      const note = await call("POST", "/comments/notes", studentH, {
+        body: "private",
+        binding: old,
+      });
+      expect(note.statusCode).toBe(403);
+      const grant = await app.inject({
+        method: "PUT",
+        url: "/my-coach/data-share",
+        headers: studentH,
+        payload: { granted: true, binding: old },
+      });
+      expect(grant.statusCode).toBe(404);
+    }
+    expect(await t.db.select().from(coachComments)).toHaveLength(0);
+    expect(await t.db.select().from(dataShareEvents)).toHaveLength(0);
+  });
+
+  it("rejects a record reply from the previous grant even if the new coach also has a grant", async () => {
+    const ctx = await setup();
+    const url = `/comments/meals/${ctx.meal}`;
+    const { binding } = (
+      await call("GET", url, studentH)
+    ).json<CommentThread>();
+    await link(C2, true);
+    await share(true);
+    const denied = await call("POST", url, studentH, {
+      body: "private reply",
+      binding,
+    });
+    expect(denied.statusCode).toBe(403);
+    const unbound = await app.inject({
+      method: "POST",
+      url,
+      headers: studentH,
+      payload: { body: "private reply" },
+    });
+    expect(unbound.statusCode).toBe(400);
+    expect(
+      await t.db
+        .select()
+        .from(coachComments)
+        .where(eq(coachComments.body, "private reply")),
+    ).toHaveLength(0);
+  });
 
   it("rejects a student calling the coach routes", async () => {
     const ctx = await setup();

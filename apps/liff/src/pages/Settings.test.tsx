@@ -123,7 +123,10 @@ describe("Settings", () => {
 
   it("shows the coach card between 我的資料 and 更多", async () => {
     vi.mocked(getDataShare).mockResolvedValue({
-      coach: { name: "王教練" },
+      coach: {
+        name: "王教練",
+        binding: { coachUserId: "coach", bindingVersion: "version" },
+      },
       granted: false,
       grantedAt: null,
     });

@@ -1,11 +1,8 @@
+import { shareWithCurrentCoach } from "./coach-binding";
 import { CONSENT_VERSION } from "@gac/shared";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  getDataShare,
-  hasActiveGrant,
-  setDataShare,
-} from "../src/coach/data-share-repo";
+import { getDataShare, hasActiveGrant } from "../src/coach/data-share-repo";
 import {
   getOrCreateCoachSettings,
   joinCoach,
@@ -61,7 +58,7 @@ describe("data share repo", () => {
   it("defaults to not granted", async () => {
     await link(C);
     expect(await getDataShare(t.db, S)).toEqual({
-      coach: { name: "Coach" },
+      coach: { name: "Coach", binding: expect.any(Object) },
       granted: false,
       grantedAt: null,
     });
@@ -73,20 +70,20 @@ describe("data share repo", () => {
       granted: false,
       grantedAt: null,
     });
-    expect(await setDataShare(t.db, S, true, NOW)).toBeNull();
+    expect(await shareWithCurrentCoach(t.db, S, true, NOW)).toBeNull();
     expect(await events()).toEqual([]);
   });
 
   it("grant then revoke writes two events", async () => {
     await link(C);
-    expect(await setDataShare(t.db, S, true, NOW)).toEqual({
-      coach: { name: "Coach" },
+    expect(await shareWithCurrentCoach(t.db, S, true, NOW)).toEqual({
+      coach: { name: "Coach", binding: expect.any(Object) },
       granted: true,
       grantedAt: NOW.toISOString(),
     });
     expect(await hasActiveGrant(t.db, C, S)).toBe(true);
-    expect(await setDataShare(t.db, S, false, LATER)).toEqual({
-      coach: { name: "Coach" },
+    expect(await shareWithCurrentCoach(t.db, S, false, LATER)).toEqual({
+      coach: { name: "Coach", binding: expect.any(Object) },
       granted: false,
       grantedAt: null,
     });
@@ -106,24 +103,24 @@ describe("data share repo", () => {
 
   it("granting twice is a no-op", async () => {
     await link(C);
-    await setDataShare(t.db, S, true, NOW);
-    const again = await setDataShare(t.db, S, true, LATER);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
+    const again = await shareWithCurrentCoach(t.db, S, true, LATER);
     expect(again?.grantedAt).toBe(NOW.toISOString());
     expect(await events()).toHaveLength(1);
   });
 
   it("grant after revoke is active again", async () => {
     await link(C);
-    await setDataShare(t.db, S, true, NOW);
-    await setDataShare(t.db, S, false, LATER);
-    const again = await setDataShare(t.db, S, true, LATEST);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, false, LATER);
+    const again = await shareWithCurrentCoach(t.db, S, true, LATEST);
     expect(again?.grantedAt).toBe(LATEST.toISOString());
     expect(await hasActiveGrant(t.db, C, S)).toBe(true);
   });
 
   it("coach removing the student revokes", async () => {
     await link(C);
-    await setDataShare(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
     await unlinkStudent(t.db, C, S, LATER);
     expect(await hasActiveGrant(t.db, C, S)).toBe(false);
     expect((await events()).at(-1)?.event).toBe("revoked");
@@ -133,14 +130,14 @@ describe("data share repo", () => {
 
   it("switching coach revokes the old one", async () => {
     await link(C);
-    await setDataShare(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
     await link(C2, S, true, LATER);
     expect(await hasActiveGrant(t.db, C, S)).toBe(false);
     expect(
       (await events()).filter((e) => e.coachUserId === C).at(-1)?.event,
     ).toBe("revoked");
     expect(await getDataShare(t.db, S)).toEqual({
-      coach: { name: "Coach Two" },
+      coach: { name: "Coach Two", binding: expect.any(Object) },
       granted: false,
       grantedAt: null,
     });
@@ -148,7 +145,7 @@ describe("data share repo", () => {
 
   it("relinking the same coach starts unshared", async () => {
     await link(C);
-    await setDataShare(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
     await unlinkStudent(t.db, C, S, LATER);
     await link(C);
     expect((await getDataShare(t.db, S)).granted).toBe(false);
@@ -164,8 +161,8 @@ describe("data share repo", () => {
     // A throwaway student: deletion rewrites the LINE id for good.
     const gone = (await syncUser(t.db, "UGone", "Gone")).userId;
     await link(C, gone);
-    await setDataShare(t.db, gone, true, NOW);
-    await requestAccountDeletion(t.db, gone, LATER);
+    await shareWithCurrentCoach(t.db, gone, true, NOW);
+    await requestAccountDeletion(t.db, gone, LATER, new Uint8Array(32));
     expect(await hasActiveGrant(t.db, C, gone)).toBe(false);
     expect((await events()).at(-1)?.event).toBe("revoked");
   });
@@ -175,8 +172,8 @@ describe("data share repo", () => {
     const gone = (await syncUser(t.db, "UGoneCoach", "Gone Coach")).userId;
     await t.db.update(users).set({ role: "coach" }).where(eq(users.id, gone));
     await link(gone);
-    await setDataShare(t.db, S, true, NOW);
-    await requestAccountDeletion(t.db, gone, LATER);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
+    await requestAccountDeletion(t.db, gone, LATER, new Uint8Array(32));
     expect(await hasActiveGrant(t.db, gone, S)).toBe(false);
     expect((await events()).at(-1)).toMatchObject({
       event: "revoked",

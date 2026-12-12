@@ -39,6 +39,7 @@ const comment = (over: Partial<Comment>): Comment => ({
   ...over,
 });
 
+const binding = { coachUserId: "coach", bindingVersion: "revision" };
 const INBOX: StudentCommentsInbox = {
   unread: 2,
   notesUnread: 1,
@@ -83,7 +84,7 @@ describe("CoachComments", () => {
         {
           coachName: "王教練",
           current: true,
-          thread: { comments: [comment({})], canReply: true },
+          thread: { comments: [comment({})], canReply: true, binding },
         },
         {
           coachName: "李教練",
@@ -140,7 +141,9 @@ describe("CoachComments", () => {
       target: { value: "好的" },
     });
     fireEvent.click(screen.getByRole("button", { name: "送出" }));
-    await waitFor(() => expect(addMyNote).toHaveBeenCalledWith("好的"));
+    await waitFor(() =>
+      expect(addMyNote).toHaveBeenCalledWith("好的", binding),
+    );
     expect(await within(log).findByText("好的")).toBeVisible();
   });
 
@@ -228,7 +231,7 @@ describe("CoachComments", () => {
       canReply: false,
     });
     vi.mocked(getDataShare).mockResolvedValue({
-      coach: { name: "王教練" },
+      coach: { name: "王教練", binding },
       granted: false,
       grantedAt: null,
     });
@@ -312,7 +315,7 @@ describe("CoachComments", () => {
       .mockResolvedValueOnce({ comments: [comment({})], canReply: true })
       .mockResolvedValueOnce({ comments: [comment({})], canReply: false });
     vi.mocked(getDataShare).mockResolvedValue({
-      coach: { name: "王教練" },
+      coach: { name: "王教練", binding },
       granted: false,
       grantedAt: null,
     });

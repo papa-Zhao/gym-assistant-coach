@@ -448,7 +448,9 @@ describe("booking notifications", () => {
     expect(calls).toHaveLength(1);
     calls = [];
     expect((await p.delAs("s")).statusCode).toBe(401);
-    expect(await requestAccountDeletion(db, p.s, NOW)).toEqual([]);
+    expect(
+      await requestAccountDeletion(db, p.s, NOW, new Uint8Array(32)),
+    ).toEqual([]);
     expect(calls).toEqual([]);
   });
 

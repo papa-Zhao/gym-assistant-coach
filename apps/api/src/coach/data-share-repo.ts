@@ -1,4 +1,8 @@
-import { CONSENT_VERSION, type DataShareStatus } from "@gac/shared";
+import {
+  CONSENT_VERSION,
+  type CoachBinding,
+  type DataShareStatus,
+} from "@gac/shared";
 import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { coachStudents, dataShareEvents, users } from "../db/schema";
 import type { Db } from "../users/repo";
@@ -22,6 +26,7 @@ async function findLink(db: Db | Tx, studentUserId: string) {
     .select({
       coachUserId: coachStudents.coachUserId,
       coachName: users.displayName,
+      bindingVersion: coachStudents.bindingVersion,
       grantedAt: coachStudents.dataShareGrantedAt,
       revokedAt: coachStudents.dataShareRevokedAt,
     })
@@ -52,6 +57,7 @@ async function lockLink(tx: Tx, coachUserId: string, studentUserId: string) {
     .for("key share");
   const [link] = await tx
     .select({
+      bindingVersion: coachStudents.bindingVersion,
       grantedAt: coachStudents.dataShareGrantedAt,
       revokedAt: coachStudents.dataShareRevokedAt,
     })
@@ -92,7 +98,13 @@ export async function getDataShare(
   if (!link) return { coach: null, granted: false, grantedAt: null };
   const grantedAt = link.revokedAt ? null : link.grantedAt;
   return {
-    coach: { name: link.coachName ?? FALLBACK_NAME },
+    coach: {
+      name: link.coachName ?? FALLBACK_NAME,
+      binding: {
+        coachUserId: link.coachUserId,
+        bindingVersion: link.bindingVersion,
+      },
+    },
     granted: grantedAt !== null,
     grantedAt: grantedAt?.toISOString() ?? null,
   };
@@ -104,14 +116,13 @@ export async function setDataShare(
   studentUserId: string,
   granted: boolean,
   now: Date,
+  binding: CoachBinding,
 ): Promise<DataShareStatus | null> {
   return db.transaction(async (tx) => {
-    const found = await findLink(tx, studentUserId);
-    if (!found) return null;
-    const { coachUserId } = found;
+    const { coachUserId } = binding;
     // Re-read under lock: a double tap or an unlink may have got there first.
     const link = await lockLink(tx, coachUserId, studentUserId);
-    if (!link) return null;
+    if (!link || link.bindingVersion !== binding.bindingVersion) return null;
     const active = link.grantedAt !== null && link.revokedAt === null;
     if (!granted) {
       await revokeInTx(tx, coachUserId, studentUserId, now);

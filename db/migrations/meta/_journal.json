@@ -162,6 +162,41 @@
       "when": 1796194475519,
       "tag": "0022_coach_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796194475520,
+      "tag": "0023_coach_binding_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796194475521,
+      "tag": "0024_ai_quota_daily",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796194475522,
+      "tag": "0025_purge_retry",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796194475523,
+      "tag": "0026_webhook_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796194475524,
+      "tag": "0027_clear_foreign_food_refs",
+      "breakpoints": true
     }
   ]
 }

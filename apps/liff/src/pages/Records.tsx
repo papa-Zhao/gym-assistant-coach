@@ -8,6 +8,7 @@ import { apiFetch } from "../api";
 import {
   formatChange,
   seriesFor,
+  shortDate,
   trendOf,
   type SeriesPoint,
 } from "../bodyMetricsView";
@@ -55,8 +56,54 @@ export function Records({ onFatal }: RecordsProps) {
   return (
     <main className="records">
       <h1>我的紀錄</h1>
+      <section className="card records-training">
+        <div className="card-head">
+          <span className="card-icon">
+            <Icon name="dumbbell" />
+          </span>
+          <h2>本週訓練</h2>
+          {week?.from && week.to && (
+            <span className="week-range num">
+              {shortDate(week.from)} – {shortDate(week.to)}
+            </span>
+          )}
+        </div>
+        {week ? (
+          <div className="stat-pair">
+            <p className="stat">
+              <span className="sr-only">本週訓練 {week.sessions} 次</span>
+              <span className="stat-label" aria-hidden="true">
+                訓練次數
+              </span>
+              <span className="stat-value num" aria-hidden="true">
+                {week.sessions}
+                <small>次</small>
+              </span>
+            </p>
+            <p className="stat">
+              <span className="stat-label">有氧時間</span>
+              <span className="stat-value num">
+                {week.cardioMinutes}
+                <small>分鐘</small>
+              </span>
+            </p>
+          </div>
+        ) : (
+          <Skeleton layout="value" />
+        )}
+        <div className="card-links">
+          <a className="pill-link primary" href="/workout">
+            <Icon name="plus" size={18} />
+            記訓練
+          </a>
+          <a className="pill-link" href="/records/workouts">
+            看紀錄
+            <Icon name="chevronRight" size={18} />
+          </a>
+        </div>
+      </section>
       <MealsCard onFatal={onFatal} />
-      <a className="card link" href="/records/body">
+      <a className="card link records-body" href="/records/body">
         <div className="card-head">
           <span className="card-icon">
             <Icon name="scale" />
@@ -69,6 +116,9 @@ export function Records({ onFatal }: RecordsProps) {
         ) : latest ? (
           <div className="weight-row">
             <div>
+              <p className="weight-date">
+                最近量測 · <time dateTime={latest.date}>{latest.date}</time>
+              </p>
               <p className="weight-value">
                 <span className="metric-value num">{latest.value}</span>
                 <span className="metric-unit">{unit}</span>
@@ -91,47 +141,6 @@ export function Records({ onFatal }: RecordsProps) {
           <p className="muted">還沒有紀錄</p>
         )}
       </a>
-      <section className="card">
-        <div className="card-head">
-          <span className="card-icon">
-            <Icon name="dumbbell" />
-          </span>
-          <h2>訓練</h2>
-        </div>
-        {week ? (
-          <div className="stat-pair">
-            <p className="stat">
-              <span className="sr-only">本週訓練 {week.sessions} 次</span>
-              <span className="stat-label" aria-hidden="true">
-                本週訓練
-              </span>
-              <span className="stat-value num" aria-hidden="true">
-                {week.sessions}
-                <small>次</small>
-              </span>
-            </p>
-            <p className="stat">
-              <span className="stat-label">本週有氧</span>
-              <span className="stat-value num">
-                {week.cardioMinutes}
-                <small>分鐘</small>
-              </span>
-            </p>
-          </div>
-        ) : (
-          <Skeleton layout="value" />
-        )}
-        <div className="card-links">
-          <a className="pill-link primary" href="/workout">
-            <Icon name="plus" size={18} />
-            記訓練
-          </a>
-          <a className="pill-link" href="/records/workouts">
-            看紀錄
-            <Icon name="chevronRight" size={18} />
-          </a>
-        </div>
-      </section>
     </main>
   );
 }

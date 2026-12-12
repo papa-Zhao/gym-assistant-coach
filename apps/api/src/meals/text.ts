@@ -7,6 +7,7 @@ import {
 } from "@gac/shared";
 import type { MealParser, ParseResult, ParsedItem } from "../ai/meal-parser";
 import { withAiUse } from "../ai/usage";
+import type { Claim, Commit } from "../internal/webhook-events";
 import type { Db } from "../users/repo";
 import { createDraftMeal, type DraftItem } from "./repo";
 
@@ -73,35 +74,50 @@ export function sanitizeItems(items: ParsedItem[]): DraftItem[] {
  * sanitize, create the draft. A parser outage gives the use back.
  */
 export async function runAiMeal(
-  deps: { db: Db },
+  deps: {
+    db: Db;
+    sessionSecret: Uint8Array;
+    commit?: Commit | undefined;
+    claim?: Claim | undefined;
+  },
   userId: string,
   kind: "text" | "photo",
   now: Date,
   mealType: MealType,
   parse: () => Promise<ParseResult>,
 ): Promise<AiMealOutcome> {
-  const { db } = deps;
+  const commit: Commit = deps.commit ?? ((write) => write(deps.db));
   const day = taipeiDate(now);
-  const used = await withAiUse(db, userId, kind, now, parse);
-  if (used.kind !== "done") return used;
+  await deps.claim?.();
+  // The AI call runs on the plain pool; only the final write joins the claim.
+  const used = await withAiUse(deps, userId, kind, now, parse);
+  if (used.kind !== "done") {
+    const outcome: AiMealOutcome = { kind: used.kind };
+    return commit(async () => outcome);
+  }
   const result = used.result;
 
-  if (result.kind === "refused") return { kind: "refused" };
-  if (result.kind === "not_food") return { kind: "not_food" };
+  if (result.kind === "refused")
+    return commit(async () => ({ kind: "refused" }));
+  if (result.kind === "not_food")
+    return commit(async () => ({ kind: "not_food" }));
   const items = sanitizeItems(result.items);
-  if (items.length === 0) return { kind: "not_food" };
-  const meal = await createDraftMeal(
-    db,
-    userId,
-    { eatenOn: day, mealType, items },
-    kind,
-    now,
+  if (items.length === 0) return commit(async () => ({ kind: "not_food" }));
+  const meal = await commit((tx) =>
+    createDraftMeal(tx, userId, { eatenOn: day, mealType, items }, kind, now),
   );
   return { kind: "draft", meal };
 }
 
 export function logMealFromText(
-  deps: { db: Db; parser: MealParser; now: () => Date },
+  deps: {
+    db: Db;
+    commit?: Commit | undefined;
+    claim?: Claim | undefined;
+    sessionSecret: Uint8Array;
+    parser: MealParser;
+    now: () => Date;
+  },
   userId: string,
   mealType: MealType,
   text: string,

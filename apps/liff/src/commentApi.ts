@@ -1,4 +1,5 @@
 import type {
+  CoachBinding,
   Comment,
   CommentThread,
   StudentCommentsInbox,
@@ -11,8 +12,11 @@ export type RecordKind = "meal" | "session";
 
 const segment = (kind: RecordKind) => (kind === "meal" ? "meals" : "sessions");
 
-const post = (path: string, body: string) =>
-  apiFetch<Comment>(path, { method: "POST", body: JSON.stringify({ body }) });
+const post = (path: string, body: string, binding?: CoachBinding) =>
+  apiFetch<Comment>(path, {
+    method: "POST",
+    body: JSON.stringify({ body, binding }),
+  });
 
 // Coach side. 404 `not_found` when the student is no longer linked; a record
 // thread also answers 403 `not_allowed` when the student stopped sharing.
@@ -62,7 +66,8 @@ export const getCommentsInbox = () =>
 export const getMyNotes = () =>
   apiFetch<StudentNotesResponse>("/comments/notes");
 
-export const addMyNote = (body: string) => post("/comments/notes", body);
+export const addMyNote = (body: string, binding?: CoachBinding) =>
+  post("/comments/notes", body, binding);
 
 const myRecordPath = (kind: RecordKind, id: string) =>
   `/comments/${segment(kind)}/${encodeURIComponent(id)}`;
@@ -75,7 +80,8 @@ export const addMyRecordComment = (
   kind: RecordKind,
   id: string,
   body: string,
-) => post(myRecordPath(kind, id), body);
+  binding?: CoachBinding,
+) => post(myRecordPath(kind, id), body, binding);
 
 /** Deletes one of the student's own comments; needs no link. */
 export const deleteMyComment = (commentId: string) =>

@@ -16,7 +16,7 @@ import { AiUnavailable } from "../src/ai/structured-call";
 import { buildApp } from "../src/app.js";
 import { issueSession } from "../src/auth/session";
 import type { AppDeps } from "../src/deps.js";
-import { aiUsageDaily } from "../src/db/schema";
+import { aiQuotaDaily, aiUsageDaily } from "../src/db/schema";
 import { syncUser, type Db } from "../src/users/repo";
 import { identifyEquipment, shapeGuess } from "../src/workouts/identify";
 import { bySlugOrder, resetBuiltinLibraryCache } from "../src/workouts/library";
@@ -82,7 +82,7 @@ describe("identifyEquipment and POST /exercises/identify", () => {
     });
   const run = async (image?: Buffer) =>
     identifyEquipment(
-      { db, identifier, now: () => NOW },
+      { db, sessionSecret: new Uint8Array(32), identifier, now: () => NOW },
       userId,
       image ?? (await jpeg()),
     );
@@ -138,6 +138,7 @@ describe("identifyEquipment and POST /exercises/identify", () => {
     calls = [];
     resetBuiltinLibraryCache();
     await db.delete(aiUsageDaily);
+    await db.delete(aiQuotaDaily);
     next = reply(guess());
   });
 

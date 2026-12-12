@@ -1,3 +1,4 @@
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -208,7 +209,22 @@ class ApiError(Exception):
         self.status_code = status_code
 
 
+# Each webhook is processed synchronously in a worker. Never share event headers across workers.
+webhook_claim: ContextVar[tuple[str, str] | None] = ContextVar("webhook_claim", default=None)
+
+
+def _claim_headers() -> dict[str, str]:
+    claim = webhook_claim.get()
+    if claim is None:
+        return {}
+    return {"x-webhook-event-id": claim[0], "x-webhook-attempt": claim[1]}
+
+
 class ApiClient(Protocol):
+    def begin_event(self, event_id: str, attempt: str) -> bool: ...
+
+    def finish_event(self, event_id: str, attempt: str) -> None: ...
+
     def sync(self, line_user_id: str, display_name: str | None) -> SyncResult: ...
 
     def consent(self, line_user_id: str, version: str) -> None: ...
@@ -244,7 +260,7 @@ class HttpApiClient:
         res = httpx.post(
             f"{self._base}{path}",
             json=body,
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", **_claim_headers()},
             timeout=timeout,
         )
         if res.status_code >= 300:
@@ -262,12 +278,20 @@ class HttpApiClient:
                 "Authorization": f"Bearer {token}",
                 "x-line-user-id": line_user_id,
                 "content-type": "application/octet-stream",
+                **_claim_headers(),
             },
             timeout=timeout,
         )
         if res.status_code >= 300:
             raise ApiError(res.status_code)
         return res
+
+    def begin_event(self, event_id: str, attempt: str) -> bool:
+        result = self._post("/internal/events/begin", {"eventId": event_id, "attempt": attempt})
+        return result.json()["acquired"] is True
+
+    def finish_event(self, event_id: str, attempt: str) -> None:
+        self._post("/internal/events/finish", {"eventId": event_id, "attempt": attempt})
 
     def sync(self, line_user_id: str, display_name: str | None) -> SyncResult:
         body = {"lineUserId": line_user_id}

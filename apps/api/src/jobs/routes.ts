@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import { apiErrorHandler, bearerAuth } from "../http.js";
 import type { AppDeps } from "../deps.js";
+import { purgeExpiredAiQuota } from "../ai/usage";
 import { purgeExpiredMessages } from "../ask/repo";
 import { purgeDeletedUsers } from "./purge";
 
@@ -26,6 +27,10 @@ export const jobRoutes =
       done(null, undefined),
     );
 
+    app.post("/purge", async (req) => ({
+      deletedUsers: await purgeDeletedUsers(db, photoStore, now(), req.log),
+    }));
+
     app.post("/daily", async (req): Promise<{ deletedUsers: number }> => {
       const started = Date.now();
       const clock = now();
@@ -35,6 +40,7 @@ export const jobRoutes =
         clock,
         req.log,
       );
+      await purgeExpiredAiQuota(db, clock);
       await purgeExpiredMessages(db, clock);
       // Counts only: no user ids.
       req.log.info(

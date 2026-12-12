@@ -1,3 +1,5 @@
+import type { CoachBinding } from "./coach";
+
 // Coach/student comments on records (a meal or a finished session) and notes.
 
 export const COMMENT_LIMITS = { bodyMax: 1000, threadMax: 200 } as const;
@@ -18,6 +20,7 @@ export interface Comment {
 }
 
 export interface CommentThread {
+  binding?: CoachBinding;
   comments: Comment[];
   /** The viewer may add to this thread now. */
   canReply: boolean;

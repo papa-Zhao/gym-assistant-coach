@@ -23,7 +23,7 @@ import {
   coachStudents,
   users,
 } from "../src/db/schema";
-import { syncUser } from "../src/users/repo";
+import { requestAccountDeletion, syncUser } from "../src/users/repo";
 import { createTestDb } from "./db";
 
 // 2026-12-01 09:00 Taipei (Tuesday)
@@ -130,6 +130,42 @@ describe("bookings repo", () => {
     });
     expect(await t.db.select().from(bookings)).toHaveLength(0);
   });
+
+  it.each(["coach", "student"])(
+    "leaves no confirmed booking when the %s deletes concurrently",
+    async (side) => {
+      await Promise.all([
+        createStudentBooking(t.db, S1, SLOT_19, NOW),
+        requestAccountDeletion(
+          t.db,
+          side === "coach" ? C : S1,
+          NOW,
+          new Uint8Array(32),
+        ),
+      ]);
+      expect(
+        await t.db
+          .select()
+          .from(bookings)
+          .where(eq(bookings.status, "confirmed")),
+      ).toHaveLength(0);
+    },
+  );
+
+  it.each(["coach", "student"])(
+    "checks the %s account before confirming a still-linked slot",
+    async (side) => {
+      await t.db
+        .update(users)
+        .set({ status: "deleted", deletedAt: NOW })
+        .where(eq(users.id, side === "coach" ? C : S1));
+      expect(await createStudentBooking(t.db, S1, SLOT_19, NOW)).toEqual({
+        ok: false,
+        reason: "no_coach",
+      });
+      expect(await t.db.select().from(bookings)).toHaveLength(0);
+    },
+  );
 
   it("returns slot_taken for a start not in computed slots (not on the hour, outside rules, <2h, >13 days)", async () => {
     const taken = { ok: false, reason: "slot_taken" };

@@ -1,7 +1,8 @@
+import { shareWithCurrentCoach, displayedBinding } from "./coach-binding";
 import { COMMENT_LIMITS, type CommentTarget } from "@gac/shared";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { setDataShare } from "../src/coach/data-share-repo";
+
 import {
   getOrCreateCoachSettings,
   joinCoach,
@@ -84,7 +85,7 @@ describe("comments repo", () => {
     const { result } = await joinCoach(t.db, inviteCode, s, replace, NOW);
     expect(result).toBe("linked");
   }
-  const share = (on: boolean, s = S) => setDataShare(t.db, s, on, NOW);
+  const share = (on: boolean, s = S) => shareWithCurrentCoach(t.db, s, on, NOW);
 
   async function meal(
     opts: {
@@ -135,7 +136,13 @@ describe("comments repo", () => {
   // comment gets its own later time, keeping the order the test wrote them.
   let tick = 0;
   async function add(v: Viewer, target: CommentTarget, body = "hi") {
-    const c = await addComment(t.db, v, target, body);
+    const c = await addComment(
+      t.db,
+      v,
+      target,
+      body,
+      await displayedBinding(t.db, v.studentUserId),
+    );
     if (typeof c === "string") throw new Error(c);
     const createdAt = new Date(NOW.getTime() + ++tick * 1000);
     await t.db

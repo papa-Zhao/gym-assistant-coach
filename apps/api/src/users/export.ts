@@ -28,6 +28,7 @@ import {
   workoutSets,
   workoutTemplates,
 } from "../db/schema";
+import { visibleFood } from "../meals/repo";
 import type { Db } from "./repo";
 
 const FALLBACK_NAME = "LINE 使用者";
@@ -242,7 +243,7 @@ export async function exportUserData(
       })
       .from(mealItems)
       .innerJoin(meals, eq(meals.id, mealItems.mealId))
-      .leftJoin(foods, eq(foods.id, mealItems.foodId))
+      .leftJoin(foods, and(eq(foods.id, mealItems.foodId), visibleFood(userId)))
       .where(eq(meals.userId, userId))
       .orderBy(asc(mealItems.position)),
     db

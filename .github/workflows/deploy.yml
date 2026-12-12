@@ -62,7 +62,11 @@ jobs:
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
-        run: node infra/scripts/neon-backup.mjs "$SHA"
+          NEON_BRANCH_RECOVERY_HOURS: ${{ vars.NEON_BRANCH_RECOVERY_HOURS }}
+        run: |
+          url=$(gcloud secrets versions access latest --secret=database-url --project "$GCP_PROJECT_ID")
+          echo "::add-mask::$url"
+          DATABASE_URL="$url" node infra/scripts/neon-backup.mjs "$SHA"
       - name: Migrate database
         run: |
           url=$(gcloud secrets versions access latest --secret=database-url --project "$GCP_PROJECT_ID")
@@ -98,7 +102,8 @@ jobs:
 
   deploy-bot:
     name: Deploy bot
-    needs: [gate, migrate]
+    # the bot calls /internal/events/begin, which only the new api serves
+    needs: [gate, migrate, deploy-api]
     runs-on: ubuntu-latest
     env:
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/gac/bot:${{ github.event.workflow_run.head_sha || github.sha }}

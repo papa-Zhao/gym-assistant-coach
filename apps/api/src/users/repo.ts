@@ -1,6 +1,7 @@
 import {
   CONSENT_DOCS,
   CONSENT_VERSION,
+  taipeiDate,
   type SyncUserResponse,
   type UserRole,
 } from "@gac/shared";
@@ -8,7 +9,15 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { toCancelled, unlinkInTx, type CancelledBooking } from "../coach/repo";
 import { endMs, startMs } from "../coach/availability-repo";
-import { bookings, coachStudents, consents, users } from "../db/schema";
+import { quotaIdentity } from "../ai/usage";
+import {
+  aiQuotaDaily,
+  aiUsageDaily,
+  bookings,
+  coachStudents,
+  consents,
+  users,
+} from "../db/schema";
 
 export type Db = PgDatabase<PgQueryResultHKT>;
 
@@ -87,9 +96,35 @@ export async function requestAccountDeletion(
   db: Db,
   userId: string,
   now: Date,
+  secret: Uint8Array,
 ): Promise<CancelledBooking[]> {
   return db.transaction(async (tx) => {
     const cancelled: CancelledBooking[] = [];
+    const [user] = await tx
+      .select({ lineUserId: users.lineUserId })
+      .from(users)
+      .where(and(eq(users.id, userId), ne(users.status, "deleted")))
+      .for("update");
+    if (!user) return [];
+    const day = taipeiDate(now);
+    const identity = quotaIdentity(secret, user.lineUserId, day);
+    // Preserve today's pre-migration usage before the LINE id is detached.
+    await tx
+      .insert(aiQuotaDaily)
+      .select(
+        tx
+          .select({
+            day: aiUsageDaily.day,
+            identity: sql<string>`${identity}::text`.as("identity"),
+            kind: aiUsageDaily.kind,
+            count: aiUsageDaily.count,
+          })
+          .from(aiUsageDaily)
+          .where(
+            and(eq(aiUsageDaily.userId, userId), eq(aiUsageDaily.day, day)),
+          ),
+      )
+      .onConflictDoNothing();
     // Rewriting the LINE id detaches the account at once: a later message from
     // the same LINE user creates a fresh account instead of reviving this one.
     await tx

@@ -22,6 +22,7 @@ import type { Db } from "../users/repo";
 import {
   expireStalePending,
   isExclusionViolation,
+  lockBookingParties,
   reportedStatus,
 } from "./repo";
 
@@ -93,6 +94,12 @@ export async function createCoachInvite(
   const start = Date.parse(startsAt);
   try {
     return await db.transaction(async (tx): Promise<InviteResult> => {
+      const accounts = await lockBookingParties(tx, coachUserId, studentUserId);
+      const coach = accounts.find(
+        (u) => u.id === coachUserId && u.role === "coach",
+      );
+      if (!coach || !accounts.some((u) => u.id === studentUserId))
+        return { ok: false, reason: "not_student" };
       const [student] = await tx
         .select({ displayName: users.displayName })
         .from(coachStudents)
@@ -120,10 +127,6 @@ export async function createCoachInvite(
         return { ok: false, reason: "slot_taken" };
       }
 
-      const [coach] = await tx
-        .select({ displayName: users.displayName })
-        .from(users)
-        .where(eq(users.id, coachUserId));
       const [row] = await tx
         .insert(bookings)
         .values({

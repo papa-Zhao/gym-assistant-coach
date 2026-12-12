@@ -20,6 +20,15 @@ run "scheduler" {
   }
 
   assert {
+    condition = (
+      google_cloud_scheduler_job.purge.schedule == "*/15 * * * *" &&
+      endswith(google_cloud_scheduler_job.purge.http_target[0].uri, "/jobs/purge") &&
+      google_cloud_scheduler_job.purge.http_target[0].oidc_token[0].service_account_email == "scheduler-invoker@test-project.iam.gserviceaccount.com"
+    )
+    error_message = "The account purge must run every 15 minutes using the scheduler identity."
+  }
+
+  assert {
     condition     = google_cloud_scheduler_job.daily.schedule == "0 4 * * *" && google_cloud_scheduler_job.daily.time_zone == "Asia/Taipei"
     error_message = "Daily job must run at 04:00 Taipei time."
   }

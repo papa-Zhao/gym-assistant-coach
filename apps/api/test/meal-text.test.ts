@@ -111,7 +111,12 @@ describe("logMealFromText", () => {
     let clock = new Date("2026-10-22T04:00:00Z");
     const run = (text = "午餐 雞腿便當") =>
       logMealFromText(
-        { db: t.db, parser, now: () => clock },
+        {
+          db: t.db,
+          sessionSecret: new Uint8Array(32),
+          parser,
+          now: () => clock,
+        },
         userId,
         "lunch",
         text,

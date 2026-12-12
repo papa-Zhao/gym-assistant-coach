@@ -1,10 +1,11 @@
+import { shareWithCurrentCoach } from "./coach-binding";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import type { AppDeps } from "../src/deps.js";
 import { issueSession } from "../src/auth/session";
 import { eq } from "drizzle-orm";
 import { coachSettings, coachStudents, users } from "../src/db/schema";
-import { setDataShare } from "../src/coach/data-share-repo";
+
 import { syncUser, type Db } from "../src/users/repo";
 import {
   createTestDb,
@@ -177,9 +178,19 @@ describe("coach routes", () => {
     await call("POST", `/join/${await codeOf()}`, "s1");
     const shared = async () =>
       (await call("GET", "/coach/students", "c")).json().students[0].dataShared;
-    await setDataShare(db, ids.s1, true, new Date("2026-12-01T05:00:00Z"));
+    await shareWithCurrentCoach(
+      db,
+      ids.s1,
+      true,
+      new Date("2026-12-01T05:00:00Z"),
+    );
     expect(await shared()).toBe(true);
-    await setDataShare(db, ids.s1, false, new Date("2026-12-01T06:00:00Z"));
+    await shareWithCurrentCoach(
+      db,
+      ids.s1,
+      false,
+      new Date("2026-12-01T06:00:00Z"),
+    );
     expect(await shared()).toBe(false);
   });
 

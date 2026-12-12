@@ -213,3 +213,23 @@ resource "google_monitoring_alert_policy" "latency" {
     mime_type = "text/markdown"
   }
 }
+
+resource "google_monitoring_alert_policy" "purge_overdue" {
+  display_name          = "Account deletion overdue by 12 hours"
+  combiner              = "OR"
+  notification_channels = [google_monitoring_notification_channel.email.id]
+
+  conditions {
+    display_name = "Oldest deletion due for at least 12 hours"
+    condition_matched_log {
+      filter = "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"api\" AND jsonPayload.event=\"purge_overdue\""
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "3600s"
+    }
+    auto_close = "1800s"
+  }
+}

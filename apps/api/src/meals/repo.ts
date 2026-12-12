@@ -17,7 +17,18 @@ import {
   type MealUnit,
   type Nutrition,
 } from "@gac/shared";
-import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { foods, mealItems, mealPhotos, meals } from "../db/schema";
 import type { Db } from "../users/repo";
 
@@ -85,12 +96,16 @@ function toMeal(r: MealRow, items: MealItem[]): Meal {
   };
 }
 
+export function visibleFood(userId: string) {
+  return or(isNull(foods.ownerUserId), eq(foods.ownerUserId, userId));
+}
+
 export async function searchFoods(
   db: Db,
+  userId: string,
   q: string,
   limit = 20,
 ): Promise<Food[]> {
-  // TODO(7.2): custom/AI foods (owner_user_id set) must be scoped to their owner here.
   const term = q.trim();
   if (!term) return [];
   const escaped = term.replace(/[\\%_]/g, "\\$&");
@@ -105,7 +120,10 @@ export async function searchFoods(
     .select()
     .from(foods)
     .where(
-      sql`${foods.name} ilike ${contains} or ${foods.aliases} ilike ${contains}`,
+      and(
+        visibleFood(userId),
+        sql`(${foods.name} ilike ${contains} or ${foods.aliases} ilike ${contains})`,
+      ),
     )
     .orderBy(rank, sql`length(${foods.name})`, asc(foods.name))
     .limit(limit);
@@ -297,23 +315,29 @@ function gramsFor(
 /** Validate input and compute the rows to store. Reads only. */
 async function buildItems(
   tx: Db,
+  userId: string,
   items: MealInput["items"],
   existing: MealItem[],
 ): Promise<NewItem[]> {
   if (items.length === 0) throw new MealInputError("empty");
   if (items.length > MAX_MEAL_ITEMS) throw new MealInputError("too_many");
 
+  const existingById = new Map(existing.map((i) => [i.id, i]));
   const foodIds = [
-    ...new Set(items.flatMap((i) => (i.id || !i.foodId ? [] : [i.foodId]))),
+    ...new Set(
+      items.flatMap((input) => {
+        const id = input.id ? existingById.get(input.id)?.foodId : input.foodId;
+        return id ? [id] : [];
+      }),
+    ),
   ];
   const foodRows = foodIds.length
     ? await tx
         .select({ id: foods.id })
         .from(foods)
-        .where(inArray(foods.id, foodIds))
+        .where(and(inArray(foods.id, foodIds), visibleFood(userId)))
     : [];
   const knownFoods = new Set(foodRows.map((r) => r.id));
-  const existingById = new Map(existing.map((i) => [i.id, i]));
   const used = new Set<string>();
 
   return items.map((input) => {
@@ -333,7 +357,7 @@ async function buildItems(
       return {
         ...base,
         id: old.id,
-        foodId: old.foodId,
+        foodId: old.foodId && knownFoods.has(old.foodId) ? old.foodId : null,
         grams: gramsFor(input, old),
         aiConfidence: itemEdited(old, input) ? null : old.aiConfidence,
       };
@@ -376,7 +400,7 @@ export async function createMeal(
   now: Date,
 ): Promise<Meal> {
   return db.transaction(async (tx) => {
-    const items = await buildItems(tx, input.items, []);
+    const items = await buildItems(tx, userId, input.items, []);
     const inserted = await tx
       .insert(meals)
       .values({
@@ -414,7 +438,7 @@ export async function updateMeal(
     if (locked.length === 0) return null;
     const current = await getMeal(tx, userId, mealId);
     if (!current) return null;
-    const items = await buildItems(tx, input.items, current.items);
+    const items = await buildItems(tx, userId, input.items, current.items);
     await tx.delete(mealItems).where(eq(mealItems.mealId, mealId));
     await tx.insert(mealItems).values(itemValues(mealId, items));
     const updated = await tx

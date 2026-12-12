@@ -31,7 +31,12 @@ const isMuscleGroup = (v: string): v is MuscleGroup =>
  * candidates are limited to built-in exercises.
  */
 export async function identifyEquipment(
-  deps: { db: Db; identifier: EquipmentIdentifier; now: () => Date },
+  deps: {
+    db: Db;
+    sessionSecret: Uint8Array;
+    identifier: EquipmentIdentifier;
+    now: () => Date;
+  },
   userId: string,
   image: Buffer,
 ): Promise<IdentifyEquipmentResponse> {
@@ -44,7 +49,7 @@ export async function identifyEquipment(
   }
 
   const library = await getBuiltinLibrary(deps.db);
-  const used = await withAiUse(deps.db, userId, "photo", deps.now(), () =>
+  const used = await withAiUse(deps, userId, "photo", deps.now(), () =>
     deps.identifier.identify(jpeg, library),
   );
   if (used.kind !== "done") return { outcome: used.kind };

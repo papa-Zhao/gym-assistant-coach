@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DataShareStatus } from "@gac/shared";
-import { failureMessage } from "../api";
+import { failureMessage, isNotFound } from "../api";
 import { getDataShare, setDataShare } from "../coachApi";
 import { isAuthExpired } from "./workout/fields";
 
@@ -51,18 +51,22 @@ export function DataShareCard({
       </section>
     );
   if (!status?.coach) return null;
-  const { name } = status.coach;
+  const { name, binding } = status.coach;
 
   const save = async (granted: boolean) => {
     setBusy(true);
     setError(null);
     setStopped(false);
     try {
-      setStatus(await setDataShare(granted));
+      setStatus(await setDataShare(granted, binding));
       setStopped(!granted);
     } catch (err) {
       if (isAuthExpired(err)) return onFatal(err);
-      setError(failureMessage(err, "沒有成功，請稍後再試。"));
+      setError(
+        isNotFound(err)
+          ? "教練綁定已變更，請重新整理後再確認。"
+          : failureMessage(err, "沒有成功，請稍後再試。"),
+      );
     } finally {
       setBusy(false);
       setConfirming(false);

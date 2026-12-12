@@ -58,11 +58,26 @@ export async function setSelfBooking(
   enabled: boolean,
   now: Date,
 ): Promise<void> {
-  await getOrCreateCoachSettings(db, coachUserId, now);
-  await db
-    .update(coachSettings)
-    .set({ selfBookingEnabled: enabled, updatedAt: now })
-    .where(eq(coachSettings.coachUserId, coachUserId));
+  await db.transaction(async (tx) => {
+    // The account exists even before the first settings row. Bookings hold its shared lock.
+    await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, coachUserId))
+      .for("update");
+    await tx
+      .insert(coachSettings)
+      .values({
+        coachUserId,
+        inviteCode: newInviteCode(),
+        selfBookingEnabled: enabled,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: coachSettings.coachUserId,
+        set: { selfBookingEnabled: enabled, updatedAt: now },
+      });
+  });
 }
 
 export async function rotateInviteCode(
@@ -335,6 +350,7 @@ export async function joinCoach(
           target: [coachStudents.coachUserId, coachStudents.studentUserId],
           // Consent never carries over: the student must grant it again.
           set: {
+            bindingVersion: sql`gen_random_uuid()`,
             linkedAt: now,
             unlinkedAt: sql`null`,
             dataShareGrantedAt: sql`null`,

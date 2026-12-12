@@ -1,6 +1,7 @@
+import { shareWithCurrentCoach } from "./coach-binding";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { setDataShare } from "../src/coach/data-share-repo";
+
 import {
   getOrCreateCoachSettings,
   joinCoach,
@@ -72,24 +73,24 @@ describe("student data repo", () => {
     expect(await studentAccess(t.db, C, S)).toBe("none");
     await link(C);
     expect(await studentAccess(t.db, C, S)).toBe("linked");
-    await setDataShare(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
     expect(await studentAccess(t.db, C, S)).toBe("granted");
-    await setDataShare(t.db, S, false, LATER);
+    await shareWithCurrentCoach(t.db, S, false, LATER);
     expect(await studentAccess(t.db, C, S)).toBe("linked");
-    await setDataShare(t.db, S, true, LATER);
+    await shareWithCurrentCoach(t.db, S, true, LATER);
     expect(await studentAccess(t.db, C, S)).toBe("granted");
     expect(await studentAccess(t.db, C3, S)).toBe("none");
     await link(C2, true);
     expect(await studentAccess(t.db, C, S)).toBe("none");
     expect(await studentAccess(t.db, C2, S)).toBe("linked");
-    await setDataShare(t.db, S, true, LATER);
+    await shareWithCurrentCoach(t.db, S, true, LATER);
     expect(await studentAccess(t.db, C2, S)).toBe("granted");
     expect(await unlinkStudent(t.db, C2, S, LATER)).toBeTruthy();
     expect(await studentAccess(t.db, C2, S)).toBe("none");
     await link(C);
-    await setDataShare(t.db, S, true, LATER);
+    await shareWithCurrentCoach(t.db, S, true, LATER);
     expect(await studentAccess(t.db, C, S)).toBe("granted");
-    await requestAccountDeletion(t.db, S, LATER);
+    await requestAccountDeletion(t.db, S, LATER, new Uint8Array(32));
     expect(await studentAccess(t.db, C, S)).toBe("none");
   });
 

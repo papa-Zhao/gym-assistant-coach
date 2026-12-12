@@ -32,6 +32,7 @@ describe("askCoach", () => {
   let calls: Parameters<Advisor["ask"]>[0][];
   let next: () => Promise<AdvisorResult>;
   const deps = () => ({
+    sessionSecret: new Uint8Array(32),
     db,
     now: () => NOW,
     advisor: {
