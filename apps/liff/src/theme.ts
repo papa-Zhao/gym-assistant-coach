@@ -528,6 +528,8 @@ a.card.link:active { transform: scale(0.99); }
 
 /* Records */
 .records > .card + .card, .records > .card + a.card, .records > a.card + .card { margin-top: var(--space-4); }
+.records .today-actions { padding: var(--space-4); overflow-wrap: anywhere; }
+.today-actions .row { color: var(--color-primary); font-weight: 700; }
 .records .metric-value { line-height: 1; }
 .weight-row { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
 .weight-row p { margin: 0; }
