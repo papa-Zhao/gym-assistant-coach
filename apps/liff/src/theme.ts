@@ -540,15 +540,15 @@ a.card.link:active { transform: scale(0.99); }
 .icon-btn.danger { color: var(--color-danger); }
 
 /* Records */
-.record-date { display:grid; grid-template-columns:44px minmax(0,1fr) 44px auto;gap:8px; margin-bottom:var(--space-4); }
-.record-date,.past-records {grid-column:1/-1;}
-.record-date button.secondary,.record-date button.text-button {padding:0; min-width:44px;}
-.record-date input { min-width:0;width:100%;box-sizing:border-box;font:inherit;color:inherit;background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);padding:4px; }
 .records > .card + .card, .records > .card + a.card, .records > a.card + .card { margin-top: var(--space-4); }
 .records .today-actions { padding: var(--space-4); overflow-wrap: anywhere; }
 .today-actions .row { color: var(--color-primary); font-weight: 700; }
 .records .metric-value { line-height: 1; }
 .weight-row { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+.record-date { display:grid; grid-template-columns:44px minmax(0,1fr) 44px auto;gap:8px; margin-bottom:var(--space-4); }
+.record-date,.past-records {grid-column:1/-1;}
+.record-date button.secondary,.record-date button.text-button {padding:0; min-width:44px;}
+.record-date input { min-width:0;width:100%;box-sizing:border-box;font:inherit;color:inherit;background:var(--color-surface);border:1px solid var(--color-border-strong);border-radius:var(--radius-sm);padding:4px; }
 .weight-row p { margin: 0; }
 .change { align-self: flex-start; font-weight: 700; }
 .weight-value { margin-bottom: var(--space-2) !important; }

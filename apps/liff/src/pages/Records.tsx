@@ -24,7 +24,8 @@ import { getCommentsInbox } from "../commentApi";
 import { timeLabel } from "./coach/availabilityFormat";
 import { isAuthExpired } from "./workout/fields";
 
-function TodayActions({ onFatal, today }: RecordsProps & { today: string }) {
+function TodayActions({ onFatal }: RecordsProps) {
+  const today = taipeiDate(new Date());
   const [active, setActive] = useState<ActiveSession | null>(null);
   const [lessons, setLessons] = useState<StudentBooking[]>([]);
   const [unread, setUnread] = useState(0);
@@ -136,21 +137,21 @@ export function Records({
       </button>
     </div>
   );
+  if (date === today) return <TodayRecords onFatal={onFatal} picker={picker} />;
   return (
     <main className="records">
       <h1>我的紀錄</h1>
       {picker}
-      {date === today ? (
-        <TodayRecords today={today} onFatal={onFatal} />
-      ) : (
-        <section className="past-records" key={date}>
-          <MealsCard date={date} onFatal={onFatal} />
-        </section>
-      )}
+      <section className="past-records" key={date}>
+        <MealsCard date={date} onFatal={onFatal} />
+      </section>
     </main>
   );
 }
-function TodayRecords({ onFatal, today }: RecordsProps & { today: string }) {
+function TodayRecords({
+  onFatal,
+  picker,
+}: RecordsProps & { picker: React.ReactNode }) {
   const [data, setData] = useState<BodyMetricsResponse | null>(null);
   const [week, setWeek] = useState<WeekStats | null>(null);
 
@@ -183,8 +184,10 @@ function TodayRecords({ onFatal, today }: RecordsProps & { today: string }) {
   const trend = trendOf(change);
 
   return (
-    <>
-      <TodayActions today={today} onFatal={onFatal} />
+    <main className="records">
+      <h1>我的紀錄</h1>
+      {picker}
+      <TodayActions onFatal={onFatal} />
       <MealsCard onFatal={onFatal} />
       <a className="card link" href="/records/body">
         <div className="card-head">
@@ -262,7 +265,7 @@ function TodayRecords({ onFatal, today }: RecordsProps & { today: string }) {
           </a>
         </div>
       </section>
-    </>
+    </main>
   );
 }
 
