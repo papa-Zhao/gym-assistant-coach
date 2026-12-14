@@ -127,6 +127,41 @@ describe("ActiveWorkout", () => {
     expect(screen.getAllByLabelText("第 1 組次數")[0]).toHaveValue("8");
   });
 
+  it("keeps the next set ready for one-tap completion", async () => {
+    const updated = session([strengthItem({ sets: [doneSet(0)] })]);
+    const calls = fakeApi(() => updated);
+    function Live() {
+      const [s, update] = useState(
+        session([
+          strengthItem({
+            hint: { suggestWeightKg: 80 },
+            targetReps: 8,
+            targetSets: 3,
+          }),
+        ]),
+      );
+      return (
+        <ActiveWorkout
+          session={s}
+          onSession={update}
+          onFinished={vi.fn()}
+          onFatal={vi.fn()}
+          onDiscarded={vi.fn()}
+        />
+      );
+    }
+    render(<Live />);
+    fireEvent.click(screen.getByRole("button", { name: "完成這組" }));
+    expect(await screen.findByLabelText("第 2 組重量")).toHaveValue("80");
+    fireEvent.click(screen.getByRole("button", { name: "完成這組" }));
+    await waitFor(() =>
+      expect(calls[1]?.body).toMatchObject({
+        setIndex: 2,
+        reps: 8,
+        weightKg: 80,
+      }),
+    );
+  });
   it("complete set sends PUT with prefilled values", async () => {
     const updated = session([
       strengthItem({
@@ -184,6 +219,8 @@ describe("ActiveWorkout", () => {
     expect(screen.getByText("1 ✓")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "＋ 加一組" }));
     expect(screen.getByLabelText("第 3 組重量")).toHaveValue("77.5");
+    fireEvent.click(screen.getByLabelText("第 3 組增加0.5 公斤"));
+    expect(screen.getByLabelText("第 3 組重量")).toHaveValue("78");
     const reps = screen.getByLabelText("第 3 組次數");
     expect(reps).toHaveValue("7");
     fireEvent.click(screen.getByLabelText("第 3 組增加一次"));
@@ -417,11 +454,14 @@ describe("ActiveWorkout", () => {
     ).toBeInTheDocument();
   });
 
-  it("add exercise is the primary action; discard sits below the cards", () => {
+  it("current set is the primary action; discard sits below the cards", () => {
     setup(session([strengthItem()]));
     const add = screen.getByRole("button", { name: "＋ 加動作" });
     const finish = screen.getByRole("button", { name: "結束訓練" });
-    expect(add).not.toHaveClass("secondary");
+    expect(add).toHaveClass("secondary");
+    expect(screen.getByRole("button", { name: "完成這組" })).toHaveClass(
+      "complete-current",
+    );
     expect(finish).toHaveClass("secondary");
     expect(finish.nextElementSibling).toBe(add);
     const discard = screen.getByRole("button", { name: "放棄這次訓練" });

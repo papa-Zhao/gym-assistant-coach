@@ -126,6 +126,12 @@ export function ActiveWorkout({
 }: ActiveWorkoutProps) {
   // Held on both the workout and picker views; hooks stay above any early return.
   useWakeLock(true);
+  const [current, selectSet] = useState<string | null>(
+    () =>
+      session.items.find((i) => "sets" in i && i.sets.length === 0)?.exercise
+        .id ?? null,
+  );
+  const activeItem = session.items.find((i) => i.exercise.id === current);
   const [picking, setPicking] = useState(false);
   const [skippedFor, setSkippedFor] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -180,6 +186,7 @@ export function ActiveWorkout({
       send("/items", "POST", { exerciseId: exercise.id }),
     );
     if (ok) {
+      selectSet(exercise.kind === "strength" ? exercise.id : null);
       scrollTarget.current = exercise.id;
       setPicking(false);
     }
@@ -257,6 +264,8 @@ export function ActiveWorkout({
           mutate={mutate}
           send={send}
           lastCompletedAt={lastCompletedAt}
+          current={current}
+          selectSet={selectSet}
           register={(el) => {
             if (el) cards.current.set(item.exercise.id, el);
             else cards.current.delete(item.exercise.id);
@@ -294,7 +303,20 @@ export function ActiveWorkout({
           </button>
         )}
       </div>
-      <div className="bottom-bar">
+      <div className="bottom-bar workout-controls">
+        {!confirming && !discarding && activeItem && "sets" in activeItem && (
+          <button
+            type="submit"
+            className="complete-current"
+            aria-label="完成這組"
+            aria-description={`${activeItem.exercise.nameZh}，第 ${nextIndex(activeItem.sets.map((s) => s.setIndex))} 組`}
+            form={`new-set-${activeItem.exercise.id}`}
+            disabled={busy}
+          >
+            完成這組 · {activeItem.exercise.nameZh} 第{" "}
+            {nextIndex(activeItem.sets.map((s) => s.setIndex))} 組
+          </button>
+        )}
         {confirming ? (
           <ConfirmRow
             label="確認結束訓練"
@@ -309,12 +331,15 @@ export function ActiveWorkout({
             <button
               type="button"
               className="secondary"
+              disabled={busy}
               onClick={() => setConfirming(true)}
             >
               結束訓練
             </button>
             <button
               type="button"
+              className={activeItem ? "secondary" : ""}
+              disabled={busy}
               onClick={() => {
                 setNotice(null);
                 setPicking(true);
@@ -329,6 +354,10 @@ export function ActiveWorkout({
   );
 }
 
+interface Selection {
+  current: string | null;
+  selectSet: (id: string | null) => void;
+}
 interface CardProps {
   item: SessionItem;
   busy: boolean;
@@ -349,7 +378,9 @@ function ExerciseCard({
   send,
   lastCompletedAt,
   register,
-}: CardProps & { register: (el: HTMLElement | null) => void }) {
+  current,
+  selectSet,
+}: CardProps & Selection & { register: (el: HTMLElement | null) => void }) {
   const { exercise, last, hint } = item;
   const [removing, setRemoving] = useState(false);
   return (
@@ -408,15 +439,19 @@ function ExerciseCard({
         </p>
       )}
       {isCardio(item) ? (
-        <CardioSection
-          item={item}
-          busy={busy}
-          mutate={mutate}
-          send={send}
-          lastCompletedAt={lastCompletedAt}
-        />
+        <div onFocus={() => selectSet(null)}>
+          <CardioSection
+            item={item}
+            busy={busy}
+            mutate={mutate}
+            send={send}
+            lastCompletedAt={lastCompletedAt}
+          />
+        </div>
       ) : (
         <StrengthSection
+          current={current}
+          selectSet={selectSet}
           item={item}
           busy={busy}
           mutate={mutate}
@@ -465,7 +500,9 @@ function StrengthSection({
   mutate,
   send,
   lastCompletedAt,
-}: CardProps & { item: SessionItem & { sets: WorkoutSet[] } }) {
+  current,
+  selectSet,
+}: CardProps & Selection & { item: SessionItem & { sets: WorkoutSet[] } }) {
   const [drafting, setDrafting] = useState(item.sets.length === 0);
   const [editing, setEditing] = useState<number | null>(null);
   const exerciseId = item.exercise.id;
@@ -551,7 +588,10 @@ function StrengthSection({
               type="button"
               className="icon-btn"
               aria-label={`修改第 ${s.setIndex} 組`}
-              onClick={() => setEditing(s.setIndex)}
+              onClick={() => {
+                selectSet(null);
+                setEditing(s.setIndex);
+              }}
             >
               <Icon name="pencil" size={18} />
             </button>
@@ -562,13 +602,24 @@ function StrengthSection({
         <SetEditor
           key={`new-${newIndex}`}
           label={`${newIndex}`}
+          exerciseId={exerciseId}
+          selected={exerciseId === current}
+          activate={() => selectSet(exerciseId)}
           initial={prefill(item)}
           busy={busy}
           submitLabel="完成這組"
           onSubmit={async (v) => {
             // Inside the tap gesture, so the browser lets the beep play later.
             unlockRestSound();
-            if (await save(newIndex, v, true)) setDrafting(false);
+            // The next index remounts the editor with the saved set as its default.
+            if (
+              (await save(newIndex, v, true)) &&
+              item.targetSets !== null &&
+              item.sets.length + 1 >= item.targetSets
+            ) {
+              setDrafting(false);
+              selectSet(null);
+            }
           }}
         />
       ) : (
@@ -576,7 +627,10 @@ function StrengthSection({
           type="button"
           className="add-set"
           disabled={busy}
-          onClick={() => setDrafting(true)}
+          onClick={() => {
+            selectSet(exerciseId);
+            setDrafting(true);
+          }}
         >
           ＋ 加一組
         </button>
@@ -592,6 +646,9 @@ interface ParsedSet {
 }
 
 interface SetEditorProps {
+  exerciseId?: string;
+  selected?: boolean;
+  activate?: () => void;
   label: string;
   initial: SetValues;
   busy: boolean;
@@ -602,6 +659,9 @@ interface SetEditorProps {
 }
 
 function SetEditor({
+  exerciseId,
+  selected,
+  activate,
   label,
   initial,
   busy,
@@ -617,6 +677,7 @@ function SetEditor({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const weight = parseField(v.weight, SPEC.weightKg, true);
     const reps = parseField(v.reps, SPEC.reps, true);
     const rpe = parseField(v.rpe, SPEC.rpe, false);
@@ -652,66 +713,103 @@ function SetEditor({
     </div>
   );
 
-  const parsedReps = parseField(v.reps, SPEC.reps, true);
-  const reps = parsedReps.ok ? parsedReps.value : undefined;
+  function adjust(key: "weight" | "reps", name: string, step: number) {
+    const spec = key === "weight" ? SPEC.weightKg : SPEC.reps;
+    const parsed = parseField(v[key], spec, true);
+    const value = parsed.ok ? parsed.value : undefined;
+    function control(dir: number) {
+      const next =
+        value === undefined
+          ? undefined
+          : Math.round((value + step * dir) * 10) / 10;
+      return (
+        <button
+          className="secondary quiet"
+          type="button"
+          disabled={
+            busy ||
+            next === undefined ||
+            next < spec.limits.min ||
+            next > spec.limits.max
+          }
+          aria-label={`第 ${label} 組${dir > 0 ? "增加" : "減少"}${key === "weight" ? "0.5 公斤" : "一次"}`}
+          onClick={() => {
+            activate?.();
+            if (next !== undefined) setV({ ...v, [key]: String(next) });
+          }}
+        >
+          {dir > 0 ? "＋" : "−"}
+        </button>
+      );
+    }
+    return (
+      <div className="set-adjust">
+        <span>
+          {name}
+          {key === "weight" ? " kg" : ""}
+        </span>
+        {control(-1)}
+        {input(key, name, { step: key === "weight" ? "0.1" : "1" })}
+        {control(1)}
+      </div>
+    );
+  }
   return (
-    <form className="set-editor" onSubmit={(e) => void submit(e)}>
-      <div className="set-row active">
-        <span className="set-no">{label}</span>
-        {input("weight", "重量", { primary: true, step: "0.1" })}
-        {input("reps", "次數", { step: "1" })}
+    <form
+      className="set-editor"
+      data-current={selected}
+      id={exerciseId ? `new-set-${exerciseId}` : undefined}
+      onFocus={(e) => {
+        if (e.target instanceof HTMLInputElement) activate?.();
+      }}
+      onSubmit={(e) => void submit(e)}
+    >
+      <strong>
+        {selected ? "目前 · " : ""}第 {label} 組
+      </strong>
+      {adjust("weight", "重量", 0.5)}
+      {adjust("reps", "次數", 1)}
+      <details className="set-effort" open={Boolean(errors.rpe) || undefined}>
+        <summary>
+          RPE（選填）{v.rpe} · 休息 <span>自動</span>
+        </summary>
         {input("rpe", "RPE", { step: "0.5" })}
-        <span className="rest-auto">自動</span>
-        <span />
-      </div>
-      <div className="rep-adjust">
-        {[-1, 1].map((delta) => (
-          <button
-            key={delta}
-            type="button"
-            className="secondary quiet"
-            aria-label={`第 ${label} 組${delta > 0 ? "增加" : "減少"}一次`}
-            disabled={
-              busy ||
-              reps === undefined ||
-              reps + delta < SPEC.reps.limits.min ||
-              reps + delta > SPEC.reps.limits.max
-            }
-            onClick={() => {
-              if (reps !== undefined)
-                setV({ ...v, reps: String(reps + delta) });
-            }}
-          >
-            {delta > 0 ? "＋" : "−"} 1 次
-          </button>
-        ))}
-      </div>
+
+        <Err message={errors.rpe} />
+        <p className="muted set-hint">
+          RPE 選填：1 很輕鬆 – 10 力竭。休息時間會自動記錄。
+        </p>
+      </details>
       <Err message={errors.weight} />
       <Err message={errors.reps} />
-      <Err message={errors.rpe} />
-      <p className="muted set-hint">
-        RPE 選填：1 很輕鬆 – 10 力竭。休息時間會自動記錄。
-      </p>
-      <div className="editor-actions">
-        <button type="submit" disabled={busy}>
-          {submitLabel}
-        </button>
-        {onCancel && (
-          <button type="button" className="secondary" onClick={onCancel}>
-            取消
-          </button>
-        )}
-        {onDelete && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy}
-            onClick={() => void onDelete()}
-          >
-            刪除這組
-          </button>
-        )}
-      </div>
+      {!selected && (
+        <div className="editor-actions">
+          {exerciseId ? (
+            <button type="button" className="secondary" onClick={activate}>
+              選為目前組
+            </button>
+          ) : (
+            <button type="submit" disabled={busy}>
+              {submitLabel}
+            </button>
+          )}
+          {onCancel && (
+            <button type="button" className="secondary" onClick={onCancel}>
+              取消
+            </button>
+          )}
+          {onDelete && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() => void onDelete()}
+            >
+              刪除這組
+            </button>
+          )}
+        </div>
+      )}
     </form>
   );
 }
