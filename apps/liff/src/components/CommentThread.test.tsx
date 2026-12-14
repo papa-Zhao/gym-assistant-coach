@@ -328,6 +328,14 @@ describe("CommentThread", () => {
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
+  it("preserves the editor position even with unread comments", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    setup(undefined, { unread: 1, scrollOnOpen: false });
+    await screen.findByText("以下是新留言");
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it("scrolls to the first unread comment on open", async () => {
     const scroll = vi.fn();
     // jsdom has no scrollIntoView; afterEach removes the stub.

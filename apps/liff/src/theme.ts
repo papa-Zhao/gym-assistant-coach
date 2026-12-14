@@ -402,6 +402,7 @@ button.chip { color: var(--color-text); font-weight: 400; }
 .food-kcal { flex-shrink: 0; }
 .food-source { margin: 0; }
 .meal-bar { flex-direction: column; gap: var(--space-2); }
+.meal-comments :is(.comment-end, .comment-new-divider) { scroll-margin-bottom: calc(180px + env(safe-area-inset-bottom)); }
 .meal-bar p { margin: 0; }
 .meal-total { text-align: center; }
 .meal-kcal { margin: 0 0 var(--space-2); }

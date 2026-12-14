@@ -91,7 +91,9 @@ describe("MealsCard", () => {
     api(2000, { m1: { count: 2, unread: 1 } });
     render(<MealsCard onFatal={vi.fn()} />);
     const lunch = await screen.findByRole("link", { name: /午餐/ });
-    const tag = within(lunch).getByText("新留言");
+    expect(lunch).toHaveAttribute("href", "/meal?id=m1");
+    const tag = screen.getByRole("link", { name: /新留言/ });
+    expect(tag).toHaveAttribute("href", "/meal?id=m1&focus=comments&unread=1");
     expect(tag.querySelector("svg")).toBeInTheDocument();
   });
 

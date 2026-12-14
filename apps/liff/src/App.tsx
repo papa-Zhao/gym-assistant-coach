@@ -74,6 +74,14 @@ export function App({
           const params = new URLSearchParams(search);
           return (
             <MealEdit
+              commentFocus={
+                params.get("focus") === "comments"
+                  ? Math.max(
+                      0,
+                      Number.parseInt(params.get("unread") ?? "", 10) || 0,
+                    )
+                  : null
+              }
               id={params.get("id")}
               type={params.get("type")}
               today={today}
