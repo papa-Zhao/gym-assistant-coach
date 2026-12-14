@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   METRIC_LIMITS,
   taipeiDate,
+  addDays,
   type ActiveSession,
   type StudentBooking,
   type BodyMetricsResponse,
@@ -83,7 +84,72 @@ interface RecordsProps {
   onFatal: (err?: unknown) => void;
 }
 
-export function Records({ onFatal }: RecordsProps) {
+export function Records({
+  onFatal,
+  today = taipeiDate(new Date()),
+  initialDate = today,
+}: RecordsProps & { today?: string; initialDate?: string }) {
+  const [date, setDate] = useState(initialDate);
+  function select(next: string) {
+    if (!next || next > today || next < "0001-01-01") return;
+    setDate(next);
+    const url = new URL(window.location.href);
+    if (next === today) url.searchParams.delete("date");
+    else url.searchParams.set("date", next);
+    window.history.replaceState(window.history.state, "", url);
+  }
+  const picker = (
+    <div className="record-date">
+      <button
+        type="button"
+        className="secondary"
+        aria-label="前一天"
+        disabled={date === "0001-01-01"}
+        onClick={() => select(addDays(date, -1))}
+      >
+        ‹
+      </button>
+      <input
+        aria-label="紀錄日期"
+        type="date"
+        max={today}
+        value={date}
+        onChange={(e) => select(e.target.value)}
+      />
+      <button
+        type="button"
+        className="secondary"
+        aria-label="後一天"
+        disabled={date >= today}
+        onClick={() => select(addDays(date, 1))}
+      >
+        ›
+      </button>
+      <button
+        type="button"
+        className="text-button"
+        disabled={date === today}
+        onClick={() => select(today)}
+      >
+        今天
+      </button>
+    </div>
+  );
+  return (
+    <main className="records">
+      <h1>我的紀錄</h1>
+      {picker}
+      {date === today ? (
+        <TodayRecords onFatal={onFatal} />
+      ) : (
+        <section className="past-records" key={date}>
+          <MealsCard date={date} onFatal={onFatal} />
+        </section>
+      )}
+    </main>
+  );
+}
+function TodayRecords({ onFatal }: RecordsProps) {
   const [data, setData] = useState<BodyMetricsResponse | null>(null);
   const [week, setWeek] = useState<WeekStats | null>(null);
 
@@ -116,8 +182,7 @@ export function Records({ onFatal }: RecordsProps) {
   const trend = trendOf(change);
 
   return (
-    <main className="records">
-      <h1>我的紀錄</h1>
+    <>
       <TodayActions onFatal={onFatal} />
       <MealsCard onFatal={onFatal} />
       <a className="card link" href="/records/body">
@@ -196,7 +261,7 @@ export function Records({ onFatal }: RecordsProps) {
           </a>
         </div>
       </section>
-    </main>
+    </>
   );
 }
 

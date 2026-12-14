@@ -1,11 +1,16 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import { App, recordDate } from "./App";
 import { configureApi } from "./api";
 
 const base = { onClose: vi.fn(), today: "2026-10-19" };
 
 describe("App", () => {
+  it("rejects future and impossible record dates", () => {
+    expect(recordDate("?date=2026-02-30", base.today)).toBe(base.today);
+    expect(recordDate("?date=2026-10-20", base.today)).toBe(base.today);
+    expect(recordDate("?date=2026-10-18", base.today)).toBe("2026-10-18");
+  });
   it("shows the splash while logging in", () => {
     render(<App {...base} state={{ kind: "loading" }} pathname="/profile" />);
     expect(screen.getByRole("img", { name: "對話教練" })).toBeInTheDocument();

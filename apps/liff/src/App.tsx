@@ -32,6 +32,21 @@ interface AppProps {
   onConsent?: () => Promise<ConsentResult>;
 }
 
+export function recordDate(search: string, today: string) {
+  const date = new URLSearchParams(search).get("date");
+  if (
+    !date ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    date < "0001-01-01" ||
+    date > today
+  )
+    return today;
+  const parsed = new Date(date + "T00:00:00Z");
+  return Number.isFinite(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date
+    ? date
+    : today;
+}
 export function App({
   state,
   pathname,
@@ -65,7 +80,13 @@ export function App({
         case "settings":
           return <Settings today={today} onClose={onClose} onFatal={onFatal} />;
         case "records":
-          return <Records onFatal={onFatal} />;
+          return (
+            <Records
+              onFatal={onFatal}
+              today={today}
+              initialDate={recordDate(search, today)}
+            />
+          );
         case "body":
           return <BodyMetrics onFatal={onFatal} />;
         case "workouts":
@@ -84,7 +105,13 @@ export function App({
               }
               id={params.get("id")}
               type={params.get("type")}
-              today={today}
+              today={recordDate(search, today)}
+              onDone={() => {
+                const date = recordDate(search, today);
+                window.location.assign(
+                  date === today ? "/records" : `/records?date=${date}`,
+                );
+              }}
               onFatal={onFatal}
             />
           );
