@@ -203,7 +203,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   margin-right: var(--space-1);
   vertical-align: middle;
 }
-.legend .l-dot::before { width: 8px; height: 8px; border-radius: 50%; background: var(--color-border); }
+.legend .l-dot::before { width: 8px; height: 8px; border-radius: 50%; background: var(--color-chart-daily); }
 .legend .l-line::before { width: 16px; height: 3px; background: var(--color-primary); }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-top: var(--space-4); }
 button.tile {
