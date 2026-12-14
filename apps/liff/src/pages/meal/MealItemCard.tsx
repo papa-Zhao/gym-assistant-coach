@@ -230,7 +230,7 @@ export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
         </span>
       </div>
       <div className="meal-quantities">
-        {(line.unit === "g" ? [50, 100, 150] : [0.5, 1, 2]).map((amount) => (
+        {(step === 10 ? [50, 100, 150] : [0.5, 1, 2]).map((amount) => (
           <button
             type="button"
             key={amount}
