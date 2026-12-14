@@ -141,7 +141,7 @@ describe("coach application repo", () => {
 
   it("deleted applicant", async () => {
     await submitApplication(t.db, A, INPUT, T0);
-    await requestAccountDeletion(t.db, A, T1);
+    await requestAccountDeletion(t.db, A, T1, new Uint8Array(32));
     expect(await listPending(t.db)).toEqual([]);
     expect(await review(A, T0, "approved")).toBe(false);
     expect(await roleOf(A)).toBe("user");

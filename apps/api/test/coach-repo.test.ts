@@ -282,7 +282,7 @@ describe("coach repo", () => {
       await joinCoach(t.db, inviteCode, S1, false, NOW);
       await insertBooking(C, S1, P1, "pending");
       await insertBooking(C, S1, CF, "confirmed");
-      await requestAccountDeletion(t.db, S1, NOW);
+      await requestAccountDeletion(t.db, S1, NOW, new Uint8Array(32));
       expect(await active()).toEqual([]);
       expect(await statuses()).toEqual(["cancelled", "cancelled"]);
       const rows = await t.db.select().from(bookings);
@@ -295,8 +295,8 @@ describe("coach repo", () => {
     it("account deletion cancels future confirmed bookings as student (cancelled_by student) and as coach (cancelled_by coach)", async () => {
       await insertBooking(C, S1, P1, "confirmed");
       await insertBooking(C2, S2, CF, "confirmed");
-      await requestAccountDeletion(t.db, S1, NOW);
-      await requestAccountDeletion(t.db, C2, NOW);
+      await requestAccountDeletion(t.db, S1, NOW, new Uint8Array(32));
+      await requestAccountDeletion(t.db, C2, NOW, new Uint8Array(32));
       const rows = await t.db.select().from(bookings);
       expect(rows).toHaveLength(2);
       const byStudent = rows.find((b) => b.studentUserId === S1);
@@ -313,8 +313,13 @@ describe("coach repo", () => {
     it("account deletion leaves past confirmed bookings untouched and stays idempotent", async () => {
       const PAST = "[2026-11-30 19:00+08,2026-11-30 20:00+08)";
       await insertBooking(C, S1, PAST, "confirmed");
-      await requestAccountDeletion(t.db, S1, NOW);
-      await requestAccountDeletion(t.db, S1, new Date(NOW.getTime() + 1000));
+      await requestAccountDeletion(t.db, S1, NOW, new Uint8Array(32));
+      await requestAccountDeletion(
+        t.db,
+        S1,
+        new Date(NOW.getTime() + 1000),
+        new Uint8Array(32),
+      );
       const [b] = await t.db.select().from(bookings);
       expect(b?.status).toBe("confirmed");
       expect(b?.cancelledBy).toBeNull();
@@ -329,7 +334,7 @@ describe("coach repo", () => {
         "[2026-12-01 07:30+08,2026-12-01 08:30+08)",
         "confirmed",
       );
-      await requestAccountDeletion(t.db, S1, NOW);
+      await requestAccountDeletion(t.db, S1, NOW, new Uint8Array(32));
       const [b] = await t.db.select().from(bookings);
       expect(b?.status).toBe("confirmed");
       expect(b?.cancelledBy).toBeNull();
@@ -340,8 +345,13 @@ describe("coach repo", () => {
       await joinCoach(t.db, inviteCode, S1, false, NOW);
       await joinCoach(t.db, inviteCode, S2, false, NOW);
       await insertBooking(C, S2, P1, "pending");
-      await requestAccountDeletion(t.db, C, NOW);
-      await requestAccountDeletion(t.db, C, new Date(NOW.getTime() + 1000));
+      await requestAccountDeletion(t.db, C, NOW, new Uint8Array(32));
+      await requestAccountDeletion(
+        t.db,
+        C,
+        new Date(NOW.getTime() + 1000),
+        new Uint8Array(32),
+      );
       expect(await active()).toEqual([]);
       expect(await statuses()).toEqual(["cancelled"]);
       const links = await t.db.select().from(coachStudents);

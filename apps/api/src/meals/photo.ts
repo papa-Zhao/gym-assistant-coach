@@ -7,6 +7,7 @@ import {
   withPhotoDeadline,
   type PhotoStore,
 } from "../photos/store";
+import type { Claim, Commit } from "../internal/webhook-events";
 import type { Db } from "../users/repo";
 import { addMealPhoto } from "./repo";
 import { runAiMeal } from "./text";
@@ -31,6 +32,9 @@ export const errName = (err: unknown) =>
 export async function logMealFromPhoto(
   deps: {
     db: Db;
+    commit?: Commit | undefined;
+    claim?: Claim | undefined;
+    sessionSecret: Uint8Array;
     parser: MealParser;
     photos: PhotoStore;
     now: () => Date;
@@ -45,7 +49,10 @@ export async function logMealFromPhoto(
   try {
     jpeg = await normalizePhoto(image);
   } catch (err) {
-    if (err instanceof InvalidImage) return { kind: "invalid_image" };
+    if (err instanceof InvalidImage) {
+      const commit: Commit = deps.commit ?? ((write) => write(deps.db));
+      return commit(async () => ({ kind: "invalid_image" }));
+    }
     throw err;
   }
 

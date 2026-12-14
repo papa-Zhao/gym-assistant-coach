@@ -438,7 +438,12 @@ export const sessionRoutes =
         }
         try {
           return await requestWorkoutAdvice(
-            { db, advisor: workoutAdvisor, now },
+            {
+              db,
+              sessionSecret: deps.sessionSecret,
+              advisor: workoutAdvisor,
+              now,
+            },
             userId,
             req.params.id,
           );

@@ -41,7 +41,8 @@ const lineId = () => `U${(n++).toString(16).padStart(32, "0")}`;
 
 async function newUser(db: Db, deletedAt?: Date): Promise<string> {
   const { userId } = await syncUser(db, lineId(), "X");
-  if (deletedAt) await requestAccountDeletion(db, userId, deletedAt);
+  if (deletedAt)
+    await requestAccountDeletion(db, userId, deletedAt, new Uint8Array(32));
   return userId;
 }
 
@@ -156,8 +157,18 @@ describe("purgeDeletedUsers", () => {
       reason: null,
       now: ago(8 * DAY),
     });
-    await requestAccountDeletion(db, applicant, ago(7 * DAY));
-    await requestAccountDeletion(db, reviewer, ago(7 * DAY));
+    await requestAccountDeletion(
+      db,
+      applicant,
+      ago(7 * DAY),
+      new Uint8Array(32),
+    );
+    await requestAccountDeletion(
+      db,
+      reviewer,
+      ago(7 * DAY),
+      new Uint8Array(32),
+    );
 
     expect(await purgeDeletedUsers(db, photos.store, NOW)).toBe(2);
     const rows = await db.select().from(coachProfiles);
@@ -230,9 +241,30 @@ describe("purgeDeletedUsers", () => {
     // Only the error class name, never the user id.
     expect(JSON.stringify(warnings)).toContain("TypeError");
     expect(JSON.stringify(warnings)).not.toContain(stuck);
+    expect(warnings).toContainEqual({
+      event: "purge_overdue",
+      oldestOverdueSeconds: 2 * 86400,
+    });
+    photos.fail.deletePrefix.clear();
+    photos.calls.deletePrefix.length = 0;
+    expect(
+      await purgeDeletedUsers(
+        db,
+        photos.store,
+        new Date(NOW.getTime() + 14 * 60000),
+      ),
+    ).toBe(0);
+    expect(photos.calls.deletePrefix).toHaveLength(0);
+    expect(
+      await purgeDeletedUsers(
+        db,
+        photos.store,
+        new Date(NOW.getTime() + 15 * 60000),
+      ),
+    ).toBe(1);
   });
 
-  it("removes at most 100 per run, oldest deletion first", async () => {
+  it("drains subsequent batches even when every older account fails", async () => {
     const db = await newDb();
     const photos = memoryPhotoStore();
     const ids: string[] = [];
@@ -240,9 +272,13 @@ describe("purgeDeletedUsers", () => {
     for (let i = 0; i < 101; i++) {
       ids.push(await newUser(db, ago(10 * DAY + i * HOUR)));
     }
-    expect(await purgeDeletedUsers(db, photos.store, NOW)).toBe(100);
+    for (const id of ids.slice(1))
+      photos.fail.deletePrefix.add(mealPhotoPrefix(id));
+    expect(await purgeDeletedUsers(db, photos.store, NOW)).toBe(1);
+    expect(photos.calls.deletePrefix).toHaveLength(101);
+    expect(photos.calls.deletePrefix[0]).toBe(mealPhotoPrefix(ids[100]!));
     const left = await db.select({ id: users.id }).from(users);
-    expect(left.map((r) => r.id)).toEqual([ids[0]]);
+    expect(left.map((r) => r.id).sort()).toEqual(ids.slice(1).sort());
   });
 });
 

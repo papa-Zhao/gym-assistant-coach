@@ -36,7 +36,7 @@ export interface CommentThreadProps {
   load: () => Promise<ThreadData>;
   /** Loads the thread again for a `reload` recovery; defaults to `load`. */
   reload?: () => Promise<ThreadData>;
-  send: (body: string) => Promise<Comment>;
+  send: (body: string, binding?: ThreadData["binding"]) => Promise<Comment>;
   remove: (commentId: string) => Promise<void>;
   /** 404/403 and auth errors go here; the component shows its own retry for the rest. */
   report: (err: unknown) => boolean; // true = handled by the parent
@@ -262,7 +262,9 @@ export function CommentThread({
     setSendError(null);
     setDeleted(false);
     try {
-      const added = await send(body);
+      const added = await (thread?.binding
+        ? send(body, thread.binding)
+        : send(body));
       if (!mounted.current) return;
       setThread((t) => t && { ...t, comments: [...t.comments, added] });
       setDraft("");
@@ -282,7 +284,17 @@ export function CommentThread({
   const reloadAfterSend = async () => {
     try {
       const res = await (reload ?? load)();
-      if (mounted.current) setThread(res);
+      if (!mounted.current) return;
+      if (
+        thread?.binding &&
+        res.binding &&
+        res.binding.bindingVersion !== thread.binding.bindingVersion
+      ) {
+        setThread({ ...thread, canReply: false });
+        setSendError("教練綁定已變更，請重新整理後再留言。");
+      } else {
+        setThread(res);
+      }
     } catch (err) {
       if (mounted.current && !report(err)) setSendError(SEND_FAILED);
     }

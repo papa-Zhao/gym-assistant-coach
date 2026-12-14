@@ -14,7 +14,12 @@ const ADVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
  * one "chat" (ask AI) use. Throws `not_found`, `not_finished` or `too_old`.
  */
 export async function requestWorkoutAdvice(
-  deps: { db: Db; advisor: WorkoutAdvisor; now: () => Date },
+  deps: {
+    db: Db;
+    sessionSecret: Uint8Array;
+    advisor: WorkoutAdvisor;
+    now: () => Date;
+  },
   userId: string,
   sessionId: string,
 ): Promise<WorkoutAdviceResponse> {
@@ -28,7 +33,7 @@ export async function requestWorkoutAdvice(
   }
 
   const context = await workoutAdviceContext(db, userId, sessionId);
-  const used = await withAiUse(db, userId, "chat", now, () =>
+  const used = await withAiUse(deps, userId, "chat", now, () =>
     deps.advisor.advise(context),
   );
   if (used.kind !== "done") return { outcome: used.kind };

@@ -1,5 +1,8 @@
 import json
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -9,6 +12,7 @@ from linebot.v3.messaging import FlexMessage
 from app import api_client, messages
 from app.api_client import HttpApiClient, WorkoutSummary
 from app.handlers import create_app
+from app.internal import CertificateRequest
 from app.line_replier import _to_sdk
 from app.settings import Settings
 from tests.test_webhook import SETTINGS, USER, FakeApi, FakeLine
@@ -74,7 +78,8 @@ def client_for(line: PushLine, claims: dict[str, Any] | Exception = GOOD_CLAIMS)
 
 
 URL = "/internal/notify/workout-finished"
-AUTH = {"Authorization": "Bearer good-token"}
+TOKEN = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImsifQ.e30.c2ln"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
 
 
 def test_notify_without_token_is_401_and_does_not_push() -> None:
@@ -126,7 +131,7 @@ def test_notify_pushes_workout_done_flex() -> None:
     client, verify = client_for(line)
     res = client.post(URL, json=BODY, headers=AUTH)
     assert res.status_code == 204
-    assert verify.calls == [("good-token", AUDIENCE)]  # type: ignore[attr-defined]
+    assert verify.calls == [(TOKEN, AUDIENCE)]  # type: ignore[attr-defined]
     assert len(line.pushes) == 1
     user_id, sent = line.pushes[0]
     assert user_id == USER
@@ -145,7 +150,7 @@ def test_notify_push_failure_returns_502(caplog: pytest.LogCaptureFixture) -> No
     logged = caplog.text
     assert "RuntimeError" in logged
     assert USER not in logged
-    assert "good-token" not in logged
+    assert TOKEN not in logged
     assert "槓鈴深蹲" not in logged
 
 
@@ -534,3 +539,66 @@ def test_notify_coach_application_401_400_204_502(caplog: pytest.LogCaptureFixtu
     assert res.status_code == 502
     assert USER not in caplog.text
     assert "請補場館" not in caplog.text
+
+
+def test_malformed_internal_token_never_calls_verifier():
+    client, verify = client_for(PushLine())
+    for token in ["x", "e30.e30.", "eA.eA.eA", "x" * 9000]:
+        res = client.post(URL, json=BODY, headers={"Authorization": f"Bearer {token}"})
+        assert res.status_code == 401
+    assert verify.calls == []
+
+
+def test_bad_token_flood_does_not_lock_out_a_valid_caller():
+    bad, _ = client_for(PushLine(), ValueError("bad token"))
+    for _ in range(100):
+        assert bad.post(URL, json=BODY, headers=AUTH).status_code == 401
+    good, _ = client_for(PushLine())
+    assert good.post(URL, json=BODY, headers=AUTH).status_code == 204
+
+
+def test_certificate_response_is_reused_until_remaining_max_age_expires():
+    clock = [10]
+    calls = []
+
+    def fetch(url, **kwargs):
+        calls.append(url)
+        return SimpleNamespace(
+            status=200, headers={"cache-control": "public, max-age=20", "age": "5"}
+        )
+
+    request = CertificateRequest(fetch, lambda: clock[0])
+    first = request("https://certs.test")
+    clock[0] = 24
+    assert request("https://certs.test") is first
+    clock[0] = 25
+    assert request("https://certs.test") is not first
+    assert len(calls) == 2
+
+
+def test_parallel_verification_is_bounded_and_slots_are_released():
+    entered = threading.Barrier(5)
+    release = threading.Event()
+
+    def verify(token, audience):
+        if not release.is_set():
+            entered.wait(timeout=5)
+            assert release.wait(timeout=5)
+        return GOOD_CLAIMS
+
+    client = TestClient(
+        create_app(SETTINGS_WITH_INTERNAL, FakeApi(), PushLine(), verify_api_token=verify)
+    )
+
+    def post():
+        return client.post(URL, json=BODY, headers=AUTH).status_code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        in_flight = [pool.submit(post) for _ in range(4)]
+        try:
+            entered.wait(timeout=5)
+            assert post() == 429
+        finally:
+            release.set()
+        assert all(call.result() == 204 for call in in_flight)
+    assert post() == 204

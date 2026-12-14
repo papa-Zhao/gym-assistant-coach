@@ -1,6 +1,7 @@
 import {
   COMMENT_LIMITS,
   MEAL_TYPE_LABELS,
+  type CoachBinding,
   type Comment,
   type CommentTarget,
   type CommentThread,
@@ -18,11 +19,12 @@ import {
   isNotNull,
   isNull,
   max,
+  ne,
   or,
   sql,
   type SQL,
 } from "drizzle-orm";
-import { getStudentCoach } from "../coach/availability-repo";
+import { alias } from "drizzle-orm/pg-core";
 import { activeGrant } from "../coach/data-share-repo";
 import { FALLBACK_NAME, type Tx } from "../coach/repo";
 import { studentAccess, type StudentAccess } from "../coach/student-data-repo";
@@ -117,23 +119,46 @@ async function targetExists(
 
 /**
  * The student's current coach when the student may write to a thread of this
- * kind now, else null. `lock` holds the link row (inside a transaction).
+ * kind now, else null. Writes match and lock the displayed binding.
  */
 async function replyCoach(
   db: Db | Tx,
   studentUserId: string,
   kind: Kind,
-  opts: { lock?: boolean } = {},
-): Promise<{ coachUserId: string; coachName: string } | null> {
-  const current = await getStudentCoach(db, studentUserId);
-  if (!current) return null;
-  const access = await studentAccess(
-    db,
-    current.coachUserId,
-    studentUserId,
-    opts,
-  );
-  return allows(access, kind) ? current : null;
+  expected?: CoachBinding,
+) {
+  const student = alias(users, "student");
+  const query = db
+    .select({
+      coachUserId: coachStudents.coachUserId,
+      bindingVersion: coachStudents.bindingVersion,
+      name: users.displayName,
+    })
+    .from(coachStudents)
+    .innerJoin(users, eq(users.id, coachStudents.coachUserId))
+    .innerJoin(student, eq(student.id, coachStudents.studentUserId))
+    .where(
+      and(
+        eq(coachStudents.studentUserId, studentUserId),
+        isNull(coachStudents.unlinkedAt),
+        eq(users.role, "coach"),
+        ne(users.status, "deleted"),
+        ne(student.status, "deleted"),
+        kind === "notes" ? undefined : activeGrant,
+        expected && eq(coachStudents.coachUserId, expected.coachUserId),
+        expected && eq(coachStudents.bindingVersion, expected.bindingVersion),
+      ),
+    );
+  const [row] = await (expected
+    ? query.for("update", { of: coachStudents })
+    : query);
+  if (!row) return null;
+  const { coachUserId, bindingVersion } = row;
+  return {
+    coachUserId,
+    coachName: row.name ?? FALLBACK_NAME,
+    binding: { coachUserId, bindingVersion },
+  };
 }
 
 const commentColumns = {
@@ -228,6 +253,7 @@ export async function readThread(
   const { studentUserId } = viewer;
   let where: SQL;
   let canReply: boolean;
+  let binding: CoachBinding | undefined;
   if (viewer.role === "coach") {
     const access = await studentAccess(db, viewer.coachUserId, studentUserId);
     const denied = coachDenied(access, target.kind);
@@ -242,6 +268,7 @@ export async function readThread(
     if (!(await targetExists(db, studentUserId, target))) return "not_found";
     const current = await replyCoach(db, studentUserId, target.kind);
     canReply = current !== null;
+    binding = current?.binding;
     if (target.kind === "notes") {
       if (!current) return { comments: [], canReply: false };
       where = and(ofPair(current.coachUserId, studentUserId), isNotes)!;
@@ -250,7 +277,11 @@ export async function readThread(
     }
   }
   await markRead(db, where, viewer.role === "coach" ? "student" : "coach", now);
-  return { comments: await loadThread(db, where, viewer), canReply };
+  return {
+    comments: await loadThread(db, where, viewer),
+    canReply,
+    ...(binding && { binding }),
+  };
 }
 
 /** Every coach's notes with this student, marking the coaches' ones read. */
@@ -288,6 +319,7 @@ export async function readStudentNotes(
           .slice(-COMMENT_LIMITS.threadMax)
           .map((r) => toComment(r, viewer)),
         canReply: true,
+        binding: current.binding,
       },
     });
   }
@@ -328,6 +360,7 @@ export async function addComment(
   viewer: Viewer,
   target: CommentTarget,
   body: string,
+  expected?: CoachBinding,
 ): Promise<Comment | Denied> {
   const { studentUserId } = viewer;
   const result = await db.transaction(
@@ -352,9 +385,13 @@ export async function addComment(
         if (!(await targetExists(tx, studentUserId, target, { lock: true }))) {
           return "not_found";
         }
-        const current = await replyCoach(tx, studentUserId, target.kind, {
-          lock: true,
-        });
+        if (!expected) return "not_allowed";
+        const current = await replyCoach(
+          tx,
+          studentUserId,
+          target.kind,
+          expected,
+        );
         if (!current) return "not_allowed";
         ({ coachUserId, coachName } = current);
       }

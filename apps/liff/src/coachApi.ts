@@ -13,6 +13,7 @@ import type {
   Exercise,
   ProgramInput,
   Template,
+  CoachBinding,
   DataShareStatus,
   JoinPreviewResponse,
   JoinResponse,
@@ -81,10 +82,10 @@ export const getDataShare = () =>
   apiFetch<DataShareStatus>("/my-coach/data-share");
 
 /** The student turns sharing with their coach on or off. */
-export const setDataShare = (granted: boolean) =>
+export const setDataShare = (granted: boolean, binding: CoachBinding) =>
   apiFetch<DataShareStatus>("/my-coach/data-share", {
     method: "PUT",
-    body: JSON.stringify({ granted }),
+    body: JSON.stringify({ granted, binding }),
   });
 
 export const getRules = () =>

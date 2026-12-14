@@ -97,6 +97,7 @@ export const exerciseRoutes =
         return identifyEquipment(
           {
             db,
+            sessionSecret: deps.sessionSecret,
             identifier: deps.equipmentIdentifier,
             now: deps.now,
           },

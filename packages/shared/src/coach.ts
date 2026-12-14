@@ -112,14 +112,20 @@ export interface MyCoachAvailabilityResponse {
   slots: string[];
 }
 
+export interface CoachBinding {
+  coachUserId: string;
+  bindingVersion: string;
+}
+
 export interface DataShareStatus {
   /** null when the student has no active coach. */
-  coach: { name: string } | null;
+  coach: { name: string; binding: CoachBinding } | null;
   granted: boolean;
   /** ISO; null unless granted. */
   grantedAt: string | null;
 }
 
 export interface DataShareInput {
+  binding: CoachBinding;
   granted: boolean;
 }

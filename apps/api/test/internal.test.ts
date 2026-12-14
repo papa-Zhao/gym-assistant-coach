@@ -16,7 +16,7 @@ import { foods } from "../src/db/schema";
 import { createMeal } from "../src/meals/repo";
 import { formatWorkoutSummary } from "../src/workouts/summary";
 import { MealParserUnavailable, type MealParser } from "../src/ai/meal-parser";
-import { meals } from "../src/db/schema";
+import { aiUsageDaily, meals } from "../src/db/schema";
 import { eq } from "drizzle-orm";
 import {
   createTestDb,
@@ -54,6 +54,7 @@ let parser: MealParser = {
 const auth = { authorization: "Bearer good" };
 const photos = memoryPhotoStore();
 let photoCalls = 0;
+let textCalls = 0;
 let askProgram: RawProgramDay[] = [];
 const askCalls: Parameters<Advisor["ask"]>[0][] = [];
 
@@ -81,7 +82,10 @@ describe("/internal/users", () => {
       notifyBooking: async () => {},
       notifyCoachApplication: async () => {},
       mealParser: {
-        parseText: (text) => parser.parseText(text),
+        parseText: (text) => {
+          textCalls++;
+          return parser.parseText(text);
+        },
         parsePhoto: (jpeg) => parser.parsePhoto(jpeg),
       },
       equipmentIdentifier: unusedEquipmentIdentifier,
@@ -331,6 +335,41 @@ describe("/internal/users", () => {
     const OTHER = `U${"2".repeat(32)}`;
     const text = (lineUserId: string, t = "午餐 雞腿便當") =>
       post("/internal/meals/text", { lineUserId, mealType: "lunch", text: t });
+
+    it("commits one draft and event receipt across concurrent and repeated deliveries", async () => {
+      const lineUserId = `U${"0".repeat(32)}`;
+      const { userId } = await syncUser(db, lineUserId, null);
+      const eventId = "test-meal-redelivery";
+      const attempt = "11111111-1111-4111-8111-111111111111";
+      const owned = {
+        ...auth,
+        "x-webhook-event-id": eventId,
+        "x-webhook-attempt": attempt,
+      };
+      const claim = () => post("/internal/events/begin", { eventId, attempt });
+      expect((await claim()).json()).toEqual({ acquired: true });
+      expect((await claim()).statusCode).toBe(503);
+      const write = () =>
+        post(
+          "/internal/meals/text",
+          { lineUserId, mealType: "lunch", text: "午餐" },
+          owned,
+        );
+      const callsBefore = textCalls;
+      const responses = await Promise.all([write(), write()]);
+      expect(textCalls - callsBefore).toBe(1);
+      expect(
+        await db
+          .select()
+          .from(aiUsageDaily)
+          .where(eq(aiUsageDaily.userId, userId)),
+      ).toMatchObject([{ kind: "text", count: 1 }]);
+      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+      expect(
+        await db.select().from(meals).where(eq(meals.userId, userId)),
+      ).toHaveLength(1);
+      expect((await claim()).json()).toEqual({ acquired: false });
+    });
 
     it("returns a draft that counts toward today", async () => {
       await syncUser(db, ME, null);

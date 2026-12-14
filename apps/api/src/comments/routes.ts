@@ -1,6 +1,7 @@
 import {
   COMMENT_LIMITS,
   type ApiError,
+  type CoachBinding,
   type Comment,
   type CommentInput,
   type CommentTarget,
@@ -9,6 +10,7 @@ import {
   type StudentNotesResponse,
 } from "@gac/shared";
 import type { FastifyPluginAsync, FastifyReply } from "fastify";
+import { bindingSchema } from "../coach/binding-schema";
 import type { AppDeps } from "../deps.js";
 import { apiErrorHandler } from "../http.js";
 import type { Db } from "../users/repo";
@@ -50,6 +52,14 @@ export const commentBody = {
   properties: { body: { type: "string" } },
 } as const;
 
+const studentCommentBody = {
+  ...commentBody,
+  required: ["body", "binding"],
+  maxProperties: 2,
+  properties: { ...commentBody.properties, binding: bindingSchema },
+} as const;
+type StudentInput = CommentInput & { binding: CoachBinding };
+
 export const targetOf = (p: {
   kind: RecordKind;
   targetId: string;
@@ -80,13 +90,13 @@ export async function postComment(
   reply: FastifyReply,
   viewer: Viewer,
   target: CommentTarget,
-  input: CommentInput,
+  input: CommentInput & { binding?: CoachBinding },
 ) {
   const body = trimBody(input);
   if (body === null) {
     return reply.code(400).send({ error: "bad_request" } satisfies ApiError);
   }
-  const result = await addComment(db, viewer, target, body);
+  const result = await addComment(db, viewer, target, body, input.binding);
   if (typeof result === "string") return sendDenied(reply, result);
   return reply.code(201).send(result satisfies Comment);
 }
@@ -128,9 +138,9 @@ export const commentStudentRoutes =
         readStudentNotes(db, viewerOf(req).studentUserId, now()),
     );
 
-    app.post<{ Body: CommentInput }>(
+    app.post<{ Body: StudentInput }>(
       "/comments/notes",
-      { ...auth, schema: { body: commentBody } },
+      { ...auth, schema: { body: studentCommentBody } },
       async (req, reply) => add(reply, viewerOf(req), NOTES, req.body),
     );
 
@@ -151,10 +161,10 @@ export const commentStudentRoutes =
 
     app.post<{
       Params: { kind: RecordKind; targetId: string };
-      Body: CommentInput;
+      Body: StudentInput;
     }>(
       "/comments/:kind/:targetId",
-      { ...auth, schema: { ...recordSchema, body: commentBody } },
+      { ...auth, schema: { ...recordSchema, body: studentCommentBody } },
       async (req, reply) =>
         add(reply, viewerOf(req), targetOf(req.params), req.body),
     );

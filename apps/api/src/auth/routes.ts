@@ -159,7 +159,12 @@ export const authRoutes =
 
     app.delete("/me", { onRequest: authenticate }, async (req, reply) => {
       const userId = req.sessionUserId as string;
-      const cancelled = await requestAccountDeletion(db, userId, now());
+      const cancelled = await requestAccountDeletion(
+        db,
+        userId,
+        now(),
+        deps.sessionSecret,
+      );
       // Only the other side hears about it; the deleted user gets no push.
       await sendBookingNotices(
         deps,

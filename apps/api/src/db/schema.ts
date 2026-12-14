@@ -54,8 +54,13 @@ export const users = pgTable(
       .notNull()
       .defaultNow(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    purgeAttempts: integer("purge_attempts").notNull().default(0),
+    purgeRetryAt: timestamp("purge_retry_at", { withTimezone: true }),
   },
   (t) => [
+    index("users_deleted_queue_idx")
+      .on(t.deletedAt, t.id)
+      .where(sql`${t.status} = 'deleted'`),
     check("users_role_check", sql`${t.role} in ('user', 'coach', 'admin')`),
     check(
       "users_status_check",
@@ -461,6 +466,17 @@ export const mealPhotos = pgTable(
   (t) => [index("meal_photos_meal_id_idx").on(t.mealId)],
 );
 
+export const aiQuotaDaily = pgTable(
+  "ai_quota_daily",
+  {
+    day: date("day").notNull(),
+    identity: text("identity").notNull(),
+    kind: text("kind").notNull(),
+    count: integer("count").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.identity, t.kind] })],
+);
+
 export const aiUsageDaily = pgTable(
   "ai_usage_daily",
   {
@@ -568,6 +584,7 @@ export const coachStudents = pgTable(
     studentUserId: uuid("student_user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    bindingVersion: uuid("binding_version").defaultRandom().notNull(),
     linkedAt: timestamp("linked_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -820,3 +837,11 @@ export const coachComments = pgTable(
     index("coach_comments_coach_idx").on(t.coachUserId),
   ],
 );
+
+export const webhookEvents = pgTable("webhook_events", {
+  eventId: text("event_id").primaryKey(),
+  attempt: uuid("attempt").notNull(),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }).notNull(),
+  completed: boolean("completed").notNull().default(false),
+  aiStarted: boolean("ai_started").notNull().default(false),
+});

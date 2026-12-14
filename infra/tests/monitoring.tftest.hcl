@@ -19,6 +19,14 @@ run "monitoring" {
   }
 
   assert {
+    condition = (
+      strcontains(google_monitoring_alert_policy.purge_overdue.conditions[0].condition_matched_log[0].filter, "purge_overdue") &&
+      contains(google_monitoring_alert_policy.purge_overdue.notification_channels, "projects/test-project/notificationChannels/123")
+    )
+    error_message = "A purge_overdue event must notify the configured email channel."
+  }
+
+  assert {
     condition     = google_monitoring_notification_channel.email.type == "email"
     error_message = "Notification channel must be email."
   }

@@ -114,19 +114,19 @@ describe("requestAccountDeletion", () => {
 
   it("marks the account deleted and frees the LINE id; idempotent", async () => {
     const { db, userId, row } = await setup();
-    await requestAccountDeletion(db, userId, T1);
+    await requestAccountDeletion(db, userId, T1, new Uint8Array(32));
     expect(await row(userId)).toMatchObject({
       status: "deleted",
       deletedAt: T1,
       lineUserId: `deleted:${userId}`,
     });
-    await requestAccountDeletion(db, userId, T2);
+    await requestAccountDeletion(db, userId, T2, new Uint8Array(32));
     expect((await row(userId))?.deletedAt).toEqual(T1);
   });
 
   it("the same LINE id comes back as a new, unconsented user", async () => {
     const { db, userId, row } = await setup();
-    await requestAccountDeletion(db, userId, T1);
+    await requestAccountDeletion(db, userId, T1, new Uint8Array(32));
     const again = await syncUser(db, "U1", "Amy");
     expect(again.userId).not.toBe(userId);
     expect(again.consented).toBe(false);
@@ -135,7 +135,7 @@ describe("requestAccountDeletion", () => {
 
   it("markUnfollowed with the old LINE id leaves the deleted account alone", async () => {
     const { db, userId, row } = await setup();
-    await requestAccountDeletion(db, userId, T1);
+    await requestAccountDeletion(db, userId, T1, new Uint8Array(32));
     await markUnfollowed(db, "U1");
     expect((await row(userId))?.status).toBe("deleted");
   });

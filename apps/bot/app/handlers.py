@@ -1,5 +1,9 @@
+import base64
+import hashlib
+import hmac
 import logging
 from urllib.parse import parse_qs
+from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, Request, Response
@@ -16,7 +20,7 @@ from linebot.v3.webhooks import (
 from starlette.concurrency import run_in_threadpool
 
 from app import messages
-from app.api_client import ApiClient, ApiError
+from app.api_client import ApiClient, ApiError, webhook_claim
 from app.commands import BOOKING_KEYWORD, InvalidMetric, MetricCommand, parse_metric_command
 from app.internal import VerifyApiToken, google_verifier, internal_router
 from app.line_replier import LineReplier
@@ -29,6 +33,8 @@ logger = logging.getLogger("gac.bot")
 
 # The AI meal path can take ~20 s; LINE accepts 5-60 in steps of 5.
 MEAL_LOADING_SECONDS = 30
+
+WEBHOOK_MAX_BYTES = 1024 * 1024
 
 RESTART_TEXT = "重新開始"
 
@@ -358,16 +364,37 @@ def _handle_event(event: Event, deps: _Deps) -> None:
         _sync_and_greet(event, user_id, deps)
 
 
-def _process(events: list[Event], deps: _Deps) -> None:
+def _process(events: list[Event], deps: _Deps) -> bool:
+    retry = False
     for event in events:
         try:
-            if _rate_limited(event, deps):
+            if getattr(getattr(event, "source", None), "type", None) != "user":
                 continue
-            _handle_event(event, deps)
+            event_id = getattr(event, "webhook_event_id", None)
+            if not event_id:
+                continue
+            attempt = str(uuid4())
+            try:
+                acquired = deps.api.begin_event(event_id, attempt)
+            except Exception as err:
+                logger.warning("event claim unavailable error=%s", type(err).__name__)
+                retry = True
+                continue
+            if not acquired:
+                continue
+            context = webhook_claim.set((event_id, attempt))
+            try:
+                if not _rate_limited(event, deps):
+                    _handle_event(event, deps)
+                deps.api.finish_event(event_id, attempt)
+            finally:
+                webhook_claim.reset(context)
         except ApiError as err:
             logger.error("api call failed event=%s status=%s", event.type, err.status_code)
         except Exception as err:
             logger.error("event handling failed event=%s error=%s", event.type, type(err).__name__)
+
+    return not retry
 
 
 def create_app(
@@ -387,13 +414,23 @@ def create_app(
     @app.post("/webhook")
     async def webhook(request: Request) -> Response:
         signature = request.headers.get("X-Line-Signature", "")
-        body = (await request.body()).decode("utf-8", errors="replace")
-        try:
-            events = WebhookParser(deps.settings.line_channel_secret).parse(body, signature)
-        except InvalidSignatureError:
+        if not signature:
             return Response(status_code=400)
-        await run_in_threadpool(_process, events, deps)
-        return Response(status_code=200)
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > WEBHOOK_MAX_BYTES:
+                return Response(status_code=413)
+            body.extend(chunk)
+        secret = deps.settings.line_channel_secret
+        digest = hmac.new(secret.encode(), body, hashlib.sha256).digest()
+        if not hmac.compare_digest(signature.encode(), base64.b64encode(digest)):
+            return Response(status_code=400)
+        try:
+            events = WebhookParser(secret).parse(body.decode("utf-8"), signature)
+        except (InvalidSignatureError, ValueError, KeyError, TypeError):
+            return Response(status_code=400)
+        accepted = await run_in_threadpool(_process, events, deps)
+        return Response(status_code=200 if accepted else 503)
 
     app.include_router(internal_router(settings, line, verify_api_token or google_verifier))
 

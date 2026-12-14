@@ -540,7 +540,60 @@ a.card.link:active { transform: scale(0.99); }
 .icon-btn.danger { color: var(--color-danger); }
 
 /* Records */
-.records > .card + .card, .records > .card + a.card, .records > a.card + .card { margin-top: var(--space-4); }
+.records {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  max-width: 66rem;
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 48px) clamp(16px, 3vw, 32px);
+}
+.records > h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.5rem); }
+main.records > .card { margin: 0; min-width: 0; padding: clamp(16px, 3vw, 32px); }
+.records-training {
+  background: var(--color-primary-soft);
+  border-top: 4px solid var(--color-primary);
+}
+.records-training .card-head { flex-wrap: wrap; }
+.records-training .card-icon { background: var(--color-primary); color: var(--color-on-primary); }
+.records-training .week-range, .records .weight-date {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+.records-training .stat { padding: var(--space-2) 0; background: transparent; }
+.records-training .stat + .stat {
+  padding-inline-start: var(--space-5);
+  border-inline-start: 1px solid var(--color-border-strong);
+  border-radius: 0;
+}
+.records-training .stat-value { font-size: clamp(2rem, 5vw, 3rem); }
+.records-training .card-links { flex-wrap: wrap; }
+.records-training .card-links a { flex: 1 1 6rem; }
+.records-training .pill-link:not(.primary) { background: var(--color-surface); }
+.records .weight-row { flex-wrap: wrap; align-items: center; }
+.records .weight-date { margin-bottom: var(--space-2); }
+.records .today-kcal { flex-wrap: wrap; }
+.records .today-side { flex: 1 1 9rem; }
+.records .meal-row { flex-wrap: wrap; padding-block: var(--space-2); }
+.records .row-name { overflow-wrap: anywhere; }
+.records a:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+.records .meal-row:active { background: var(--color-surface-alt); }
+@media (hover: hover) {
+  .records .meal-row:hover { background: var(--color-surface-alt); }
+  .records-body:hover, .records-training .pill-link:hover { box-shadow: 0 0 0 2px var(--color-primary); }
+}
+@media (min-width: 48rem) {
+  .records { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--space-6); }
+  .records > h1 { grid-column: 1 / -1; }
+  .records > .today-actions { grid-column: 1 / -1; }
+  .records-training { grid-column: 1; }
+  .records > section[aria-label="飲食"] { grid-column: 2; grid-row: span 2; }
+  .records-body { grid-column: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .records a.card.link:active, .records .card-links a.pill-link:active { transform: none; }
+}
 .records .today-actions { padding: var(--space-4); overflow-wrap: anywhere; }
 .today-actions .row { color: var(--color-primary); font-weight: 700; }
 .records .metric-value { line-height: 1; }

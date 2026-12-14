@@ -180,7 +180,7 @@ export const mealRoutes =
             .code(400)
             .send({ error: "bad_request" } satisfies ApiError);
         }
-        return { foods: await searchFoods(db, q) } satisfies {
+        return { foods: await searchFoods(db, uid(req), q) } satisfies {
           foods: Food[];
         };
       },

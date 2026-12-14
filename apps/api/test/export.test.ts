@@ -1,3 +1,4 @@
+import { shareWithCurrentCoach } from "./coach-binding";
 import { CONSENT_VERSION, type DataExport } from "@gac/shared";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
@@ -29,7 +30,7 @@ import {
   joinCoach,
   unlinkStudent,
 } from "../src/coach/repo";
-import { setDataShare } from "../src/coach/data-share-repo";
+
 import {
   reviewApplication,
   submitApplication,
@@ -439,9 +440,9 @@ describe("exportUserData data sharing", () => {
     await joinCoach(t.db, inviteCode, student, false, NOW);
     await joinCoach(t.db, inviteCode, other, false, NOW);
     const later = new Date("2026-10-23T04:00:00Z");
-    await setDataShare(t.db, student, true, NOW);
-    await setDataShare(t.db, student, false, later);
-    await setDataShare(t.db, other, true, NOW);
+    await shareWithCurrentCoach(t.db, student, true, NOW);
+    await shareWithCurrentCoach(t.db, student, false, later);
+    await shareWithCurrentCoach(t.db, other, true, NOW);
     await t.db.insert(userProfiles).values({
       userId: student,
       sex: "female",

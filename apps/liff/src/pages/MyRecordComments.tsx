@@ -115,7 +115,7 @@ export function myRecordThread(
 ): ThreadCalls {
   return {
     load: () => getMyRecordThread(kind, id),
-    send: (body) => addMyRecordComment(kind, id, body),
+    send: (body, binding) => addMyRecordComment(kind, id, body, binding),
     remove: deleteMyComment,
     report: fatalOnly(onFatal),
     recover: recoverRecord,

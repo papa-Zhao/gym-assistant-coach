@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 import re
+import uuid
 from typing import Any
 
 import httpx
@@ -73,6 +74,7 @@ class FakeApi:
         meal_outcome: str = "draft",
         meal_fail_status: int | None = None,
     ) -> None:
+        self.events: set[str] = set()
         self.meal_outcome = meal_outcome
         self.meal_fail_status = meal_fail_status
         self.meal_raises: Exception | None = None
@@ -85,6 +87,15 @@ class FakeApi:
         self.today_result = today
         self.fail_status = fail_status
         self.calls: list[tuple[Any, ...]] = []
+
+    def begin_event(self, event_id: str, attempt: str) -> bool:
+        if event_id in self.events:
+            return False
+        self.events.add(event_id)
+        return True
+
+    def finish_event(self, event_id: str, attempt: str) -> None:
+        pass
 
     def _maybe_fail(self) -> None:
         if self.fail_status is not None:
@@ -210,7 +221,7 @@ def event(kind: str, **extra: Any) -> dict[str, Any]:
         "mode": "active",
         "timestamp": 1760000000000,
         "source": {"type": "user", "userId": USER},
-        "webhookEventId": "01ABC",
+        "webhookEventId": uuid.uuid4().hex,
         "deliveryContext": {"isRedelivery": False},
     }
     if kind == "follow":
@@ -1076,3 +1087,71 @@ def test_keyword_yueke_replies_entry_flex() -> None:
         "https://liff.line.me/1234-abcd/bookings"
     )
     assert not [c for c in api.calls if c[0] == "ask"]
+
+
+@pytest.mark.parametrize("source_type", ["group", "room"])
+@pytest.mark.parametrize("limit", [0, 20])
+def test_shared_chat_with_user_id_has_no_side_effects(source_type, limit):
+    api, line = FakeApi(consented=True), FakeLine()
+    client = TestClient(create_app(SETTINGS, api, line, limiter=UserRateLimiter(limit=limit)))
+    source = {"type": source_type, f"{source_type}Id": "shared", "userId": USER}
+    for item in [text_event(), consent_postback(), event("follow"), event("unfollow")]:
+        assert post(client, [{**item, "source": source}]).status_code == 200
+    assert api.calls == line.replies == line.loading == []
+    assert not api.events
+
+
+def test_missing_signature_does_not_consume_body(client, monkeypatch):
+    from starlette.requests import Request
+
+    def unread(*args):
+        pytest.fail("unsigned webhook body consumed")
+
+    monkeypatch.setattr(Request, "stream", unread)
+    assert client.post("/webhook", content=b"x").status_code == 400
+
+
+def test_webhook_limits_stream_even_with_small_declared_length(client):
+    chunks = [b"x" * 600_000, b"x" * 600_000]
+    response = client.post(
+        "/webhook",
+        content=iter(chunks),
+        headers={"X-Line-Signature": sign(b"x"), "content-length": "1"},
+    )
+    assert response.status_code == 413
+
+
+def test_webhook_rejects_signature_for_lossily_decoded_body(client):
+    raw = b'{"events":[],"bad":"\xff"}'
+    signature = sign(raw.decode(errors="replace").encode())
+    assert (
+        client.post("/webhook", content=raw, headers={"X-Line-Signature": signature}).status_code
+        == 400
+    )
+
+
+def test_meal_redelivery_skips_all_effects_on_another_bot_instance():
+    api, line = FakeApi(consented=True), FakeLine()
+    meal = text_event("午餐 雞腿便當")
+    for retry in (False, True):
+        meal["deliveryContext"]["isRedelivery"] = retry
+        client = TestClient(create_app(SETTINGS, api, line))
+        assert post(client, [meal]).status_code == 200
+    assert [c[0] for c in api.calls] == ["sync", "log_meal_text"]
+    assert len(line.replies) == len(line.loading) == 1
+
+
+def test_unavailable_event_store_requests_redelivery_without_handling_the_event(monkeypatch):
+    api, line = FakeApi(consented=True), FakeLine()
+    client = TestClient(create_app(SETTINGS, api, line))
+
+    def unavailable(event_id, attempt):
+        raise ApiError(503)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(api, "begin_event", unavailable)
+        meal = text_event("午餐 雞腿便當")
+        assert post(client, [meal]).status_code == 503
+        assert not api.calls
+    assert post(client, [meal]).status_code == 200
+    assert len(line.replies) == 1

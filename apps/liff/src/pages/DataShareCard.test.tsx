@@ -4,7 +4,8 @@ import type { DataShareStatus } from "@gac/shared";
 import { configureApi } from "../api";
 import { DataShareCard } from "./DataShareCard";
 
-const COACH = { name: "王教練" };
+const binding = { coachUserId: "coach", bindingVersion: "revision" };
+const COACH = { name: "王教練", binding };
 const OFF: DataShareStatus = { coach: COACH, granted: false, grantedAt: null };
 const ON: DataShareStatus = {
   coach: COACH,
@@ -124,7 +125,7 @@ describe("DataShareCard", () => {
     expect(
       screen.queryByRole("button", { name: "確定分享" }),
     ).not.toBeInTheDocument();
-    expect(puts).toEqual([{ granted: true }]);
+    expect(puts).toEqual([{ granted: true, binding }]);
   });
 
   it("cancel closes the panel without saving", async () => {
@@ -148,7 +149,7 @@ describe("DataShareCard", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("已停止分享");
     expect(toggle).not.toBeChecked();
     expect(screen.getByText(OFF_CAPTION)).toBeInTheDocument();
-    expect(puts).toEqual([{ granted: false }]);
+    expect(puts).toEqual([{ granted: false, binding }]);
 
     fireEvent.click(toggle);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();

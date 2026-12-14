@@ -1,9 +1,10 @@
+import { shareWithCurrentCoach } from "./coach-binding";
 import { PROGRAM_LIMITS, type ProgramInput, type Template } from "@gac/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { issueSession } from "../src/auth/session";
-import { setDataShare } from "../src/coach/data-share-repo";
+
 import { listBuiltinStrength } from "../src/coach/program-repo";
 import {
   getOrCreateCoachSettings,
@@ -162,7 +163,7 @@ describe("coach program routes", () => {
 
   it.each(routes)("%s works with an active grant too", async (_, run) => {
     await link();
-    await setDataShare(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
     const program = await create("first");
     expect([200, 201, 204]).toContain((await run(program.id)).statusCode);
   });
@@ -185,7 +186,7 @@ describe("coach program routes", () => {
     // The student asked to delete the account.
     await t.db.delete(coachStudents);
     await link();
-    await requestAccountDeletion(t.db, S, NOW);
+    await requestAccountDeletion(t.db, S, NOW, new Uint8Array(32));
     expect((await run(program.id)).statusCode).toBe(404);
   });
 
@@ -307,7 +308,7 @@ describe("coach program routes", () => {
 
   it("never writes the access log", async () => {
     await link();
-    await setDataShare(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
     const created = await create();
     await call("GET", base());
     await call("PUT", `${base()}/${created.id}`, input("x"));

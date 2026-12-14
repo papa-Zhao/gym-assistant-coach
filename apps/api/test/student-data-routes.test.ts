@@ -1,8 +1,9 @@
+import { shareWithCurrentCoach } from "./coach-binding";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { issueSession } from "../src/auth/session";
-import { setDataShare } from "../src/coach/data-share-repo";
+
 import {
   getOrCreateCoachSettings,
   joinCoach,
@@ -119,7 +120,7 @@ describe("coach student data routes", () => {
   }
   const grant = async () => {
     await link();
-    await setDataShare(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
   };
   const url = (resource: string, id = S) => `/coach/students/${id}/${resource}`;
   const getAs = (path: string, headers = coachH) =>
@@ -186,7 +187,7 @@ describe("coach student data routes", () => {
         "revoked",
         async () => {
           await grant();
-          await setDataShare(t.db, S, false, NOW);
+          await shareWithCurrentCoach(t.db, S, false, NOW);
         },
         403,
       ],
@@ -210,7 +211,7 @@ describe("coach student data routes", () => {
         "student deleted",
         async () => {
           await grant();
-          await requestAccountDeletion(t.db, S, NOW);
+          await requestAccountDeletion(t.db, S, NOW, new Uint8Array(32));
         },
         404,
       ],

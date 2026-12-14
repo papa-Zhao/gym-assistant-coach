@@ -14,6 +14,17 @@ import {
   type SaveProgramDayResponse,
   type TodayResponse,
 } from "@gac/shared";
+import {
+  beginEvent,
+  finishEvent,
+  claimFor,
+  commitTo,
+  webhookWrite,
+  eventClaimSchema,
+  PendingWebhook,
+  InactiveWebhook,
+  type EventClaim,
+} from "./webhook-events.js";
 import type { FastifyPluginAsync } from "fastify";
 import { apiErrorHandler, bearerAuth } from "../http.js";
 import type { AppDeps } from "../deps.js";
@@ -160,7 +171,27 @@ export const internalRoutes =
       }),
     );
 
-    app.setErrorHandler(apiErrorHandler);
+    app.setErrorHandler((err, req, reply) => {
+      if (err instanceof PendingWebhook)
+        return reply.code(503).send({ error: "webhook_pending" });
+      if (err instanceof InactiveWebhook)
+        return reply.code(409).send({ error: "inactive_webhook" });
+      return apiErrorHandler(err as import("fastify").FastifyError, req, reply);
+    });
+
+    app.post<{ Body: EventClaim }>(
+      "/events/begin",
+      { schema: eventClaimSchema },
+      (req) => beginEvent(db, req.body, now()),
+    );
+    app.post<{ Body: EventClaim }>(
+      "/events/finish",
+      { schema: eventClaimSchema },
+      async (req, reply) => {
+        await finishEvent(db, req.body);
+        return reply.code(204).send();
+      },
+    );
 
     // Photo bytes arrive raw from the bot. Registered here only, so the public
     // routes keep rejecting octet-stream bodies.
@@ -197,7 +228,13 @@ export const internalRoutes =
       "/users/sync",
       { schema: syncSchema },
       async (req) =>
-        syncUser(db, req.body.lineUserId, req.body.displayName ?? null),
+        webhookWrite(
+          db,
+          req.headers,
+          (tx) =>
+            syncUser(tx, req.body.lineUserId, req.body.displayName ?? null),
+          false,
+        ),
     );
 
     app.post<{ Body: { lineUserId: string; version: string } }>(
@@ -205,8 +242,10 @@ export const internalRoutes =
       { schema: consentSchema },
       async (req, reply) => {
         // A postback may arrive from a user the api has never seen.
-        await syncUser(db, req.body.lineUserId, null);
-        await recordConsent(db, req.body.lineUserId, req.body.version);
+        await webhookWrite(db, req.headers, async (tx) => {
+          await syncUser(tx, req.body.lineUserId, null);
+          await recordConsent(tx, req.body.lineUserId, req.body.version);
+        });
         return reply.code(204).send();
       },
     );
@@ -215,7 +254,9 @@ export const internalRoutes =
       "/users/unfollow",
       { schema: unfollowSchema },
       async (req, reply) => {
-        await markUnfollowed(db, req.body.lineUserId);
+        await webhookWrite(db, req.headers, (tx) =>
+          markUnfollowed(tx, req.body.lineUserId),
+        );
         return reply.code(204).send();
       },
     );
@@ -235,7 +276,14 @@ export const internalRoutes =
       const user = await findByLineUserId(db, req.body.lineUserId);
       if (!user) return reply.code(404).send(notFound);
       const outcome = await logMealFromText(
-        { db, parser: deps.mealParser, now },
+        {
+          db,
+          commit: commitTo(db, req.headers),
+          claim: claimFor(db, req.headers),
+          sessionSecret: deps.sessionSecret,
+          parser: deps.mealParser,
+          now,
+        },
         user.id,
         req.body.mealType,
         req.body.text,
@@ -256,9 +304,13 @@ export const internalRoutes =
         }
         const user = await findByLineUserId(db, req.headers["x-line-user-id"]);
         if (!user) return reply.code(404).send(notFound);
+        const image = req.body;
         const outcome = await logMealFromPhoto(
           {
             db,
+            commit: commitTo(db, req.headers),
+            claim: claimFor(db, req.headers),
+            sessionSecret: deps.sessionSecret,
             parser: deps.mealParser,
             photos: deps.photoStore,
             photoTimeoutMs: deps.photoTimeoutMs,
@@ -266,7 +318,7 @@ export const internalRoutes =
             log: req.log,
           },
           user.id,
-          req.body,
+          image,
         );
         return outcome.kind === "draft"
           ? { outcome: "draft", meal: outcome.meal }
@@ -281,11 +333,8 @@ export const internalRoutes =
         const user = await findByLineUserId(db, req.body.lineUserId);
         if (!user) return reply.code(404).send(notFound);
         const clock = now();
-        const meal: Meal | null = await confirmMeal(
-          db,
-          user.id,
-          req.params.id,
-          clock,
+        const meal: Meal | null = await webhookWrite(db, req.headers, (tx) =>
+          confirmMeal(tx, user.id, req.params.id, clock),
         );
         if (!meal) return reply.code(404).send(notFound);
         const today = await todayFor(user.id, clock);
@@ -309,12 +358,8 @@ export const internalRoutes =
       async (req, reply) => {
         const user = await findByLineUserId(db, req.body.lineUserId);
         if (!user) return reply.code(404).send(notFound);
-        const meal = await setMealType(
-          db,
-          user.id,
-          req.params.id,
-          req.body.mealType,
-          now(),
+        const meal = await webhookWrite(db, req.headers, (tx) =>
+          setMealType(tx, user.id, req.params.id, req.body.mealType, now()),
         );
         if (!meal) return reply.code(404).send(notFound);
         return { meal };
@@ -331,15 +376,17 @@ export const internalRoutes =
             .code(400)
             .send({ error: "bad_request" } satisfies ApiError);
         }
-        const { userId } = await syncUser(db, lineUserId, null);
-        const date = taipeiDate(now());
-        await recordMetric(db, userId, date, key, value);
-        return {
-          key,
-          value: roundMetric(value),
-          date,
-          previous: await previousMetric(db, userId, key, date),
-        };
+        return webhookWrite(db, req.headers, async (tx) => {
+          const { userId } = await syncUser(tx, lineUserId, null);
+          const date = taipeiDate(now());
+          await recordMetric(tx, userId, date, key, value);
+          return {
+            key,
+            value: roundMetric(value),
+            date,
+            previous: await previousMetric(tx, userId, key, date),
+          };
+        });
       },
     );
 
@@ -350,7 +397,14 @@ export const internalRoutes =
         const user = await findByLineUserId(db, req.body.lineUserId);
         if (!user) return reply.code(404).send(notFound);
         return askCoach(
-          { db, advisor: deps.advisor, now },
+          {
+            db,
+            commit: commitTo(db, req.headers),
+            claim: claimFor(db, req.headers),
+            sessionSecret: deps.sessionSecret,
+            advisor: deps.advisor,
+            now,
+          },
           user.id,
           req.body.text,
         );
@@ -365,12 +419,8 @@ export const internalRoutes =
       async (req, reply): Promise<SaveProgramDayResponse | ApiError> => {
         const user = await findByLineUserId(db, req.body.lineUserId);
         if (!user) return reply.code(404).send(notFound);
-        const saved = await saveProgramDay(
-          db,
-          user.id,
-          req.body.programId,
-          req.body.day,
-          now(),
+        const saved = await webhookWrite(db, req.headers, (tx) =>
+          saveProgramDay(tx, user.id, req.body.programId, req.body.day, now()),
         );
         if (!saved) return reply.code(404).send(notFound);
         return saved;
@@ -383,7 +433,9 @@ export const internalRoutes =
       async (req, reply) => {
         const user = await findByLineUserId(db, req.body.lineUserId);
         if (!user) return reply.code(404).send(notFound);
-        await endConversation(db, user.id, now());
+        await webhookWrite(db, req.headers, (tx) =>
+          endConversation(tx, user.id, now()),
+        );
         return reply.code(204).send();
       },
     );

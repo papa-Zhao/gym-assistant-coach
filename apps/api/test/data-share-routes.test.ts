@@ -1,3 +1,4 @@
+import { displayedBinding } from "./coach-binding";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
@@ -76,15 +77,17 @@ describe("data share routes", () => {
   };
   const get = () =>
     app.inject({ method: "GET", url: "/my-coach/data-share", headers: h });
-  const put = (payload?: object) =>
+  const put = async (payload?: object) =>
     app.inject({
       method: "PUT",
       url: "/my-coach/data-share",
       headers: h,
-      ...(payload ? { payload } : {}),
+      ...(payload
+        ? { payload: { binding: await displayedBinding(t.db, S), ...payload } }
+        : {}),
     });
   const notGranted = {
-    coach: { name: "Coach" },
+    coach: { name: "Coach", binding: expect.any(Object) },
     granted: false,
     grantedAt: null,
   };
@@ -117,13 +120,25 @@ describe("data share routes", () => {
     expect(await t.db.select().from(dataShareEvents)).toEqual([]);
   });
 
+  it("requires the displayed binding for consent", async () => {
+    await link();
+    const res = await app.inject({
+      method: "PUT",
+      url: "/my-coach/data-share",
+      headers: h,
+      payload: { granted: true },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(await t.db.select().from(dataShareEvents)).toHaveLength(0);
+  });
+
   it("grants and revokes once linked", async () => {
     await link();
     expect((await get()).json()).toEqual(notGranted);
     const on = await put({ granted: true });
     expect(on.statusCode).toBe(200);
     expect(on.json()).toEqual({
-      coach: { name: "Coach" },
+      coach: { name: "Coach", binding: expect.any(Object) },
       granted: true,
       grantedAt: NOW.toISOString(),
     });

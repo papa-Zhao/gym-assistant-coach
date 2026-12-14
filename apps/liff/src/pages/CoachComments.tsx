@@ -88,8 +88,12 @@ const resolved = (group: Group) => () => Promise.resolve(group.thread);
  */
 const reloadNotes = (group: Group) => async () => {
   const { groups } = await getMyNotes();
-  const same = groups.filter((g) => g.coachName === group.coachName);
-  const found = same.find((g) => g.current) ?? same[0];
+  const found = groups.find(
+    (g) =>
+      group.thread.binding &&
+      g.thread.binding?.coachUserId === group.thread.binding.coachUserId &&
+      g.thread.binding?.bindingVersion === group.thread.binding.bindingVersion,
+  );
   return found?.thread ?? { ...group.thread, canReply: false };
 };
 

@@ -30,3 +30,27 @@ resource "google_cloud_scheduler_job" "daily" {
 
   depends_on = [google_project_service.enabled]
 }
+
+resource "google_cloud_scheduler_job" "purge" {
+  name             = "purge"
+  region           = var.region
+  schedule         = "*/15 * * * *"
+  time_zone        = "Asia/Taipei"
+  attempt_deadline = "300s"
+
+  retry_config {
+    retry_count = 1
+  }
+
+  http_target {
+    http_method = "POST"
+    uri         = "${local.api_url}/jobs/purge"
+
+    oidc_token {
+      service_account_email = google_service_account.scheduler_invoker.email
+      audience              = local.internal_aud
+    }
+  }
+
+  depends_on = [google_project_service.enabled]
+}

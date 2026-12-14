@@ -10,18 +10,28 @@ import {
   taipeiDate,
   taipeiInstant,
 } from "@gac/shared";
-import { and, desc, eq, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   endMs,
   getBusy,
   getRules,
-  getStudentCoach,
   getStudentHolding,
   holdsSlot,
   listExceptions,
   startMs,
 } from "../coach/availability-repo";
-import { bookings, users } from "../db/schema";
+import { bookings, coachSettings, coachStudents, users } from "../db/schema";
 import type { Db } from "../users/repo";
 
 const MINUTE_MS = 60_000;
@@ -108,6 +118,24 @@ export function isExclusionViolation(err: unknown): boolean {
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+export function lockBookingParties(
+  tx: Tx,
+  coachUserId: string,
+  studentUserId: string,
+) {
+  return tx
+    .select({ id: users.id, role: users.role, displayName: users.displayName })
+    .from(users)
+    .where(
+      and(
+        inArray(users.id, [coachUserId, studentUserId]),
+        ne(users.status, "deleted"),
+      ),
+    )
+    .orderBy(asc(users.id))
+    .for("share");
+}
+
 /**
  * Exclusion constraints ignore expires_at, so a pending booking past its
  * expiry still blocks the slot until swept. Mark those expired first.
@@ -181,58 +209,96 @@ export async function createStudentBooking(
   startsAt: string,
   now: Date,
 ): Promise<CreateResult> {
-  const coach = await getStudentCoach(db, studentUserId);
-  if (!coach) return { ok: false, reason: "no_coach" };
-  if (!coach.selfBookingEnabled) {
-    return { ok: false, reason: "self_booking_off" };
-  }
-  const start = Date.parse(startsAt);
-  if (Number.isNaN(start)) return { ok: false, reason: "slot_taken" };
+  return db.transaction(async (tx): Promise<CreateResult> => {
+    const [candidate] = await tx
+      .select({
+        coachUserId: coachStudents.coachUserId,
+        version: coachStudents.bindingVersion,
+      })
+      .from(coachStudents)
+      .where(
+        and(
+          eq(coachStudents.studentUserId, studentUserId),
+          isNull(coachStudents.unlinkedAt),
+        ),
+      );
+    if (!candidate) return { ok: false, reason: "no_coach" };
 
-  // Re-check the slot server-side against the coach's own rules and both
-  // parties' existing lessons on that Taipei day.
-  const date = taipeiDate(new Date(start));
-  // computeSlots does not cap the window; the caller does.
-  if (date > addDays(taipeiDate(now), BOOKING_WINDOW_DAYS - 1)) {
-    return { ok: false, reason: "slot_taken" };
-  }
-  const fromIso = new Date(taipeiInstant(date, "00:00")).toISOString();
-  const toIso = new Date(taipeiInstant(date, "24:00")).toISOString();
-  const [rules, exceptions, coachBusy, studentBusy] = await Promise.all([
-    getRules(db, coach.coachUserId),
-    listExceptions(db, coach.coachUserId, date),
-    getBusy(db, coach.coachUserId, fromIso, toIso, now),
-    getStudentHolding(db, studentUserId, fromIso, toIso, now),
-  ]);
-  const slots = computeSlots({
-    rules,
-    exceptions,
-    busy: [...coachBusy, ...studentBusy],
-    from: date,
-    to: date,
-    now,
-  });
-  if (!slots.some((s) => Date.parse(s) === start)) {
-    return { ok: false, reason: "slot_taken" };
-  }
-
-  const [student] = await db
-    .select({ displayName: users.displayName })
-    .from(users)
-    .where(eq(users.id, studentUserId));
-  const result = await insertStudentBooking(
-    db,
-    {
-      coachUserId: coach.coachUserId,
+    // Deletion takes the account lock before ending links and cancelling bookings.
+    const accounts = await lockBookingParties(
+      tx,
+      candidate.coachUserId,
       studentUserId,
-      coachName: coach.coachName || "LINE 使用者",
-      studentName: student?.displayName || "LINE 使用者",
-      startsAt: new Date(start).toISOString(),
-    },
-    now,
-  );
-  if (result === "slot_taken") return { ok: false, reason: "slot_taken" };
-  return { ok: true, booking: result };
+    );
+    const coach = accounts.find(
+      (u) => u.id === candidate.coachUserId && u.role === "coach",
+    );
+    const student = accounts.find((u) => u.id === studentUserId);
+    if (!coach || !student) return { ok: false, reason: "no_coach" };
+    const [link] = await tx
+      .select({ enabled: coachSettings.selfBookingEnabled })
+      .from(coachStudents)
+      .leftJoin(
+        coachSettings,
+        eq(coachSettings.coachUserId, coachStudents.coachUserId),
+      )
+      .where(
+        and(
+          eq(coachStudents.studentUserId, studentUserId),
+          eq(coachStudents.coachUserId, coach.id),
+          eq(coachStudents.bindingVersion, candidate.version),
+          isNull(coachStudents.unlinkedAt),
+        ),
+      )
+      .for("share", { of: coachStudents });
+    if (!link) return { ok: false, reason: "no_coach" };
+
+    if (link.enabled === false)
+      return { ok: false, reason: "self_booking_off" };
+    const start = Date.parse(startsAt);
+    if (Number.isNaN(start)) return { ok: false, reason: "slot_taken" };
+
+    // Re-check the slot server-side against the coach's own rules and both
+    // parties' existing lessons on that Taipei day.
+    const date = taipeiDate(new Date(start));
+    // computeSlots does not cap the window; the caller does.
+    if (date > addDays(taipeiDate(now), BOOKING_WINDOW_DAYS - 1)) {
+      return { ok: false, reason: "slot_taken" };
+    }
+    const fromIso = new Date(taipeiInstant(date, "00:00")).toISOString();
+    const toIso = new Date(taipeiInstant(date, "24:00")).toISOString();
+    const [rules, exceptions, coachBusy, studentBusy] = await Promise.all([
+      getRules(tx, coach.id),
+      listExceptions(tx, coach.id, date),
+      getBusy(tx, coach.id, fromIso, toIso, now),
+      getStudentHolding(tx, studentUserId, fromIso, toIso, now),
+    ]);
+    const slots = computeSlots({
+      rules,
+      exceptions,
+      busy: [...coachBusy, ...studentBusy],
+      from: date,
+      to: date,
+      now,
+    });
+    if (!slots.some((s) => Date.parse(s) === start)) {
+      return { ok: false, reason: "slot_taken" };
+    }
+
+    const result = await insertStudentBooking(
+      tx,
+      {
+        coachUserId: coach.id,
+        studentUserId,
+        coachName: coach.displayName || "LINE 使用者",
+        studentName: student.displayName || "LINE 使用者",
+        startsAt: new Date(start).toISOString(),
+      },
+      now,
+    );
+    if (result === "slot_taken") return { ok: false, reason: "slot_taken" };
+    return { ok: true, booking: result };
+  });
 }
 
 const HISTORY_LIMIT = 20;

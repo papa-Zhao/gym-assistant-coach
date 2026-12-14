@@ -1,7 +1,8 @@
+import { shareWithCurrentCoach } from "./coach-binding";
 import { PROGRAM_LIMITS, type ProgramInput } from "@gac/shared";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { setDataShare } from "../src/coach/data-share-repo";
+
 import {
   createAssigned,
   deleteAssigned,
@@ -121,7 +122,7 @@ describe("program repo", () => {
     // Never linked.
     expect(await createAssigned(t.db, C, S, input())).toBe("not_found");
     await link(C);
-    await setDataShare(t.db, S, true, NOW);
+    await shareWithCurrentCoach(t.db, S, true, NOW);
     const created = await createAssigned(t.db, C, S, input());
     if (typeof created === "string") throw new Error(created);
 
@@ -148,7 +149,7 @@ describe("program repo", () => {
     expect(await updateAssigned(t.db, C, S, created.id, input("y"))).not.toBe(
       "not_found",
     );
-    await requestAccountDeletion(t.db, S, LATER);
+    await requestAccountDeletion(t.db, S, LATER, new Uint8Array(32));
     expect(await createAssigned(t.db, C, S, input())).toBe("not_found");
     expect(await deleteAssigned(t.db, C, S, created.id)).toBe("not_found");
     // The template itself is still the student's.
