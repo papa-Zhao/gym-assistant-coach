@@ -15,6 +15,21 @@ function api(targetKcal: number | null, comments: ThreadSummaries = {}) {
 }
 
 describe("MealsCard", () => {
+  it("loads the selected day and keeps it on meal links", async () => {
+    const m = meal();
+    const calls = fakeApi(() => ({
+      date: m.eatenOn,
+      meals: [m],
+      consumed: m.total,
+      comments: {},
+    }));
+    render(<MealsCard onFatal={vi.fn()} date={m.eatenOn} />);
+    expect(await screen.findByRole("link", { name: /早餐/ })).toHaveAttribute(
+      "href",
+      "/meal?type=breakfast&date=2026-10-22",
+    );
+    expect(calls.map((c) => c.path)).toEqual(["/meals?date=2026-10-22"]);
+  });
   it("lists the lunch row and add rows for missing meals", async () => {
     api(2000);
     render(<MealsCard onFatal={vi.fn()} />);

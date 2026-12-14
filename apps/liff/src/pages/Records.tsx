@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   METRIC_LIMITS,
   taipeiDate,
+  addDays,
   type ActiveSession,
   type StudentBooking,
   type BodyMetricsResponse,
@@ -24,6 +25,7 @@ import { timeLabel } from "./coach/availabilityFormat";
 import { isAuthExpired } from "./workout/fields";
 
 function TodayActions({ onFatal }: RecordsProps) {
+  const today = taipeiDate(new Date());
   const [active, setActive] = useState<ActiveSession | null>(null);
   const [lessons, setLessons] = useState<StudentBooking[]>([]);
   const [unread, setUnread] = useState(0);
@@ -45,7 +47,7 @@ function TodayActions({ onFatal }: RecordsProps) {
       live = false;
     };
   }, [onFatal]);
-  const today = taipeiDate(new Date());
+
   const confirmed = lessons.filter(
     (b) =>
       b.status === "confirmed" && taipeiDate(new Date(b.startsAt)) === today,
@@ -83,7 +85,73 @@ interface RecordsProps {
   onFatal: (err?: unknown) => void;
 }
 
-export function Records({ onFatal }: RecordsProps) {
+export function Records({
+  onFatal,
+  today = taipeiDate(new Date()),
+  initialDate = today,
+}: RecordsProps & { today?: string; initialDate?: string }) {
+  const [date, setDate] = useState(initialDate);
+  function select(next: string) {
+    if (next.length !== 10 || next > today || next < "1000-01-01") return;
+    setDate(next);
+    const url = new URL(window.location.href);
+    if (next === today) url.searchParams.delete("date");
+    else url.searchParams.set("date", next);
+    window.history.replaceState(window.history.state, "", url);
+  }
+  const picker = (
+    <div className="record-date">
+      <button
+        type="button"
+        className="secondary"
+        aria-label="前一天"
+        disabled={date === "1000-01-01"}
+        onClick={() => select(addDays(date, -1))}
+      >
+        ‹
+      </button>
+      <input
+        aria-label="紀錄日期"
+        type="date"
+        min="1000-01-01"
+        max={today}
+        value={date}
+        onChange={(e) => select(e.target.value)}
+      />
+      <button
+        type="button"
+        className="secondary"
+        aria-label="後一天"
+        disabled={date >= today}
+        onClick={() => select(addDays(date, 1))}
+      >
+        ›
+      </button>
+      <button
+        type="button"
+        className="text-button"
+        disabled={date === today}
+        onClick={() => select(today)}
+      >
+        今天
+      </button>
+    </div>
+  );
+  if (date === today) return <TodayRecords onFatal={onFatal} picker={picker} />;
+  return (
+    <main className="records">
+      <h1>我的紀錄</h1>
+      {picker}
+      <section className="past-records" key={date}>
+        <MealsCard date={date} onFatal={onFatal} />
+      </section>
+    </main>
+  );
+}
+function TodayRecords({
+  onFatal,
+  picker,
+}: RecordsProps & { picker: React.ReactNode }) {
   const [data, setData] = useState<BodyMetricsResponse | null>(null);
   const [week, setWeek] = useState<WeekStats | null>(null);
 
@@ -118,6 +186,7 @@ export function Records({ onFatal }: RecordsProps) {
   return (
     <main className="records">
       <h1>我的紀錄</h1>
+      {picker}
       <TodayActions onFatal={onFatal} />
       <MealsCard onFatal={onFatal} />
       <a className="card link" href="/records/body">

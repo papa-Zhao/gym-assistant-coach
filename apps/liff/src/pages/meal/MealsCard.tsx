@@ -13,6 +13,7 @@ import { Ring } from "../../components/Ring";
 import { Skeleton } from "../../components/Skeleton";
 
 interface MealsCardProps {
+  date?: string;
   /** Called when the session cannot be recovered or loading failed. */
   onFatal: (err?: unknown) => void;
 }
@@ -25,13 +26,14 @@ export function mealSummary(meal: Meal): string {
   return names.join("＋") + (meal.items.length > 2 ? "等" : "");
 }
 
-export function MealsCard({ onFatal }: MealsCardProps) {
+export function MealsCard({ date, onFatal }: MealsCardProps) {
+  const suffix = date ? `&date=${date}` : "";
   const [day, setDay] = useState<DayMeals | null>(null);
   const [targets, setTargets] = useState<Partial<Targets> | null>(null);
 
   useEffect(() => {
     let live = true;
-    apiFetch<DayMeals>("/meals")
+    apiFetch<DayMeals>(date ? `/meals?date=${date}` : "/meals")
       .then((res) => {
         if (live) setDay(res);
       })
@@ -39,22 +41,23 @@ export function MealsCard({ onFatal }: MealsCardProps) {
         if (live) onFatal(err);
       });
     // A missing target only hides the progress bar.
-    apiFetch<ProfileResponse>("/profile")
-      .then((res) => {
-        if (live) setTargets(res.targets ?? null);
-      })
-      .catch(() => undefined);
+    if (!date)
+      apiFetch<ProfileResponse>("/profile")
+        .then((res) => {
+          if (live) setTargets(res.targets ?? null);
+        })
+        .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [onFatal]);
+  }, [onFatal, date]);
 
   const head = (
     <div className="card-head">
       <span className="card-icon">
         <Icon name="utensils" />
       </span>
-      <h2>今日飲食</h2>
+      <h2>{date ? `${date} 飲食` : "今日飲食"}</h2>
     </div>
   );
 
@@ -152,7 +155,7 @@ export function MealsCard({ onFatal }: MealsCardProps) {
         {rows.map(({ type, meal }) =>
           meal ? (
             <Fragment key={meal.id}>
-              <a className="row meal-row" href={`/meal?id=${meal.id}`}>
+              <a className="row meal-row" href={`/meal?id=${meal.id}${suffix}`}>
                 <span className="meal-type">{MEAL_TYPE_LABELS[type]}</span>
                 <span className="row-name">{mealSummary(meal)}</span>
                 <span className="meal-row-kcal">
@@ -167,7 +170,7 @@ export function MealsCard({ onFatal }: MealsCardProps) {
                 (day.comments[meal.id]?.unread ?? 0) > 0 && (
                   <a
                     className="row comment-new-tag"
-                    href={`/meal?id=${meal.id}&focus=comments&unread=${day.comments[meal.id]?.unread}`}
+                    href={`/meal?id=${meal.id}&focus=comments&unread=${day.comments[meal.id]?.unread}${suffix}`}
                     aria-label={`新留言，${mealSummary(meal)}`}
                   >
                     <Icon name="chat" size={16} />
@@ -176,7 +179,11 @@ export function MealsCard({ onFatal }: MealsCardProps) {
                 )}
             </Fragment>
           ) : (
-            <a key={type} className="row meal-row" href={`/meal?type=${type}`}>
+            <a
+              key={type}
+              className="row meal-row"
+              href={`/meal?type=${type}${suffix}`}
+            >
               <span className="meal-type">{MEAL_TYPE_LABELS[type]}</span>
               <span className="row-name muted">
                 {type === "snack" ? "有吃再記" : "還沒記錄"}

@@ -35,6 +35,7 @@ interface MealEditProps {
   onFatal: (err?: unknown) => void;
   /** After a save or delete; defaults to going back to the records page. */
   onDone?: () => void;
+  recordsHref?: string;
 }
 
 const NOT_FOUND = "找不到這一餐";
@@ -137,7 +138,8 @@ export function MealEdit({
   type = null,
   today,
   onFatal,
-  onDone = () => window.location.assign("/records"),
+  recordsHref = "/records",
+  onDone = () => window.location.assign(recordsHref),
 }: MealEditProps) {
   const editing = id !== null && id !== "";
   const [load, setLoad] = useState<Load>(editing ? "loading" : "ready");
@@ -199,7 +201,7 @@ export function MealEdit({
               ? NOT_FOUND
               : failureMessage(loadError, "載入失敗，請稍後再試。")}
           </p>
-          <a href="/records">回到我的紀錄</a>
+          <a href={recordsHref}>回到我的紀錄</a>
         </section>
       </main>
     );
