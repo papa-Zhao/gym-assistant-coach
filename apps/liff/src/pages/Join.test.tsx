@@ -49,9 +49,18 @@ describe("Join", () => {
     vi.mocked(join).mockResolvedValue({ result: "linked" });
     renderJoin();
     expect(await screen.findByText("加入阿傑的學員名單")).toBeInTheDocument();
+    expect(screen.getByText(/資料分享需另外開啟/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "加入" }));
     expect(await screen.findByText("加入成功")).toBeInTheDocument();
     expect(join).toHaveBeenCalledWith("ABC", false);
+    expect(screen.getByRole("link", { name: "前往約課" })).toHaveAttribute(
+      "href",
+      "/bookings",
+    );
+    expect(screen.getByRole("link", { name: "設定資料分享" })).toHaveAttribute(
+      "href",
+      "/settings#coach-sharing",
+    );
     fireEvent.click(screen.getByRole("button", { name: "關閉" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

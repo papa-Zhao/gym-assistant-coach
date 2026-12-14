@@ -82,7 +82,7 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
     );
 
   const close = (
-    <button type="button" onClick={onClose}>
+    <button type="button" className="secondary" onClick={onClose}>
       關閉
     </button>
   );
@@ -101,11 +101,22 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
       </main>
     );
 
+  const nextSteps = (
+    <nav className="card-links" aria-label="加入後的選項">
+      <a href="/bookings" className="pill-link primary">
+        前往約課
+      </a>
+      <a href="/settings#coach-sharing" className="pill-link">
+        設定資料分享
+      </a>
+    </nav>
+  );
   if (view.kind === "joined")
     return (
       <main>
         <section className="card stack">
           <h1>加入成功</h1>
+          {nextSteps}
           {close}
         </section>
       </main>
@@ -117,6 +128,7 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
       <main>
         <section className="card stack">
           <h1>你已經是{coachName}的學員</h1>
+          {nextSteps}
           {close}
         </section>
       </main>
@@ -136,6 +148,10 @@ export function Join({ code, onClose, onFatal }: JoinProps) {
         ) : (
           <h1>加入{coachName}的學員名單</h1>
         )}
+        <p>
+          加入後就能約課。資料分享需另外開啟，你可以在設定中隨時停止分享訓練、飲食與身體數據。
+        </p>
+        {switching && <p>更換教練後，原有的資料分享會自動關閉。</p>}
         {error && (
           <p className="error-text" role="alert">
             {error}
