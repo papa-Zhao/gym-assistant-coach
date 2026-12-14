@@ -41,9 +41,18 @@ export function DataShareCard({
     };
   }, [onFatal]);
 
+  const shareVisible = Boolean(status?.coach || loadError);
+  useEffect(() => {
+    if (shareVisible && window.location.hash === "#coach-sharing") {
+      document
+        .getElementById("coach-sharing")
+        ?.scrollIntoView?.({ block: "center" });
+    }
+  }, [shareVisible]);
+
   if (loadError)
     return (
-      <section className="card stack share-card">
+      <section id="coach-sharing" className="card stack share-card">
         <h2>教練</h2>
         <p className="error-text" role="alert">
           {loadError}
@@ -79,6 +88,7 @@ export function DataShareCard({
 
   return (
     <section
+      id="coach-sharing"
       className={`card stack share-card${confirming ? " confirming" : ""}`}
     >
       <h2>教練</h2>
