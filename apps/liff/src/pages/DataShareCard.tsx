@@ -88,6 +88,7 @@ export function DataShareCard({
 
   return (
     <section
+      id="coach-sharing"
       className={`card stack share-card${confirming ? " confirming" : ""}`}
     >
       <h2>教練</h2>
