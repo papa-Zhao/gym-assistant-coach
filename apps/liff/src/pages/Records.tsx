@@ -36,7 +36,7 @@ function TodayActions({ onFatal }: RecordsProps) {
       if (live) setActive(session);
     }, failed);
     getMyBookings().then((data) => {
-      if (live) setLessons(data.upcoming);
+      if (live) setLessons(data.upcoming ?? []);
     }, failed);
     getCommentsInbox().then((data) => {
       if (live) setUnread(data.unread);
@@ -62,7 +62,7 @@ function TodayActions({ onFatal }: RecordsProps) {
       )}
       {confirmed.map((b) => (
         <a className="row" href="/bookings" key={b.id}>
-          今天 {timeLabel(b.startsAt)} · {b.coachName} 的課
+          今天 {timeLabel(b.startsAt)} · {b.coachName}的課
         </a>
       ))}
       {pending > 0 && (

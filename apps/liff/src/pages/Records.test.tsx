@@ -63,7 +63,7 @@ describe("Records", () => {
       "href",
       "/workout",
     );
-    expect(await screen.findByText(/林教練 的課/)).toHaveAttribute(
+    expect(await screen.findByText(/林教練的課/)).toHaveAttribute(
       "href",
       "/bookings",
     );
