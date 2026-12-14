@@ -1001,7 +1001,7 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
   background: var(--color-surface-alt);
 }
 .segmented button {
-  min-height: ${minTouchTarget - 8}px;
+  min-height: ${minTouchTarget}px;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
@@ -1052,7 +1052,10 @@ button.text-danger { background: transparent; color: var(--color-danger); paddin
 .invite-error { margin: 0; padding: 0 var(--space-4) var(--space-2); }
 .invite-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
 .invite-row + .invite-row { border-top: 1px solid var(--color-border); }
-.invite-actions { display: flex; gap: var(--space-2); }
+.lesson-text { overflow-wrap:anywhere; }
+.lesson-text time strong { display:block; font-size:var(--font-size-heading); }
+.invite-actions > button { flex:1; }
+.invite-actions { flex:1 0 100%; display: flex; gap: var(--space-2); }
 .invite-actions > button { min-height: ${minTouchTarget}px; }
 .history-details { padding: var(--space-2) 0; }
 .history-details summary { min-height: ${minTouchTarget}px; display: flex; align-items: center; padding: 0 var(--space-4); font-weight: 700; cursor: pointer; }
