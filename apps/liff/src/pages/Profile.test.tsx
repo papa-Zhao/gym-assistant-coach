@@ -101,6 +101,7 @@ describe("Profile", () => {
 
   async function fillStepOne() {
     await screen.findByText("步驟 1／2");
+    expect(screen.getByText(/用這些資料估算/)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText("男"));
     fireEvent.change(screen.getByLabelText("出生年"), {
       target: { value: "1990" },
