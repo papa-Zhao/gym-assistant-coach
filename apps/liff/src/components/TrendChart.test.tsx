@@ -39,6 +39,8 @@ describe("TrendChart", () => {
       screen.getByRole("img", { name: "體重 30 天趨勢：從 73.6 到 72.4 kg" }),
     ).toBeInTheDocument();
     expect(container.querySelectorAll("circle")).toHaveLength(3);
+    for (const dot of container.querySelectorAll("circle"))
+      expect(dot).toHaveAttribute("fill", "var(--color-chart-daily)");
     expect(container.querySelector("polyline")).toHaveAttribute(
       "stroke",
       "var(--color-primary)",

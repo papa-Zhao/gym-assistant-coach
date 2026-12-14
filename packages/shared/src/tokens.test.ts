@@ -48,6 +48,7 @@ describe("color tokens", () => {
   it.each(modes)("%s: control borders meet WCAG 1.4.11 (3:1)", (mode) => {
     const c = colors[mode];
     for (const bg of [c.bg, c.surface]) {
+      expect(contrast(c.chartDaily, bg)).toBeGreaterThanOrEqual(3);
       expect(
         contrast(c.borderStrong, bg),
         `${c.borderStrong} on ${bg}`,
