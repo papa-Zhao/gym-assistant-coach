@@ -384,6 +384,12 @@ button.chip { color: var(--color-text); font-weight: 400; }
 .meal-photo { display: block; width: 100%; max-height: 240px; object-fit: cover; border-radius: ${radius.lg}px; margin-bottom: var(--space-4); }
 .meal-items:not(:empty) { margin-bottom: var(--space-4); }
 .meal-item { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
+.meal-heading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.meal-heading summary { cursor:pointer; padding:12px; min-height:44px; color:var(--color-primary); }
+.meal-item button.item-summary { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:8px; align-items:center; background:transparent; color:var(--color-text); padding:0; text-align:left; font-size:var(--font-size-body); }
+.item-summary span {overflow-wrap:anywhere;}
+.item-summary .num {font-size:var(--font-size-caption);}
+.item-summary .ai-tag {display:block;width:fit-content;}
 .meal-item + .meal-item { margin-top: 0; }
 .meal-item-head { display: flex; flex-direction: column; gap: var(--space-1); }
 .ai-tag { margin-left: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--color-primary-soft); color: var(--color-text); font-size: var(--font-size-caption); font-weight: 400; white-space: nowrap; }
