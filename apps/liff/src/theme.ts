@@ -260,6 +260,16 @@ a.card.link { display: block; color: inherit; text-decoration: none; }
   text-align: center;
 }
 .set-cell input.primary-border { border-color: var(--color-primary); }
+.workout .workout-controls { flex-wrap:wrap; }
+.workout-controls button.complete-current { flex: 1 0 100%; overflow-wrap:anywhere; }
+.workout .set-editor { scroll-margin-block: 8rem 11rem; padding:var(--space-3); border-radius:var(--radius-md); }
+.set-editor[data-current="true"] { background:var(--color-primary-soft); outline:2px solid var(--color-primary); }
+.set-adjust { display:grid; grid-template-columns:minmax(3rem,1fr) 44px minmax(3rem,1.25fr) 44px; gap:var(--space-2);align-items:center; }
+.set-adjust button.secondary {padding:0;}
+.set-adjust .set-cell {min-width:0;}
+.set-effort summary {cursor:pointer;min-height:44px;line-height:2.75;}
+main.workout {padding-bottom:calc(174px + env(safe-area-inset-bottom));}
+@media (max-height:480px) { .workout .workout-controls {position:static;} main.workout {padding-bottom:env(safe-area-inset-bottom);} }
 .set-editor { display: flex; flex-direction: column; gap: var(--space-2); }
 .field-error { font-size: var(--font-size-caption); }
 .editor-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
