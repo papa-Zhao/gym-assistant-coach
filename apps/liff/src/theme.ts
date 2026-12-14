@@ -844,6 +844,7 @@ button.block { width: 100%; }
 .muscle-bars { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); }
 .muscle-bars .bar-row { min-height: 28px; }
 button.more-button { align-self: flex-start; min-height: ${minTouchTarget}px; padding: 0; font-weight: 700; }
+.week-details summary { cursor:pointer; min-height: ${minTouchTarget}px; line-height: 2.75; font-weight:700; }
 .template-list { padding: 0; }
 .template-row { flex-direction: row; align-items: center; gap: var(--space-2); border-bottom: 1px solid var(--color-border); }
 .template-row:last-child { border-bottom: 0; }
