@@ -184,7 +184,12 @@ describe("ActiveWorkout", () => {
     expect(screen.getByText("1 ✓")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "＋ 加一組" }));
     expect(screen.getByLabelText("第 3 組重量")).toHaveValue("77.5");
-    expect(screen.getByLabelText("第 3 組次數")).toHaveValue("7");
+    const reps = screen.getByLabelText("第 3 組次數");
+    expect(reps).toHaveValue("7");
+    fireEvent.click(screen.getByLabelText("第 3 組增加一次"));
+    expect(reps).toHaveValue("8");
+    fireEvent.click(screen.getByLabelText("第 3 組減少一次"));
+    expect(reps).toHaveValue("7");
   });
 
   it("invalid reps shows field error", () => {

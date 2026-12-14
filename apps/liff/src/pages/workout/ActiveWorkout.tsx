@@ -641,7 +641,8 @@ function SetEditor({
     <div className="set-cell">
       <input
         aria-label={`第 ${label} 組${name}`}
-        inputMode="decimal"
+        inputMode={key === "reps" ? "numeric" : "decimal"}
+        onFocus={(e) => e.currentTarget.select()}
         step={extra.step}
         className={extra.primary ? "primary-border" : undefined}
         aria-invalid={errors[key] ? true : undefined}
@@ -651,6 +652,8 @@ function SetEditor({
     </div>
   );
 
+  const parsedReps = parseField(v.reps, SPEC.reps, true);
+  const reps = parsedReps.ok ? parsedReps.value : undefined;
   return (
     <form className="set-editor" onSubmit={(e) => void submit(e)}>
       <div className="set-row active">
@@ -660,6 +663,28 @@ function SetEditor({
         {input("rpe", "RPE", { step: "0.5" })}
         <span className="rest-auto">自動</span>
         <span />
+      </div>
+      <div className="rep-adjust">
+        {[-1, 1].map((delta) => (
+          <button
+            key={delta}
+            type="button"
+            className="secondary quiet"
+            aria-label={`第 ${label} 組${delta > 0 ? "增加" : "減少"}一次`}
+            disabled={
+              busy ||
+              reps === undefined ||
+              reps + delta < SPEC.reps.limits.min ||
+              reps + delta > SPEC.reps.limits.max
+            }
+            onClick={() => {
+              if (reps !== undefined)
+                setV({ ...v, reps: String(reps + delta) });
+            }}
+          >
+            {delta > 0 ? "＋" : "−"} 1 次
+          </button>
+        ))}
       </div>
       <Err message={errors.weight} />
       <Err message={errors.reps} />

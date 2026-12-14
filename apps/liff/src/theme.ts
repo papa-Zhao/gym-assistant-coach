@@ -282,6 +282,8 @@ button.text-button { background: transparent; color: var(--color-primary); }
 .start-button { margin-top: var(--space-6); }
 .exercise-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); }
 .exercise-head .exercise-name { flex: 1; min-width: 0; }
+.rep-adjust { display: flex; gap: var(--space-2); }
+.rep-adjust button { flex: 1; padding-inline: var(--space-2); }
 .set-hint { margin: 0; }
 .card-links { display: flex; gap: var(--space-2); }
 .card-links a { display: inline-flex; align-items: center; min-height: ${minTouchTarget}px; padding: 0 var(--space-2); }
