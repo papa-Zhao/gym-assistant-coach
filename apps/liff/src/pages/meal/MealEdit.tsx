@@ -25,6 +25,7 @@ import { FoodSearch } from "./FoodSearch";
 import { MealItemCard, lineTotals, type Line } from "./MealItemCard";
 
 interface MealEditProps {
+  commentFocus?: number | null;
   /** Existing meal to edit; otherwise a new meal for `today`. */
   id?: string | null;
   /** Meal type for a new meal; defaults from the Taipei hour. */
@@ -132,6 +133,7 @@ type Load = "loading" | "ready" | "missing" | "failed";
 
 export function MealEdit({
   id = null,
+  commentFocus = null,
   type = null,
   today,
   onFatal,
@@ -324,6 +326,8 @@ export function MealEdit({
           <h2 id="meal-comments">留言</h2>
           <CommentThread
             {...myRecordThread("meal", id, onFatal)}
+            scrollOnOpen={commentFocus !== null}
+            unread={commentFocus ?? 0}
             collapse
             label="這一餐的留言"
             composerLabel="回覆這一餐"

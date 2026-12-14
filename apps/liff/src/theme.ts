@@ -374,7 +374,7 @@ button.text-button { background: transparent; color: var(--color-primary); }
 .picker-photo { margin-top: var(--space-3); margin-bottom: var(--space-3); }
 .chip[aria-pressed="true"] { background: var(--color-primary-soft); border-color: var(--color-primary); font-weight: 700; }
 button.chip { color: var(--color-text); font-weight: 400; }
-.meal-page { padding-bottom: calc(${minTouchTarget}px * 3 + var(--space-8) + env(safe-area-inset-bottom)); }
+.meal-page { padding-bottom: calc(220px + env(safe-area-inset-bottom)); }
 .meal-page .chips { margin-bottom: var(--space-4); }
 .meal-photo { display: block; width: 100%; max-height: 240px; object-fit: cover; border-radius: ${radius.lg}px; margin-bottom: var(--space-4); }
 .meal-items:not(:empty) { margin-bottom: var(--space-4); }
@@ -402,6 +402,14 @@ button.chip { color: var(--color-text); font-weight: 400; }
 .food-kcal { flex-shrink: 0; }
 .food-source { margin: 0; }
 .meal-bar { flex-direction: column; gap: var(--space-2); }
+.meal-list .meal-row:has(+ .comment-new-tag) { border-bottom: 0; }
+.meal-list .row.comment-new-tag { justify-content: flex-start; gap: var(--space-1); color: var(--color-primary); min-height: ${minTouchTarget}px; }
+.meal-list .meal-row { flex-wrap: wrap; overflow-wrap: anywhere; }
+@media (max-height: 480px) {
+  .meal-page .meal-bar { position: static; margin-top: var(--space-4); }
+  main.meal-page { padding-bottom: env(safe-area-inset-bottom); }
+}
+.meal-comments :is(.comment-end, .comment-new-divider) { scroll-margin-bottom: calc(180px + env(safe-area-inset-bottom)); }
 .meal-bar p { margin: 0; }
 .meal-total { text-align: center; }
 .meal-kcal { margin: 0 0 var(--space-2); }

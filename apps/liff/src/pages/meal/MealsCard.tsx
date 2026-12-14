@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   MEAL_TYPE_LABELS,
   type DayMeals,
@@ -151,27 +151,30 @@ export function MealsCard({ onFatal }: MealsCardProps) {
       <div className="list meal-list">
         {rows.map(({ type, meal }) =>
           meal ? (
-            <a
-              key={meal.id}
-              className="row meal-row"
-              href={`/meal?id=${meal.id}`}
-            >
-              <span className="meal-type">{MEAL_TYPE_LABELS[type]}</span>
-              <span className="row-name">{mealSummary(meal)}</span>
-              <span className="meal-row-kcal">
-                {(day.comments[meal.id]?.unread ?? 0) > 0 && (
-                  <span className="comment-new-tag">
-                    <Icon name="chat" size={14} />
+            <Fragment key={meal.id}>
+              <a className="row meal-row" href={`/meal?id=${meal.id}`}>
+                <span className="meal-type">{MEAL_TYPE_LABELS[type]}</span>
+                <span className="row-name">{mealSummary(meal)}</span>
+                <span className="meal-row-kcal">
+                  {meal.status === "draft" && (
+                    <span className="badge draft-badge">草稿</span>
+                  )}
+                  <span className="num">{meal.total.kcal} kcal</span>
+                  <Icon name="chevronRight" size={16} />
+                </span>
+              </a>
+              {meal.status !== "draft" &&
+                (day.comments[meal.id]?.unread ?? 0) > 0 && (
+                  <a
+                    className="row comment-new-tag"
+                    href={`/meal?id=${meal.id}&focus=comments&unread=${day.comments[meal.id]?.unread}`}
+                    aria-label={`新留言，${mealSummary(meal)}`}
+                  >
+                    <Icon name="chat" size={16} />
                     新留言
-                  </span>
+                  </a>
                 )}
-                {meal.status === "draft" && (
-                  <span className="badge draft-badge">草稿</span>
-                )}
-                <span className="num">{meal.total.kcal} kcal</span>
-                <Icon name="chevronRight" size={16} />
-              </span>
-            </a>
+            </Fragment>
           ) : (
             <a key={type} className="row meal-row" href={`/meal?type=${type}`}>
               <span className="meal-type">{MEAL_TYPE_LABELS[type]}</span>
