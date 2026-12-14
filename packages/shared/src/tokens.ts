@@ -64,12 +64,14 @@ export const colors: Record<ColorMode, ColorTokens> = {
 };
 
 export const fontFamily = {
+  numeric: "'Noto Sans TC', system-ui, sans-serif",
   display: "'Noto Serif TC', serif",
   body: "'Noto Sans TC', system-ui, sans-serif",
 } as const;
 
 /** Font sizes in px: display/title use the serif face, the rest the sans face. */
 export const fontSize = {
+  result: 40,
   display: 32,
   title: 22,
   heading: 18,

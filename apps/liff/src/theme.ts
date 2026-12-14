@@ -194,7 +194,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: var(--color-surface);
   color: var(--color-text);
 }
-.metric-value { font-family: var(--font-display); font-weight: 900; font-size: var(--font-size-display); }
+.metric-value { font-family: var(--font-numeric); font-weight: 900; font-size: var(--font-size-display); }
 .metric-unit { margin-left: var(--space-1); color: var(--color-text-muted); }
 .change { margin: 0; color: var(--color-accent); font-weight: 700; }
 .chart { display: block; width: 100%; height: auto; }
@@ -296,7 +296,7 @@ button.text-button { background: transparent; color: var(--color-primary); }
 .finish-head { padding: var(--space-5) var(--space-6); background: var(--color-primary-soft); color: var(--color-primary-strong); }
 .finish-head h1 { margin: 0 0 var(--space-1); font-family: inherit; font-weight: 700; font-size: var(--font-size-caption); letter-spacing: 0.05em; }
 .finish-head p { margin: 0; line-height: 1.2; }
-.finish-value { font-family: var(--font-display); font-weight: 900; font-size: 40px; font-variant-numeric: tabular-nums; }
+.finish-value { font-family: var(--font-numeric); font-weight: 900; font-size: var(--font-size-result); font-variant-numeric: tabular-nums; }
 .finish-unit { margin-left: var(--space-2); font-weight: 700; }
 .finish-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: var(--space-2); margin: 0; padding: var(--space-4) var(--space-6) var(--space-5); list-style: none; }
 .finish-stats li { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3) var(--space-1); border-radius: var(--radius-sm); background: var(--color-surface-alt); }
@@ -494,6 +494,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--color-primary);
 :root { --shadow-card: 0 1px 2px rgba(43, 36, 32, 0.04), 0 6px 20px rgba(43, 36, 32, 0.06); }
 @media (prefers-color-scheme: dark) { :root { --shadow-card: none; } }
 .card { box-shadow: var(--shadow-card); }
+.card .card { box-shadow:none; border-radius:var(--radius-md); padding:var(--space-4); }
+button, a.pill-link, summary { touch-action: manipulation; }
+:where(button, a.pill-link, input, select, summary) { scroll-margin-block:var(--space-4); }
+summary:focus-visible, input:focus-visible, select:focus-visible {outline:2px solid var(--color-primary);outline-offset:2px;}
+:where(input[inputmode],.num,.metric-value,.stat-value,.finish-value,.ring-value,.meal-total strong,.target-tile strong) { font-variant-numeric:tabular-nums; }
+
 .icon { flex-shrink: 0; vertical-align: middle; }
 .num { font-variant-numeric: tabular-nums; }
 main > h1 { margin-bottom: var(--space-4); }
@@ -514,6 +520,7 @@ main > h1 { margin-bottom: var(--space-4); }
 a.card.link:active { transform: scale(0.99); }
 .card-links { gap: var(--space-3); margin-top: var(--space-4); }
 .card-links a.pill-link {
+  box-sizing:border-box; text-align:center; min-height:${minTouchTarget}px;
   flex: 1;
   justify-content: center;
   gap: var(--space-1);
@@ -568,7 +575,7 @@ a.card.link:active { transform: scale(0.99); }
   background: var(--color-surface-alt);
 }
 .stat-label { color: var(--color-text-muted); font-size: var(--font-size-caption); }
-.stat-value { font-family: var(--font-display); font-weight: 900; font-size: 28px; line-height: 1.1; }
+.stat-value { font-family: var(--font-numeric); font-weight: 900; font-size: var(--font-size-display); line-height: 1.1; }
 .stat-value small { margin-left: var(--space-1); font-family: var(--font-body); font-weight: 400; font-size: var(--font-size-caption); color: var(--color-text-muted); }
 
 /* Today's intake: ring + macro bars */
@@ -578,7 +585,7 @@ a.card.link:active { transform: scale(0.99); }
 .ring-fill { fill: none; stroke: var(--color-primary); stroke-linecap: round; transition: stroke-dashoffset 600ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .ring-fill { transition: none; } }
 .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.ring-value { font-family: var(--font-display); font-weight: 900; font-size: 28px; line-height: 1; }
+.ring-value { font-family: var(--font-numeric); font-weight: 900; font-size: 28px; line-height: 1; }
 .ring-unit { margin-top: var(--space-1); color: var(--color-text-muted); font-size: 12px; }
 .today-kcal { display: flex; align-items: center; gap: var(--space-5); }
 .today-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
@@ -621,7 +628,7 @@ a.card.link:active { transform: scale(0.99); }
   font-weight: 700;
 }
 button.discard-button {
-  min-height: 36px;
+  min-height: ${minTouchTarget}px;
   margin: var(--space-1) 0 var(--space-2);
   padding: 0;
   color: var(--color-text-muted);
@@ -671,7 +678,7 @@ button.add-set {
 
 /* Meal edit */
 .meal-types { margin-bottom: var(--space-4); }
-.meal-types button { min-height: 40px; }
+.meal-types button { min-height: ${minTouchTarget}px; }
 .meal-types button[aria-pressed="true"] { box-shadow: 0 1px 3px rgba(43, 36, 32, 0.12); color: var(--color-primary-strong); }
 .meal-item-head { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .meal-item-head .icon-btn { flex-shrink: 0; margin-right: calc(var(--space-2) * -1); }
@@ -758,7 +765,7 @@ button.meal-per-toggle { display: inline-flex; flex-shrink: 0; align-items: cent
 button.manual-add { align-self: flex-start; padding: 0; }
 .meal-total-row { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .meal-total { margin: 0; }
-.meal-total strong { font-family: var(--font-display); font-weight: 900; font-size: var(--font-size-title); }
+.meal-total strong { font-family: var(--font-numeric); font-weight: 900; font-size: var(--font-size-title); }
 .meal-total-macros { margin: 0; }
 .meal-bar > button { flex: none; width: 100%; }
 button.danger-text { color: var(--color-danger); }
@@ -1155,7 +1162,7 @@ button.student-open {
   background: var(--color-surface-alt);
   text-align: center;
 }
-.target-tile strong { font-family: var(--font-display); font-size: var(--font-size-heading); }
+.target-tile strong { font-family: var(--font-numeric); font-size: var(--font-size-heading); }
 .stack > .seg { margin: 0; }
 .not-shared { align-items: center; text-align: center; }
 .not-shared h2 { margin: 0; }
