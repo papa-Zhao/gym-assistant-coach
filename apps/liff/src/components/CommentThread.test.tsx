@@ -342,7 +342,7 @@ describe("CommentThread", () => {
     Element.prototype.scrollIntoView = scroll;
     setup(undefined, { unread: 1 });
     const divider = await screen.findByText("以下是新留言");
-    expect(scroll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
     expect(scroll.mock.contexts[0]).toBe(divider);
   });
 
@@ -352,7 +352,7 @@ describe("CommentThread", () => {
     Element.prototype.scrollIntoView = scroll;
     setup();
     const log = await screen.findByRole("log");
-    expect(scroll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
     expect(scroll.mock.contexts[0]).toBe(log.lastElementChild);
   });
 
@@ -362,6 +362,7 @@ describe("CommentThread", () => {
     Element.prototype.scrollIntoView = scroll;
     setup(undefined, { composer: "bottom" });
     await screen.findByText("蛋白質夠了");
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
     const target = scroll.mock.contexts[0] as Element;
     // The theme gives this target a scroll margin the size of the bar.
     expect(target).toHaveClass("comment-end");

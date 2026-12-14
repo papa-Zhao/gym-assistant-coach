@@ -732,6 +732,9 @@ button.add-set {
   font-size: var(--font-size-body);
 }
 .meal-subtotal { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.meal-quantities { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.meal-quantities button.secondary { flex: 1 1 4rem; padding-inline: var(--space-1); }
+.meal-quantities button[aria-pressed="true"] { background: var(--color-primary-soft); color: var(--color-primary-strong); border-color: currentColor; font-weight: 700; }
 .meal-per-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .meal-per-row .muted { min-width: 0; }
 button.meal-per-toggle { display: inline-flex; flex-shrink: 0; align-items: center; gap: 2px; padding: 0 var(--space-2); }
