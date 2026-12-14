@@ -80,7 +80,9 @@ export function FindSlots({ availability, onBook }: FindSlotsProps) {
                   <button
                     key={s}
                     type="button"
-                    className="chip"
+                    className="chip num"
+                    disabled={busy}
+                    aria-pressed={picked === s}
                     onClick={() => {
                       setError(null);
                       setPicked(s);

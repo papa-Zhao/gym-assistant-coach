@@ -117,7 +117,9 @@ describe("Bookings", () => {
 
   it("lists confirmed upcoming lessons with cancel only when ≥24h away", async () => {
     renderPage();
-    expect(await screen.findByText(bookingLabel(FAR.startsAt))).toBeVisible();
+    expect(
+      await screen.findByLabelText(bookingLabel(FAR.startsAt)),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "我的課・2" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -154,7 +156,7 @@ describe("Bookings", () => {
     fireEvent.click(screen.getByRole("button", { name: "取消這堂課" }));
     await waitFor(() => expect(cancelBooking).toHaveBeenCalledWith("far"));
     await waitFor(() =>
-      expect(screen.queryByText(bookingLabel(FAR.startsAt))).toBeNull(),
+      expect(screen.queryByLabelText(bookingLabel(FAR.startsAt))).toBeNull(),
     );
   });
 
@@ -435,7 +437,9 @@ describe("Bookings", () => {
       renderPage();
       expect(await screen.findByText("待回覆・1")).toBeInTheDocument();
       expect(screen.getAllByRole("button", { name: /^接受 / })).toHaveLength(1);
-      expect(screen.getByText(bookingLabel(INVITE.startsAt))).toBeVisible();
+      expect(
+        screen.getByLabelText(bookingLabel(INVITE.startsAt)),
+      ).toBeVisible();
       // 2026-12-03T10:30Z is 18:30 Taipei.
       expect(
         screen.getByText("王教練排的課・12/3 18:30 前回覆"),
@@ -444,7 +448,7 @@ describe("Bookings", () => {
 
     it("hides the block when there are no invites", async () => {
       renderPage();
-      await screen.findByText(bookingLabel(FAR.startsAt));
+      await screen.findByLabelText(bookingLabel(FAR.startsAt));
       expect(screen.queryByText(/待回覆/)).toBeNull();
     });
 

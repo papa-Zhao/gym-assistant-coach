@@ -1,13 +1,25 @@
 import { useState } from "react";
-import { canStudentCancel, type StudentBooking } from "@gac/shared";
+import { canStudentCancel, taipeiDate, type StudentBooking } from "@gac/shared";
 import { failureMessage } from "../../api";
 import {
   HISTORY_STATUS,
   bookingLabel,
   deadlineLabel,
+  dateLabel,
+  timeLabel,
 } from "../coach/availabilityFormat";
 import { ConfirmRow } from "../workout/ConfirmRow";
 
+function LessonTime({ lesson }: { lesson: StudentBooking }) {
+  return (
+    <time dateTime={lesson.startsAt} aria-label={bookingLabel(lesson.startsAt)}>
+      {dateLabel(taipeiDate(new Date(lesson.startsAt)))}
+      <strong className="num">
+        {timeLabel(lesson.startsAt)} – {timeLabel(lesson.endsAt)}
+      </strong>
+    </time>
+  );
+}
 interface MyLessonsProps {
   upcoming: StudentBooking[];
   history: StudentBooking[];
@@ -83,7 +95,7 @@ export function MyLessons({
             {invites.map((b) => (
               <li key={b.id} className="invite-row">
                 <div className="lesson-text">
-                  <strong>{bookingLabel(b.startsAt)}</strong>
+                  <LessonTime lesson={b} />
                   <span className="muted">
                     {b.coachName}排的課
                     {b.expiresAt && `・${deadlineLabel(b.expiresAt)} 前回覆`}
@@ -151,7 +163,7 @@ export function MyLessons({
               <li key={b.id} className="lesson-row">
                 <span className="lesson-bar" aria-hidden="true" />
                 <div className="lesson-text">
-                  <strong>{label}</strong>
+                  <LessonTime lesson={b} />
                   <span className="muted">
                     {cancellable
                       ? `${b.coachName}${b.createdBy === "coach" ? "・教練排的課" : ""}`
