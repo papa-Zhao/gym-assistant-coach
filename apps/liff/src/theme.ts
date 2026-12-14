@@ -545,6 +545,12 @@ a.card.link:active { transform: scale(0.99); }
 .today-actions .row { color: var(--color-primary); font-weight: 700; }
 .records .metric-value { line-height: 1; }
 .weight-row { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+.past-records {display:grid;gap:var(--space-4); min-width:0;}
+.past-records .field :is(input,select) {width:100%;min-width:0;}
+.past-records fieldset {min-width:0;padding:var(--space-3);background:var(--color-surface-alt);border-radius:var(--radius-md);}
+.past-records .card + .card {margin-top:0;}
+.past-records .card-links {flex-wrap:wrap;}
+.past-records .card-links button {padding-inline:8px;flex:1 1 7rem;}
 .record-date { display:grid; grid-template-columns:44px minmax(0,1fr) 44px auto;gap:8px; margin-bottom:var(--space-4); }
 .record-date,.past-records {grid-column:1/-1;}
 .record-date button.secondary,.record-date button.text-button {padding:0; min-width:44px;}
