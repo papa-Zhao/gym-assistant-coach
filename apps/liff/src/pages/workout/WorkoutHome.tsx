@@ -248,7 +248,7 @@ function Home({ data, onData, onStarted, onFatal }: HomeProps) {
                   <button
                     type="button"
                     className="row template-start"
-                    aria-label={`開始 ${t.name}`}
+                    aria-label={`使用此範本開始 ${t.name}`}
                     disabled={busy}
                     onClick={() => void start(t.id)}
                   >
@@ -269,7 +269,7 @@ function Home({ data, onData, onStarted, onFatal }: HomeProps) {
                       )}
                     </span>
                     <span className="template-go">
-                      開始
+                      使用此範本開始
                       <Icon name="chevronRight" size={16} />
                     </span>
                   </button>
@@ -296,12 +296,14 @@ function Home({ data, onData, onStarted, onFatal }: HomeProps) {
         )}
         <button
           type="button"
-          className="start-button"
+          className={
+            templates.length ? "start-button secondary" : "start-button"
+          }
           disabled={busy}
           onClick={() => void start()}
         >
           <Icon name="plus" size={20} />
-          開始訓練
+          開始空白訓練
         </button>
       </div>
     </main>

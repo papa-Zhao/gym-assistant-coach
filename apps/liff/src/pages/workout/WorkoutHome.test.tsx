@@ -64,7 +64,7 @@ describe("WorkoutHome", () => {
       "/records/workouts",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "開始訓練" }));
+    fireEvent.click(screen.getByRole("button", { name: "開始空白訓練" }));
     expect(await screen.findByText("訓練進行中")).toBeInTheDocument();
     expect(calls.at(-1)).toEqual({
       method: "POST",
@@ -159,11 +159,11 @@ describe("WorkoutHome", () => {
     });
     render_();
     const assigned = await screen.findByRole("button", {
-      name: "開始 上肢推 A",
+      name: "使用此範本開始 上肢推 A",
     });
     expect(assigned).toHaveTextContent("教練指派");
     expect(assigned).toHaveTextContent("王教練・1 個動作");
-    const own = screen.getByRole("button", { name: "開始 推日" });
+    const own = screen.getByRole("button", { name: "使用此範本開始 推日" });
     expect(own).not.toHaveTextContent("教練指派");
     expect(own).toHaveTextContent("1 個動作");
   });
@@ -176,7 +176,9 @@ describe("WorkoutHome", () => {
       return session([], { templateId: "t1", templateName: "推日" });
     });
     render_();
-    fireEvent.click(await screen.findByRole("button", { name: "開始 推日" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "使用此範本開始 推日" }),
+    );
     expect(
       await screen.findByRole("heading", { name: "推日" }),
     ).toBeInTheDocument();

@@ -835,6 +835,9 @@ button.more-button { align-self: flex-start; min-height: ${minTouchTarget}px; pa
 .template-row .row-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .template-row .row-name .muted { font-size: var(--font-size-caption); }
 .template-go { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; color: var(--color-primary); font-weight: 700; }
+.list .template-row .row.template-start { flex: 1; min-width: 0; flex-wrap: wrap; padding-block: var(--space-3); }
+.template-start .row-name { flex: 1 1 9rem; overflow-wrap: anywhere; }
+.template-start .template-go { padding: var(--space-2) var(--space-3); min-height: ${minTouchTarget}px; border-radius: var(--radius-pill); background: var(--color-primary); color: var(--color-on-primary); }
 .template-row .icon-btn { flex-shrink: 0; }
 
 /* Back link to the parent page */
