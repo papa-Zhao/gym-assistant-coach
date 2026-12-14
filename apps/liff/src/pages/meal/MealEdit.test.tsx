@@ -310,6 +310,9 @@ describe("MealEdit", () => {
     fireEvent.change(rice, { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "白飯 減少 10 g" }));
     expect(rice).toHaveValue("0.25");
+    expect(screen.getByLabelText("白飯 減少 10 g")).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("白飯 設為 100 g"));
+    expect(rice).toHaveValue("100");
     const egg = screen.getByLabelText("滷蛋 份數");
     fireEvent.click(screen.getByRole("button", { name: "滷蛋 增加 0.5 顆" }));
     expect(egg).toHaveValue("2.5");

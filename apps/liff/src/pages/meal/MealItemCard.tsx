@@ -181,7 +181,7 @@ export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
             type="button"
             className="step-btn"
             aria-label={`${label} 減少 ${step} ${line.unit}`}
-            disabled={q === null}
+            disabled={q === null || q <= QUANTITY_LIMITS.min}
             onClick={() => bump(-1)}
           >
             <Icon name="minus" />
@@ -192,6 +192,7 @@ export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
             inputMode="decimal"
             aria-label={`${label} 份數`}
             aria-invalid={q === null}
+            onFocus={(e) => e.currentTarget.select()}
             value={line.quantity}
             onChange={(e) => onChange({ ...line, quantity: e.target.value })}
           />
@@ -199,7 +200,7 @@ export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
             type="button"
             className="step-btn"
             aria-label={`${label} 增加 ${step} ${line.unit}`}
-            disabled={q === null}
+            disabled={q === null || q >= QUANTITY_LIMITS.max}
             onClick={() => bump(1)}
           >
             <Icon name="plus" />
@@ -228,6 +229,20 @@ export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
           小計 {total ? `${total.kcal} kcal` : "—"}
         </span>
       </div>
+      <div className="meal-quantities">
+        {(line.unit === "g" ? [50, 100, 150] : [0.5, 1, 2]).map((amount) => (
+          <button
+            type="button"
+            key={amount}
+            className="secondary quiet"
+            aria-label={`${label} 設為 ${amount} ${line.unit}`}
+            aria-pressed={amount === q}
+            onClick={() => onChange({ ...line, quantity: String(amount) })}
+          >
+            {amount} {line.unit}
+          </button>
+        ))}
+      </div>
       <div className="meal-per-row">
         <span className="muted num">
           {per
@@ -246,7 +261,7 @@ export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
             size={16}
             className={open ? "per-chevron open" : "per-chevron"}
           />
-          修改
+          {open ? "收合營養" : "修改營養"}
         </button>
       </div>
       {open && (
