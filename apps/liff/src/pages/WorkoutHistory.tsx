@@ -14,10 +14,25 @@ import { isAuthExpired } from "./workout/fields";
 
 interface WorkoutHistoryProps {
   /** Called when the session cannot be recovered or loading failed. */
+  date?: string;
   onFatal: (err?: unknown) => void;
 }
 
-export function WorkoutHistory({ onFatal }: WorkoutHistoryProps) {
+export function WorkoutHistory(props: WorkoutHistoryProps) {
+  if (props.date) return <HistoryList key={props.date} {...props} />;
+  return (
+    <main className="history">
+      <a className="back-link" href="/records">
+        <Icon name="chevronLeft" size={18} />
+        我的紀錄
+      </a>
+      <h1>訓練紀錄</h1>
+      <HistoryList {...props} />
+    </main>
+  );
+}
+function HistoryList({ onFatal, date }: WorkoutHistoryProps) {
+  const path = date ? `/workouts/history?date=${date}` : "/workouts/history";
   const [entries, setEntries] = useState<WorkoutHistoryEntry[] | null>(null);
   const [summaries, setSummaries] = useState<ThreadSummaries>({});
   // One session's comments open at a time.
@@ -28,7 +43,7 @@ export function WorkoutHistory({ onFatal }: WorkoutHistoryProps) {
 
   useEffect(() => {
     let live = true;
-    apiFetch<WorkoutHistoryPage>("/workouts/history")
+    apiFetch<WorkoutHistoryPage>(path)
       .then((res) => {
         if (!live) return;
         setEntries(res.entries);
@@ -41,7 +56,7 @@ export function WorkoutHistory({ onFatal }: WorkoutHistoryProps) {
     return () => {
       live = false;
     };
-  }, [onFatal]);
+  }, [onFatal, path]);
 
   const loadMore = async () => {
     if (nextBefore === null) return;
@@ -49,7 +64,7 @@ export function WorkoutHistory({ onFatal }: WorkoutHistoryProps) {
     setMoreError(false);
     try {
       const res = await apiFetch<WorkoutHistoryPage>(
-        `/workouts/history?before=${encodeURIComponent(nextBefore)}`,
+        `${path}${date ? "&" : "?"}before=${encodeURIComponent(nextBefore)}`,
       );
       setEntries((prev) => [...(prev ?? []), ...res.entries]);
       setSummaries((prev) => ({ ...prev, ...res.comments }));
@@ -63,12 +78,7 @@ export function WorkoutHistory({ onFatal }: WorkoutHistoryProps) {
   };
 
   return (
-    <main className="history">
-      <a className="back-link" href="/records">
-        <Icon name="chevronLeft" size={18} />
-        我的紀錄
-      </a>
-      <h1>訓練紀錄</h1>
+    <>
       {entries === null ? (
         <Skeleton layout="rows" />
       ) : entries.length === 0 ? (
@@ -105,6 +115,6 @@ export function WorkoutHistory({ onFatal }: WorkoutHistoryProps) {
           載入更多
         </button>
       )}
-    </main>
+    </>
   );
 }

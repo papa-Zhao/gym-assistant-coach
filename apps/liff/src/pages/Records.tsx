@@ -17,6 +17,7 @@ import {
 } from "../bodyMetricsView";
 import { Icon } from "../components/Icon";
 import { Skeleton } from "../components/Skeleton";
+import { PastDay } from "./PastDay";
 import { MealsCard } from "./meal/MealsCard";
 
 import { getMyBookings } from "../bookingApi";
@@ -143,6 +144,7 @@ export function Records({
       <h1>我的紀錄</h1>
       {picker}
       <section className="past-records" key={date}>
+        <PastDay date={date} onFatal={onFatal} />
         <MealsCard date={date} onFatal={onFatal} />
       </section>
     </main>
