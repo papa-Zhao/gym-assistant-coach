@@ -122,6 +122,7 @@ function basisLabel(unit: MealUnit): string {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
+  const [expanded, setExpanded] = useState(!line.id);
   const [open, setOpen] = useState(false);
   const label = line.name.trim() || "新品項";
   const basis = basisLabel(line.unit);
@@ -150,151 +151,183 @@ export function MealItemCard({ line, onChange, onRemove }: MealItemCardProps) {
       perEdited: true,
     });
 
+  const show = expanded || errors.length > 0;
   return (
     <section className="card meal-item">
-      <div className="meal-item-head">
-        <input
-          className="meal-name-input"
-          type="text"
-          aria-label={`${label} 名稱`}
-          placeholder="品項名稱"
-          maxLength={ITEM_LIMITS.nameMax}
-          // Only manual lines mount empty and unsaved; focus them once.
-          autoFocus={!line.id && !line.foodId && line.name === ""}
-          aria-invalid={line.name.trim() === ""}
-          value={line.name}
-          onChange={(e) => onChange({ ...line, name: e.target.value })}
+      <button
+        type="button"
+        className="item-summary"
+        aria-expanded={show}
+        aria-label={`${show ? "收合" : "展開"} ${label}，${line.quantity} ${line.unit}，${total?.kcal ?? "—"} kcal`}
+        disabled={errors.length > 0}
+        onClick={() => setExpanded(!show)}
+      >
+        <span>
+          {label}
+          {!show && aiShown && <span className="ai-tag">AI 估計</span>}
+        </span>
+        <span className="num">
+          {line.quantity} {line.unit}
+        </span>
+        <span className="num">{total?.kcal ?? "—"} kcal</span>
+        <Icon
+          name="chevronRight"
+          className={show ? "per-chevron open" : "per-chevron"}
+          size={16}
         />
-        {aiShown && <span className="ai-tag">AI 估計</span>}
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={`刪除 ${label}`}
-          onClick={onRemove}
-        >
-          <Icon name="trash" />
-        </button>
-      </div>
-      <div className="meal-item-row">
-        <div className="meal-item-controls">
-          <button
-            type="button"
-            className="step-btn"
-            aria-label={`${label} 減少 ${step} ${line.unit}`}
-            disabled={q === null || q <= QUANTITY_LIMITS.min}
-            onClick={() => bump(-1)}
-          >
-            <Icon name="minus" />
-          </button>
-          <input
-            className="grams-input"
-            type="text"
-            inputMode="decimal"
-            aria-label={`${label} 份數`}
-            aria-invalid={q === null}
-            onFocus={(e) => e.currentTarget.select()}
-            value={line.quantity}
-            onChange={(e) => onChange({ ...line, quantity: e.target.value })}
-          />
-          <button
-            type="button"
-            className="step-btn"
-            aria-label={`${label} 增加 ${step} ${line.unit}`}
-            disabled={q === null || q >= QUANTITY_LIMITS.max}
-            onClick={() => bump(1)}
-          >
-            <Icon name="plus" />
-          </button>
-        </div>
-        <select
-          className="unit-select"
-          aria-label={`${label} 單位`}
-          value={line.unit}
-          onChange={(e) =>
-            // Relabel only: no conversion between units.
-            onChange({
-              ...line,
-              unit: e.target.value as MealUnit,
-              perEdited: true,
-            })
-          }
-        >
-          {MEAL_UNITS.map((u) => (
-            <option key={u} value={u}>
-              {u}
-            </option>
-          ))}
-        </select>
-        <span className="meal-subtotal num">
-          小計 {total ? `${total.kcal} kcal` : "—"}
-        </span>
-      </div>
-      <div className="meal-quantities">
-        {(step === 10 ? [50, 100, 150] : [0.5, 1, 2]).map((amount) => (
-          <button
-            type="button"
-            key={amount}
-            className="secondary quiet"
-            aria-label={`${label} 設為 ${amount} ${line.unit}`}
-            aria-pressed={amount === q}
-            onClick={() => onChange({ ...line, quantity: String(amount) })}
-          >
-            {amount} {line.unit}
-          </button>
-        ))}
-      </div>
-      <div className="meal-per-row">
-        <span className="muted num">
-          {per
-            ? `${basis} ${per.kcal} kcal · 蛋白質 ${per.proteinG} g`
-            : `${basis} —`}
-        </span>
-        <button
-          type="button"
-          className="text-button mini meal-per-toggle"
-          aria-expanded={open}
-          aria-label={`修改 ${label} 營養`}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <Icon
-            name="chevronRight"
-            size={16}
-            className={open ? "per-chevron open" : "per-chevron"}
-          />
-          {open ? "收合營養" : "修改營養"}
-        </button>
-      </div>
-      {open && (
-        <div className="meal-per-fields">
-          <label className="meal-per-field">
-            <span>熱量 kcal</span>
+      </button>
+      {show && (
+        <>
+          <div className="meal-item-head">
             <input
+              className="meal-name-input"
               type="text"
-              inputMode="numeric"
-              aria-label={`${label} ${basis} 熱量`}
-              value={line.per.kcal}
-              onChange={(e) => setPer("kcal", e.target.value)}
+              aria-label={`${label} 名稱`}
+              placeholder="品項名稱"
+              maxLength={ITEM_LIMITS.nameMax}
+              // Only manual lines mount empty and unsaved; focus them once.
+              autoFocus={!line.id && !line.foodId && line.name === ""}
+              aria-invalid={line.name.trim() === ""}
+              value={line.name}
+              onChange={(e) => onChange({ ...line, name: e.target.value })}
             />
-          </label>
-          {MACROS.map(([field, name]) => (
-            <label key={field} className="meal-per-field">
-              <span>{name} g</span>
+            {aiShown && <span className="ai-tag">AI 估計</span>}
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label={`刪除 ${label}`}
+              onClick={onRemove}
+            >
+              <Icon name="trash" />
+            </button>
+          </div>
+          <div className="meal-item-row">
+            <div className="meal-item-controls">
+              <button
+                type="button"
+                className="step-btn"
+                aria-label={`${label} 減少 ${step} ${line.unit}`}
+                disabled={q === null || q <= QUANTITY_LIMITS.min}
+                onClick={() => bump(-1)}
+              >
+                <Icon name="minus" />
+              </button>
               <input
+                className="grams-input"
                 type="text"
                 inputMode="decimal"
-                aria-label={`${label} ${basis} ${name}`}
-                value={line.per[field]}
-                onChange={(e) => setPer(field, e.target.value)}
+                aria-label={`${label} 份數`}
+                aria-invalid={q === null}
+                onFocus={(e) => e.currentTarget.select()}
+                value={line.quantity}
+                onChange={(e) =>
+                  onChange({ ...line, quantity: e.target.value })
+                }
               />
-            </label>
+              <button
+                type="button"
+                className="step-btn"
+                aria-label={`${label} 增加 ${step} ${line.unit}`}
+                disabled={q === null || q >= QUANTITY_LIMITS.max}
+                onClick={() => bump(1)}
+              >
+                <Icon name="plus" />
+              </button>
+            </div>
+            <select
+              className="unit-select"
+              aria-label={`${label} 單位`}
+              value={line.unit}
+              onChange={(e) =>
+                // Relabel only: no conversion between units.
+                onChange({
+                  ...line,
+                  unit: e.target.value as MealUnit,
+                  perEdited: true,
+                })
+              }
+            >
+              {MEAL_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+            <span className="meal-subtotal num">
+              小計 {total ? `${total.kcal} kcal` : "—"}
+            </span>
+          </div>
+          <div className="meal-quantities">
+            {(step === 10 ? [50, 100, 150] : [0.5, 1, 2]).map((amount) => (
+              <button
+                type="button"
+                key={amount}
+                className="secondary quiet"
+                aria-label={`${label} 設為 ${amount} ${line.unit}`}
+                aria-pressed={amount === q}
+                onClick={() => onChange({ ...line, quantity: String(amount) })}
+              >
+                {amount} {line.unit}
+              </button>
+            ))}
+          </div>
+          <div className="meal-per-row">
+            <span className="muted num">
+              {per
+                ? `${basis} ${per.kcal} kcal · 蛋白質 ${per.proteinG} g`
+                : `${basis} —`}
+            </span>
+            <button
+              type="button"
+              className="text-button mini meal-per-toggle"
+              disabled={
+                errors.includes(KCAL_ERROR) || errors.includes(MACRO_ERROR)
+              }
+              aria-expanded={open}
+              aria-label={`修改 ${label} 營養`}
+              onClick={() => setOpen((o) => !o)}
+            >
+              <Icon
+                name="chevronRight"
+                size={16}
+                className={open ? "per-chevron open" : "per-chevron"}
+              />
+              {open ? "收合營養" : "修改營養"}
+            </button>
+          </div>
+          {open && (
+            <div className="meal-per-fields">
+              <label className="meal-per-field">
+                <span>熱量 kcal</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label={`${label} ${basis} 熱量`}
+                  value={line.per.kcal}
+                  onChange={(e) => setPer("kcal", e.target.value)}
+                />
+              </label>
+              {MACROS.map(([field, name]) => (
+                <label key={field} className="meal-per-field">
+                  <span>{name} g</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label={`${label} ${basis} ${name}`}
+                    value={line.per[field]}
+                    onChange={(e) => setPer(field, e.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          {errors.map((msg) => (
+            <p key={msg} className="error-text field-error" role="alert">
+              {msg}
+            </p>
           ))}
-        </div>
-      )}
-      {errors.map((msg) => (
-        <p key={msg} className="error-text field-error" role="alert">
-          {msg}
-        </p>
-      ))}
+        </>
+      )}{" "}
     </section>
   );
 }

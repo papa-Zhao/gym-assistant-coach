@@ -107,12 +107,14 @@ describe("MealEdit", () => {
     expect(
       await screen.findByText("AI 估計的草稿，按「儲存並確認」就會記錄"),
     ).toBeVisible();
+    expect(screen.queryByLabelText("雞腿便當 份數")).toBeNull();
     expect(screen.getAllByText("AI 估計")).toHaveLength(1);
   });
 
   it("shows no draft note or AI tag for a confirmed TFDA meal", async () => {
     mealApi(() => meal());
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /展開 白飯/ }));
     await screen.findByLabelText("白飯 份數");
     expect(screen.queryByText(/AI 估計/)).toBeNull();
   });
@@ -123,6 +125,7 @@ describe("MealEdit", () => {
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
     );
+    fireEvent.click(await screen.findByRole("button", { name: /展開 滷蛋/ }));
     const name = await screen.findByLabelText("滷蛋 名稱");
     expect(name).toHaveValue("滷蛋");
     expect(screen.getByText("AI 估計")).toBeInTheDocument();
@@ -151,6 +154,7 @@ describe("MealEdit", () => {
       }),
     );
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /展開 滷肉飯/ }));
     expect(await screen.findByText(/每碗 280 kcal/)).toBeInTheDocument();
     expect(screen.getByText(/小計/)).toHaveTextContent("小計 140 kcal");
   });
@@ -171,6 +175,7 @@ describe("MealEdit", () => {
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
     );
+    fireEvent.click(await screen.findByRole("button", { name: /展開 雞胸肉/ }));
     await screen.findByLabelText("雞胸肉 份數");
     expect(screen.getByText(/合計/)).toHaveTextContent("合計 248 kcal");
     expect(await savedItems(calls, onDone)).toEqual([
@@ -202,6 +207,7 @@ describe("MealEdit", () => {
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
     );
+    fireEvent.click(await screen.findByRole("button", { name: /展開 雞胸肉/ }));
     await screen.findByLabelText("雞胸肉 份數");
     type("雞胸肉 份數", "300");
     expect(await savedItems(calls, onDone)).toEqual([
@@ -212,6 +218,7 @@ describe("MealEdit", () => {
   it("disables save while a field is empty", async () => {
     mealApi(() => meal());
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /展開 白飯/ }));
     await screen.findByLabelText("白飯 份數");
     type("白飯 份數", "");
     expect(saveButton()).toBeDisabled();
@@ -227,6 +234,7 @@ describe("MealEdit", () => {
     async (value) => {
       mealApi(() => meal());
       render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+      fireEvent.click(await screen.findByRole("button", { name: /展開 白飯/ }));
       await screen.findByLabelText("白飯 份數");
       type("白飯 份數", value);
       expect(
@@ -239,6 +247,7 @@ describe("MealEdit", () => {
   it("rejects a fractional kcal and an empty name", async () => {
     mealApi(() => meal({ items: [EGG] }));
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /展開 滷蛋/ }));
     await screen.findByLabelText("滷蛋 名稱");
     fireEvent.click(screen.getByRole("button", { name: "修改 滷蛋 營養" }));
     type("滷蛋 每顆 熱量", "70.5");
@@ -256,6 +265,7 @@ describe("MealEdit", () => {
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
     );
+    fireEvent.click(await screen.findByRole("button", { name: /展開 滷蛋/ }));
     await screen.findByLabelText("滷蛋 份數");
     type("滷蛋 份數", "3");
     expect(screen.getByText("AI 估計")).toBeInTheDocument();
@@ -304,6 +314,7 @@ describe("MealEdit", () => {
       }),
     );
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /展開 白飯/ }));
     const rice = await screen.findByLabelText("白飯 份數");
     fireEvent.click(screen.getByRole("button", { name: "白飯 增加 10 g" }));
     expect(rice).toHaveValue("190");
@@ -313,6 +324,7 @@ describe("MealEdit", () => {
     expect(screen.getByLabelText("白飯 減少 10 g")).toBeDisabled();
     fireEvent.click(screen.getByLabelText("白飯 設為 100 g"));
     expect(rice).toHaveValue("100");
+    fireEvent.click(await screen.findByRole("button", { name: /展開 滷蛋/ }));
     const egg = screen.getByLabelText("滷蛋 份數");
     fireEvent.click(screen.getByRole("button", { name: "滷蛋 增加 0.5 顆" }));
     expect(egg).toHaveValue("2.5");
@@ -330,6 +342,7 @@ describe("MealEdit", () => {
         : meal(),
     );
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /展開 白飯/ }));
     await screen.findByLabelText("白飯 份數");
     fireEvent.click(saveButton());
     expect(
@@ -343,6 +356,7 @@ describe("MealEdit", () => {
     render(
       <MealEdit id="m1" today={today} onFatal={vi.fn()} onDone={onDone} />,
     );
+    fireEvent.click(await screen.findByText("更多"));
     fireEvent.click(await screen.findByRole("button", { name: "刪除這一餐" }));
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "確定刪除" }));
@@ -353,6 +367,7 @@ describe("MealEdit", () => {
   it("removes an item with its trash button", async () => {
     mealApi(() => meal());
     render(<MealEdit id="m1" today={today} onFatal={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /展開 白飯/ }));
     fireEvent.click(await screen.findByRole("button", { name: "刪除 白飯" }));
     expect(screen.queryByLabelText("白飯 份數")).toBeNull();
     expect(saveButton()).toBeDisabled();

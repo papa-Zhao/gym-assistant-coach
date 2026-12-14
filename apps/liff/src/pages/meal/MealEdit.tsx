@@ -270,7 +270,25 @@ export function MealEdit({
   return (
     <main className="meal-page">
       <p className="step">{dateLabel(date)}</p>
-      <h1>{editing ? "修改這一餐" : "記錄一餐"}</h1>
+      <div className="meal-heading">
+        <h1>{editing ? "修改這一餐" : "記錄一餐"}</h1>
+        {editing && (
+          <details>
+            <summary>更多</summary>
+            <button
+              type="button"
+              className="text-button danger-text"
+              disabled={busy}
+              onClick={(e) => {
+                e.currentTarget.closest("details")?.removeAttribute("open");
+                setConfirmDelete(true);
+              }}
+            >
+              刪除這一餐
+            </button>
+          </details>
+        )}
+      </div>
       {photoUrl !== null && (
         <img
           className="meal-photo"
@@ -362,16 +380,6 @@ export function MealEdit({
             >
               儲存並確認
             </button>
-            {editing && (
-              <button
-                type="button"
-                className="text-button danger-text"
-                disabled={busy}
-                onClick={() => setConfirmDelete(true)}
-              >
-                刪除這一餐
-              </button>
-            )}
           </>
         )}
       </div>
