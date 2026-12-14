@@ -221,7 +221,10 @@ export function Profile({
       ...inputFrom(form),
       goalNote: note || null,
     });
-    if (res) setSavedNote(note);
+    if (res) {
+      setSavedNote(note);
+      setSavedTargets(res.targets);
+    }
     return res !== null;
   }
 
@@ -259,7 +262,10 @@ export function Profile({
       targets,
       "數字格式有誤，請檢查上面的欄位。",
     );
-    if (res) setStep("done");
+    if (res) {
+      setSavedTargets(res.targets ?? targets);
+      setStep("done");
+    }
   }
 
   if (step === "loading")
@@ -272,9 +278,20 @@ export function Profile({
   if (step === "done")
     return (
       <main>
-        <section className="card">
-          <p>完成！回到聊天室按「今日總覽」看看。</p>
-          <button type="button" onClick={onClose}>
+        <section className="card stack">
+          <h1>每日目標設定完成</h1>
+          {savedTargets && (
+            <p className="stat-value num">{savedTargets.kcal} kcal</p>
+          )}
+          <nav className="card-links" aria-label="開始記錄">
+            <a className="pill-link primary" href="/meal">
+              記錄一餐
+            </a>
+            <a className="pill-link" href="/workout">
+              開始訓練
+            </a>
+          </nav>
+          <button type="button" className="secondary" onClick={onClose}>
             回到聊天室
           </button>
         </section>
@@ -329,20 +346,24 @@ export function Profile({
               onChange={(v) => set("weightKg", v)}
             />
           </div>
-          <fieldset>
-            <legend>活動量</legend>
-            <div className="chips column">
+          <label className="field">
+            活動量
+            <select
+              value={form.activityLevel}
+              onChange={(e) =>
+                set("activityLevel", e.target.value as ActivityLevel)
+              }
+            >
+              <option value="" disabled>
+                請選擇活動量
+              </option>
               {(Object.keys(ACTIVITY_LABELS) as ActivityLevel[]).map((a) => (
-                <Chip
-                  key={a}
-                  name="activity"
-                  label={ACTIVITY_LABELS[a]}
-                  checked={form.activityLevel === a}
-                  onSelect={() => set("activityLevel", a)}
-                />
+                <option key={a} value={a}>
+                  {ACTIVITY_LABELS[a]}
+                </option>
               ))}
-            </div>
-          </fieldset>
+            </select>
+          </label>
           <p className="muted">本服務限 18 歲以上使用。</p>
           {errors.length > 0 && (
             <ul className="errors" role="alert">

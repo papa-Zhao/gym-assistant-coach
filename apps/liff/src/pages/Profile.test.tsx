@@ -112,7 +112,9 @@ describe("Profile", () => {
     fireEvent.change(screen.getByLabelText("體重（公斤）"), {
       target: { value: "70" },
     });
-    fireEvent.click(screen.getByLabelText("中等（每週 3–5 天）"));
+    fireEvent.change(screen.getByRole("combobox", { name: "活動量" }), {
+      target: { value: "moderate" },
+    });
   }
 
   it("new user sees step 1 then step 2 with live targets", async () => {
@@ -157,15 +159,21 @@ describe("Profile", () => {
     fireEvent.click(screen.getByLabelText("增肌"));
     fireEvent.click(screen.getByRole("button", { name: "就用這個目標" }));
 
-    expect(
-      await screen.findByText("完成！回到聊天室按「今日總覽」看看。"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("每日目標設定完成")).toBeInTheDocument();
     const put = calls.find((c) => c.method === "PUT");
     expect(put).toEqual({
       method: "PUT",
       path: "/profile",
       body: { ...INPUT, goal: "bulk", goalNote: null },
     });
+    expect(screen.getByRole("link", { name: "記錄一餐" })).toHaveAttribute(
+      "href",
+      "/meal",
+    );
+    expect(screen.getByRole("link", { name: "開始訓練" })).toHaveAttribute(
+      "href",
+      "/workout",
+    );
     fireEvent.click(screen.getByRole("button", { name: "回到聊天室" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -208,9 +216,7 @@ describe("Profile", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "儲存調整" }));
-    expect(
-      await screen.findByText("完成！回到聊天室按「今日總覽」看看。"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("每日目標設定完成")).toBeInTheDocument();
     const put = calls.find((c) => c.path === "/profile/targets");
     expect(put?.method).toBe("PUT");
     expect(put?.body).toMatchObject({ kcal: 1000 });
@@ -240,9 +246,7 @@ describe("Profile", () => {
       target: { value: "1800" },
     });
     fireEvent.click(screen.getByRole("button", { name: "儲存調整" }));
-    expect(
-      await screen.findByText("完成！回到聊天室按「今日總覽」看看。"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("每日目標設定完成")).toBeInTheDocument();
     expect(
       calls.find((c) => c.path === "/profile/targets")?.body,
     ).toMatchObject({ kcal: 1800, carbG: 0 });
@@ -281,9 +285,7 @@ describe("Profile", () => {
         screen.getByText("目前使用你手動設定的目標。"),
       ).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "保留目前目標" }));
-      expect(
-        await screen.findByText("完成！回到聊天室按「今日總覽」看看。"),
-      ).toBeInTheDocument();
+      expect(await screen.findByText("每日目標設定完成")).toBeInTheDocument();
       expect(calls.filter((c) => c.method === "PUT")).toEqual([]);
     });
 
@@ -296,9 +298,7 @@ describe("Profile", () => {
           name: `改回計算值（${calc.kcal} kcal）`,
         }),
       );
-      expect(
-        await screen.findByText("完成！回到聊天室按「今日總覽」看看。"),
-      ).toBeInTheDocument();
+      expect(await screen.findByText("每日目標設定完成")).toBeInTheDocument();
       const puts = calls.filter((c) => c.method === "PUT");
       expect(puts).toEqual([
         {
@@ -334,7 +334,7 @@ describe("Profile", () => {
 
   describe("goal note", () => {
     const SAVED = { kcal: 2222, proteinG: 111, carbG: 0, fatG: 66 };
-    const DONE = "完成！回到聊天室按「今日總覽」看看。";
+    const DONE = "每日目標設定完成";
     const NOTE = "三個月後深蹲 100 公斤";
     const field = () => screen.getByLabelText("訓練目標（選填）");
     const type = (value: string) =>

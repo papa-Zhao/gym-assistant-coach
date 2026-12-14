@@ -59,6 +59,8 @@ legend { padding: 0; margin-bottom: var(--space-2); font-weight: 700; }
 }
 .chip input { position: absolute; opacity: 0; pointer-events: none; }
 .chip:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.profile select { width:100%; min-width:0; }
+.profile .card-links {flex-wrap:wrap;}
 .profile-measures { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem),1fr)); }
 .profile-measures :is(.field, input) { min-width: 0; }
 button.profile-back { width: auto; padding: 0; }
