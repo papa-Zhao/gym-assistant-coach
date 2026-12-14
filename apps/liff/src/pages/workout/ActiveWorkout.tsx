@@ -309,6 +309,7 @@ export function ActiveWorkout({
             type="submit"
             className="complete-current"
             aria-label="完成這組"
+            aria-description={`${activeItem.exercise.nameZh}，第 ${nextIndex(activeItem.sets.map((s) => s.setIndex))} 組`}
             form={`new-set-${activeItem.exercise.id}`}
             disabled={busy}
           >
@@ -330,6 +331,7 @@ export function ActiveWorkout({
             <button
               type="button"
               className="secondary"
+              disabled={busy}
               onClick={() => setConfirming(true)}
             >
               結束訓練
@@ -437,13 +439,15 @@ function ExerciseCard({
         </p>
       )}
       {isCardio(item) ? (
-        <CardioSection
-          item={item}
-          busy={busy}
-          mutate={mutate}
-          send={send}
-          lastCompletedAt={lastCompletedAt}
-        />
+        <div onFocus={() => selectSet(null)}>
+          <CardioSection
+            item={item}
+            busy={busy}
+            mutate={mutate}
+            send={send}
+            lastCompletedAt={lastCompletedAt}
+          />
+        </div>
       ) : (
         <StrengthSection
           current={current}
@@ -607,7 +611,12 @@ function StrengthSection({
           onSubmit={async (v) => {
             // Inside the tap gesture, so the browser lets the beep play later.
             unlockRestSound();
-            if (await save(newIndex, v, true)) {
+            // The next index remounts the editor with the saved set as its default.
+            if (
+              (await save(newIndex, v, true)) &&
+              item.targetSets !== null &&
+              item.sets.length + 1 >= item.targetSets
+            ) {
               setDrafting(false);
               selectSet(null);
             }
@@ -750,7 +759,9 @@ function SetEditor({
       className="set-editor"
       data-current={selected}
       id={exerciseId ? `new-set-${exerciseId}` : undefined}
-      onFocus={activate}
+      onFocus={(e) => {
+        if (e.target instanceof HTMLInputElement) activate?.();
+      }}
       onSubmit={(e) => void submit(e)}
     >
       <strong>
