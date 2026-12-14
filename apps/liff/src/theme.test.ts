@@ -11,6 +11,17 @@ function rule(css: string, selector: string): string {
 
 describe("themeCss control borders", () => {
   const css = themeCss();
+  it("uses the shared numeral face and touch targets", () => {
+    for (const name of [
+      ".finish-value",
+      ".stat-value",
+      ".metric-value",
+      ".ring-value",
+    ])
+      expect(rule(css, name)).toContain("var(--font-numeric)");
+    for (const name of ["button.discard-button", ".meal-types button"])
+      expect(rule(css, name)).toContain("min-height: 44px");
+  });
 
   it("outlines bar tracks with the 3:1 border so the empty part is visible", () => {
     expect(rule(css, ".bar-track")).toContain(
