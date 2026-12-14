@@ -258,6 +258,16 @@ export interface WorkoutHistoryEntry {
   )[];
 }
 
+/** A completed session entered after the fact. Local time is Asia/Taipei. */
+export interface PastWorkout {
+  date: string;
+  startTime: string;
+  durationMin: number;
+  entries: (
+    | { exerciseId: string; kind: "strength"; weightKg: number; reps: number }
+    | { exerciseId: string; kind: "cardio"; durationMin: number }
+  )[];
+}
 export interface WorkoutHistoryPage {
   entries: WorkoutHistoryEntry[];
   /** Pass as `before` for the next page; null when there is no more. */

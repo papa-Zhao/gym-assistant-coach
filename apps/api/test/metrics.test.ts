@@ -118,6 +118,39 @@ describe("metrics routes", () => {
       payload: payload as object,
     });
 
+  it("reads and updates one past day without changing other fields", async () => {
+    const date = "2025-10-12";
+    for (const payload of [{ weightKg: 60 }, { waistCm: 75 }]) {
+      expect(
+        (
+          await app.inject({
+            method: "PUT",
+            url: "/body-metrics/" + date,
+            headers: h1,
+            payload,
+          })
+        ).statusCode,
+      ).toBe(200);
+    }
+    const url = "/body-metrics?date=" + date;
+    expect(
+      (await app.inject({ method: "GET", url, headers: h1 })).json().points,
+    ).toMatchObject([{ date, weightKg: 60, waistCm: 75 }]);
+    expect(
+      (await app.inject({ method: "GET", url, headers: h2 })).json().points,
+    ).toEqual([]);
+    for (const bad of ["2026-10-20", "2026-02-30"])
+      expect(
+        (
+          await app.inject({
+            method: "PUT",
+            url: "/body-metrics/" + bad,
+            headers: h1,
+            payload: { weightKg: 65 },
+          })
+        ).statusCode,
+      ).toBe(400);
+  });
   it("internal record returns previous from an earlier day", async () => {
     const u = (await syncUser(db, `U${"c".repeat(32)}`, null)).userId;
     await recordMetric(db, u, "2026-10-14", "weightKg", 72.9);
