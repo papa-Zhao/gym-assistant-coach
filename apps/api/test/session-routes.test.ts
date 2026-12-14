@@ -167,6 +167,62 @@ describe("workout session routes", () => {
     }
   };
 
+  it("backfills one past session without replacing a live workout or notifying", async () => {
+    const payload = {
+      date: "2026-10-17",
+      startTime: "18:00",
+      durationMin: 45,
+      entries: [
+        { kind: "strength", exerciseId: bench.id, weightKg: 60, reps: 8 },
+        { kind: "strength", exerciseId: bench.id, weightKg: 65, reps: 6 },
+        { kind: "cardio", exerciseId: treadmill.id, durationMin: 10 },
+      ],
+    };
+    const url = "/workouts/history";
+    const active = await start();
+    try {
+      for (const date of ["2026-10-19", "2026-10-20", "2026-02-30"])
+        expect(
+          (await req("POST", url, h1, { ...payload, date })).statusCode,
+        ).toBe(400);
+      expect(
+        (
+          await req("POST", url, h1, {
+            ...payload,
+            entries: [{ kind: "strength", exerciseId: bench.id }],
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(
+        (
+          await req("POST", url, h1, {
+            ...payload,
+            entries: [
+              { kind: "cardio", exerciseId: bench.id, durationMin: 10 },
+            ],
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect((await req("POST", url, h1, payload)).statusCode).toBe(201);
+      const day = url + "?date=" + payload.date;
+      const page = (await req("GET", day)).json<WorkoutHistoryPage>();
+      expect(page.entries).toMatchObject([
+        {
+          date: payload.date,
+          endedAt: "2026-10-17T10:45:00.000Z",
+          items: [
+            { sets: [{ setIndex: 1 }, { setIndex: 2 }] },
+            { cardio: [{ durationMin: 10 }] },
+          ],
+        },
+      ]);
+      expect((await req("GET", day, h2)).json().entries).toEqual([]);
+      expect((await req("GET", "/workouts/active")).json().id).toBe(active.id);
+      expect(calls).toHaveLength(0);
+    } finally {
+      await db.delete(workoutSessions).where(eq(workoutSessions.userId, id1));
+    }
+  });
   it("requires a session (401)", async () => {
     for (const [method, url] of [
       ["GET", "/workouts/active"],

@@ -19,6 +19,7 @@ import {
   type SetLike,
   type Template,
   type WeekStats,
+  type PastWorkout,
   type WorkoutAiAdvice,
   type WorkoutHistoryEntry,
   type WorkoutHistoryPage,
@@ -1271,7 +1272,7 @@ export async function weekStats(
 export async function listFinishedSessions(
   db: Db,
   userId: string,
-  opts: { before?: Date; limit: number },
+  opts: { before?: Date; limit: number; date?: string },
 ): Promise<Omit<WorkoutHistoryPage, "comments">> {
   // One extra row tells whether an older session exists.
   const rows = await db
@@ -1290,6 +1291,7 @@ export async function listFinishedSessions(
       and(
         eq(workoutSessions.userId, userId),
         isNotNull(workoutSessions.endedAt),
+        opts.date ? eq(workoutSessions.performedOn, opts.date) : undefined,
         opts.before ? lt(workoutSessions.endedAt, opts.before) : undefined,
       ),
     )
@@ -1539,4 +1541,69 @@ export async function saveSessionAdvice(
     .from(workoutSessions)
     .where(eq(workoutSessions.id, sessionId));
   return existing?.aiAdvice ?? advice;
+}
+
+/** Backfills never touch the active session or trigger a completion push. */
+export async function recordPastWorkout(
+  db: Db,
+  userId: string,
+  input: PastWorkout,
+  startedAt: Date,
+  endedAt: Date,
+) {
+  return db.transaction(async (tx) => {
+    const ids = [...new Set(input.entries.map((e) => e.exerciseId))];
+    const visible = await tx
+      .select({ id: exercises.id, kind: exercises.kind })
+      .from(exercises)
+      .where(
+        and(
+          inArray(exercises.id, ids),
+          visibleTo(userId),
+          isNull(exercises.archivedAt),
+        ),
+      );
+    const kinds = new Map(visible.map((e) => [e.id, e.kind]));
+    if (visible.length !== ids.length) throw new WorkoutError("not_found");
+    if (input.entries.some((e) => kinds.get(e.exerciseId) !== e.kind))
+      throw new WorkoutError("wrong_kind");
+    const [session] = await tx
+      .insert(workoutSessions)
+      .values({ userId, performedOn: input.date, startedAt, endedAt })
+      .returning({ id: workoutSessions.id });
+    if (!session) throw new Error("Missing workout after insert");
+    const sessionId = session.id;
+    await tx.insert(workoutSessionItems).values(
+      ids.map((exerciseId, position) => ({
+        sessionId,
+        exerciseId,
+        position,
+      })),
+    );
+    const counters = new Map<string, number>();
+    const sets: (typeof workoutSets.$inferInsert)[] = [];
+    const cardio: (typeof cardioEntries.$inferInsert)[] = [];
+    for (const e of input.entries) {
+      const exerciseId = e.exerciseId;
+      const index = (counters.get(exerciseId) ?? 0) + 1;
+      counters.set(exerciseId, index);
+      const common = { sessionId, exerciseId, completedAt: endedAt };
+      if (e.kind === "strength")
+        sets.push({
+          ...common,
+          setIndex: index,
+          reps: e.reps,
+          weightKg: String(e.weightKg),
+        });
+      else
+        cardio.push({
+          ...common,
+          entryIndex: index,
+          durationMin: e.durationMin,
+        });
+    }
+    if (sets.length) await tx.insert(workoutSets).values(sets);
+    if (cardio.length) await tx.insert(cardioEntries).values(cardio);
+    return session;
+  });
 }

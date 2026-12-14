@@ -8,6 +8,7 @@ import {
   WORKOUT_HISTORY_PAGE_SIZE,
   type FinishSummary,
   type WeekStats,
+  type PastWorkout,
   type WorkoutAdviceResponse,
   type WorkoutHistoryPage,
 } from "@gac/shared";
@@ -26,6 +27,7 @@ import {
   finishSession,
   getActiveSession,
   listFinishedSessions,
+  recordPastWorkout,
   markNotified,
   sessionTemplateName,
   startSession,
@@ -49,11 +51,45 @@ const range = (r: { min: number; max: number }, type = "number") =>
 /** The `before` cursor shared with the coach's workouts route. */
 export const beforeProperty = { type: "string", format: "date-time" } as const;
 
+const dateProperty = {
+  type: "string",
+  format: "date",
+  pattern: "^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}$",
+} as const;
+const pastSchema = {
+  body: {
+    type: "object",
+    additionalProperties: false,
+    required: ["date", "startTime", "durationMin", "entries"],
+    properties: {
+      date: dateProperty,
+      startTime: { type: "string", pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+      durationMin: { type: "integer", minimum: 1, maximum: 1440 },
+      entries: {
+        type: "array",
+        minItems: 1,
+        maxItems: 200,
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["exerciseId", "kind"],
+          properties: {
+            exerciseId: uuid,
+            kind: { type: "string", enum: ["strength", "cardio"] },
+            weightKg: range(SET_LIMITS.weightKg),
+            reps: range(SET_LIMITS.reps, "integer"),
+            durationMin: range(CARDIO_LIMITS.durationMin, "integer"),
+          },
+        },
+      },
+    },
+  },
+} as const;
 const historySchema = {
   querystring: {
     type: "object",
     additionalProperties: false,
-    properties: { before: beforeProperty },
+    properties: { before: beforeProperty, date: dateProperty },
   },
 } as const;
 
@@ -175,13 +211,58 @@ export const sessionRoutes =
       return weekStats(db, uid(req), from, to);
     });
 
-    app.get<{ Querystring: { before?: string } }>(
+    app.post<{ Body: PastWorkout }>(
+      "/workouts/history",
+      { ...auth, schema: pastSchema },
+      async (req, reply) => {
+        const input = req.body;
+        const clock = now();
+        const startedAt = new Date(`${input.date}T${input.startTime}:00+08:00`);
+        const endedAt = new Date(
+          startedAt.getTime() + input.durationMin * 60000,
+        );
+        if (
+          input.date >= taipeiDate(clock) ||
+          !Number.isFinite(endedAt.getTime()) ||
+          endedAt > clock
+        )
+          return badRequest(reply);
+        let minutes = 0;
+        for (const e of input.entries) {
+          if (e.kind === "strength") {
+            if (
+              e.weightKg === undefined ||
+              e.reps === undefined ||
+              !hasPlaces(e.weightKg, 1) ||
+              "durationMin" in e
+            )
+              return badRequest(reply);
+          } else {
+            if (e.durationMin === undefined || "weightKg" in e || "reps" in e)
+              return badRequest(reply);
+            minutes += e.durationMin;
+          }
+        }
+        if (minutes > input.durationMin) return badRequest(reply);
+        try {
+          return reply
+            .code(201)
+            .send(
+              await recordPastWorkout(db, uid(req), input, startedAt, endedAt),
+            );
+        } catch (err) {
+          return sendWorkoutError(reply, err);
+        }
+      },
+    );
+    app.get<{ Querystring: { before?: string; date?: string } }>(
       "/workouts/history",
       { ...auth, schema: historySchema },
       async (req): Promise<WorkoutHistoryPage> => {
         const userId = uid(req);
         const page = await listFinishedSessions(db, userId, {
           limit: WORKOUT_HISTORY_PAGE_SIZE,
+          ...(req.query.date ? { date: req.query.date } : {}),
           ...(req.query.before ? { before: new Date(req.query.before) } : {}),
         });
         const comments = await threadSummaries(

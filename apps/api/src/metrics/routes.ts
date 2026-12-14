@@ -25,7 +25,10 @@ const querySchema = {
   querystring: {
     type: "object",
     additionalProperties: false,
-    properties: { days: daysProperty },
+    properties: {
+      days: daysProperty,
+      date: { type: "string", format: "date", pattern: "^[1-9][0-9]{3}-" },
+    },
   },
 } as const;
 
@@ -71,16 +74,53 @@ export const metricsRoutes =
       return { from, to, points: await listMetrics(db, userId, from, to) };
     };
 
-    app.get<{ Querystring: { days: number } }>(
+    app.get<{ Querystring: { days: number; date?: string } }>(
       "/body-metrics",
       { onRequest: authenticate, schema: querySchema },
-      async (req): Promise<BodyMetricsResponse> =>
-        window(req.metricsUserId as string, req.query.days),
+      async (req, reply) => {
+        const date = req.query.date;
+        if (!date) return window(req.metricsUserId as string, req.query.days);
+        if (date > taipeiDate(now()))
+          return reply.code(400).send({ error: "bad_request" });
+        return {
+          from: date,
+          to: date,
+          points: await listMetrics(
+            db,
+            req.metricsUserId as string,
+            date,
+            date,
+          ),
+        };
+      },
     );
 
-    app.put<{ Body: Partial<Record<MetricKey, number>> }>(
-      "/body-metrics/today",
-      { onRequest: authenticate, schema: todaySchema },
+    app.put<{
+      Params: { date: string };
+      Body: Partial<Record<MetricKey, number>>;
+    }>(
+      "/body-metrics/:date",
+      {
+        onRequest: authenticate,
+        schema: {
+          ...todaySchema,
+          params: {
+            type: "object",
+            properties: {
+              date: {
+                anyOf: [
+                  { const: "today" },
+                  {
+                    type: "string",
+                    format: "date",
+                    pattern: "^[1-9][0-9]{3}-",
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
       async (req, reply) => {
         const entries: [MetricKey, number][] = [];
         for (const key of KEYS) {
@@ -94,7 +134,16 @@ export const metricsRoutes =
           entries.push([key, value]);
         }
         const userId = req.metricsUserId as string;
-        await recordMetrics(db, userId, taipeiDate(now()), entries);
+        const today = taipeiDate(now());
+        const date = req.params.date === "today" ? today : req.params.date;
+        if (date > today) return reply.code(400).send({ error: "bad_request" });
+        await recordMetrics(db, userId, date, entries);
+        if (req.params.date !== "today")
+          return {
+            from: date,
+            to: date,
+            points: await listMetrics(db, userId, date, date),
+          };
         return window(userId, 30);
       },
     );
