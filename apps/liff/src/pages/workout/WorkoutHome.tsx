@@ -119,7 +119,10 @@ function Home({ data, onData, onStarted, onFatal }: HomeProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const { week, templates } = data;
+  const { week } = data;
+  const templates = [...data.templates].sort(
+    (a, b) => Number(a.assignedBy === null) - Number(b.assignedBy === null),
+  );
 
   const guard = async (action: () => Promise<void>, fallback: string) => {
     setBusy(true);
@@ -160,64 +163,6 @@ function Home({ data, onData, onStarted, onFatal }: HomeProps) {
   return (
     <main className="workout-home">
       <h1>記訓練</h1>
-      <section className="card">
-        <div className="card-head">
-          <span className="card-icon">
-            <Icon name="dumbbell" />
-          </span>
-          <h2>本週</h2>
-        </div>
-        <div className="stat-pair">
-          <p className="stat">
-            <span className="stat-label">訓練</span>
-            <span className="stat-value num">
-              {week.sessions}
-              <small>次</small>
-            </span>
-          </p>
-          <p className="stat">
-            <span className="stat-label">有氧</span>
-            <span className="stat-value num">
-              {week.cardioMinutes}
-              <small>分鐘</small>
-            </span>
-          </p>
-        </div>
-        {muscles.length > 0 && (
-          <div className="muscle-bars">
-            {shown.map((m) => (
-              <div className="bar-row" key={m}>
-                <span>{MUSCLE_GROUP_LABELS[m]}</span>
-                <span className="bar-track" aria-hidden="true">
-                  <span
-                    className="bar-fill"
-                    style={{
-                      width: `${(week.setsByMuscle[m] / maxSets) * 100}%`,
-                    }}
-                  />
-                </span>
-                <span className="muted num">{week.setsByMuscle[m]} 組</span>
-              </div>
-            ))}
-            {muscles.length > TOP_MUSCLES && (
-              <button
-                type="button"
-                className="text-button more-button"
-                aria-expanded={showAll}
-                onClick={() => setShowAll((v) => !v)}
-              >
-                {showAll ? "收合" : `看全部 ${muscles.length} 個部位`}
-              </button>
-            )}
-          </div>
-        )}
-        <div className="card-links">
-          <a className="pill-link" href="/records/workouts">
-            看訓練紀錄
-            <Icon name="chevronRight" size={18} />
-          </a>
-        </div>
-      </section>
       <section className="card">
         <div className="card-head">
           <span className="card-icon">
@@ -288,6 +233,59 @@ function Home({ data, onData, onStarted, onFatal }: HomeProps) {
           </div>
         )}
       </section>
+      <details className="card week-details">
+        <summary>本週統計 · {week.sessions} 次訓練</summary>
+        <div className="stat-pair">
+          <p className="stat">
+            <span className="stat-label">訓練</span>
+            <span className="stat-value num">
+              {week.sessions}
+              <small>次</small>
+            </span>
+          </p>
+          <p className="stat">
+            <span className="stat-label">有氧</span>
+            <span className="stat-value num">
+              {week.cardioMinutes}
+              <small>分鐘</small>
+            </span>
+          </p>
+        </div>
+        {muscles.length > 0 && (
+          <div className="muscle-bars">
+            {shown.map((m) => (
+              <div className="bar-row" key={m}>
+                <span>{MUSCLE_GROUP_LABELS[m]}</span>
+                <span className="bar-track" aria-hidden="true">
+                  <span
+                    className="bar-fill"
+                    style={{
+                      width: `${(week.setsByMuscle[m] / maxSets) * 100}%`,
+                    }}
+                  />
+                </span>
+                <span className="muted num">{week.setsByMuscle[m]} 組</span>
+              </div>
+            ))}
+            {muscles.length > TOP_MUSCLES && (
+              <button
+                type="button"
+                className="text-button more-button"
+                aria-expanded={showAll}
+                onClick={() => setShowAll((v) => !v)}
+              >
+                {showAll ? "收合" : `看全部 ${muscles.length} 個部位`}
+              </button>
+            )}
+          </div>
+        )}
+        <div className="card-links">
+          <a className="pill-link" href="/records/workouts">
+            看訓練紀錄
+            <Icon name="chevronRight" size={18} />
+          </a>
+        </div>
+      </details>{" "}
       <div className="bottom-bar">
         {error && (
           <p className="error-text" role="alert">

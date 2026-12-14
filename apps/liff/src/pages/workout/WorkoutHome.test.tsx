@@ -49,6 +49,7 @@ describe("WorkoutHome", () => {
     expect(
       await screen.findByRole("heading", { name: "記訓練" }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/本週統計/));
     expect(screen.getByText("訓練").nextElementSibling).toHaveTextContent(
       "3次",
     );
@@ -84,6 +85,7 @@ describe("WorkoutHome", () => {
       if (path === "/templates") return [];
     });
     render_();
+    fireEvent.click(await screen.findByText(/本週統計/));
     expect(await screen.findByText("胸")).toBeInTheDocument();
     expect(screen.getByText("肩")).toBeInTheDocument();
     expect(screen.queryByText("核心")).not.toBeInTheDocument();
@@ -164,6 +166,12 @@ describe("WorkoutHome", () => {
     expect(assigned).toHaveTextContent("教練指派");
     expect(assigned).toHaveTextContent("王教練・1 個動作");
     const own = screen.getByRole("button", { name: "使用此範本開始 推日" });
+    expect(screen.getAllByRole("button", { name: /使用此範本開始/ })[0]).toBe(
+      assigned,
+    );
+    expect(screen.getByText(/本週統計/).closest("details")).not.toHaveAttribute(
+      "open",
+    );
     expect(own).not.toHaveTextContent("教練指派");
     expect(own).toHaveTextContent("1 個動作");
   });
