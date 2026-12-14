@@ -98,11 +98,7 @@ export function TrendChart({
           cx={x(p.date)}
           cy={y(p.value)}
           r={i === points.length - 1 ? 5 : 3}
-          fill={
-            i === points.length - 1
-              ? "var(--color-primary)"
-              : "var(--color-border)"
-          }
+          fill="var(--color-chart-daily)"
         />
       ))}
       {extremes.map(({ point, text, dy }) => (

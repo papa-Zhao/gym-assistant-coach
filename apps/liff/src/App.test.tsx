@@ -17,13 +17,19 @@ describe("App", () => {
       fetchImpl: (async (url: string) =>
         new Response(
           JSON.stringify(
-            url.endsWith("/workouts/week")
-              ? { from: "", to: "", sessions: 0 }
-              : url.endsWith("/meals")
-                ? { date: "", meals: [], consumed: { kcal: 0 } }
-                : url.endsWith("/profile")
-                  ? { profile: null, targets: null }
-                  : { from: "", to: "", points: [] },
+            url.endsWith("/my-bookings")
+              ? { upcoming: [], history: [] }
+              : url.endsWith("/comments")
+                ? { unread: 0 }
+                : url.endsWith("/workouts/active")
+                  ? null
+                  : url.endsWith("/workouts/week")
+                    ? { from: "", to: "", sessions: 0 }
+                    : url.endsWith("/meals")
+                      ? { date: "", meals: [], consumed: { kcal: 0 } }
+                      : url.endsWith("/profile")
+                        ? { profile: null, targets: null }
+                        : { from: "", to: "", points: [] },
           ),
         )) as unknown as typeof fetch,
       relogin: async () => ({ kind: "error" }),

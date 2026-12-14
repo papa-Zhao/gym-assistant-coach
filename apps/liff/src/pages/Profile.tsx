@@ -286,6 +286,7 @@ export function Profile({
       <main className="profile">
         <StepBar step={1} />
         <h1>先認識你一下</h1>
+        <p className="muted">用這些資料估算每天所需的熱量與營養。</p>
         <form
           className="card stack"
           noValidate
@@ -314,18 +315,20 @@ export function Profile({
             value={form.birthYear}
             onChange={(v) => set("birthYear", v)}
           />
-          <TextField
-            label="身高（公分）"
-            inputMode="decimal"
-            value={form.heightCm}
-            onChange={(v) => set("heightCm", v)}
-          />
-          <TextField
-            label="體重（公斤）"
-            inputMode="decimal"
-            value={form.weightKg}
-            onChange={(v) => set("weightKg", v)}
-          />
+          <div className="profile-measures">
+            <TextField
+              label="身高（公分）"
+              inputMode="decimal"
+              value={form.heightCm}
+              onChange={(v) => set("heightCm", v)}
+            />
+            <TextField
+              label="體重（公斤）"
+              inputMode="decimal"
+              value={form.weightKg}
+              onChange={(v) => set("weightKg", v)}
+            />
+          </div>
           <fieldset>
             <legend>活動量</legend>
             <div className="chips column">
@@ -370,6 +373,17 @@ export function Profile({
   return (
     <main className="profile">
       <StepBar step={2} />
+      <button
+        type="button"
+        className="text-button profile-back"
+        disabled={saving}
+        onClick={() => {
+          setKeepOverride(false);
+          setStep(1);
+        }}
+      >
+        修改基本資料
+      </button>
       <h1>你的每日目標</h1>
       <section className="card stack">
         <fieldset>
@@ -462,16 +476,6 @@ export function Profile({
           onClick={toggleManual}
         >
           手動調整數字
-        </button>
-        <button
-          type="button"
-          className="secondary quiet"
-          onClick={() => {
-            setKeepOverride(false);
-            setStep(1);
-          }}
-        >
-          修改基本資料
         </button>
       </section>
       {manualOpen && (

@@ -454,6 +454,7 @@ def test_today_with_profile_replies_flex_with_targets() -> None:
     assert "今天還沒有訓練紀錄" in dumped
     assert "體重 72.4 kg" in dumped
     assert "已經連續記錄 3 天" in dumped
+    assert "我的紀錄" in dumped
     assert "https://liff.line.me/1234-abcd/records" in dumped
 
 

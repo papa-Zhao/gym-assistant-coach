@@ -57,6 +57,7 @@ export interface CommentThreadProps {
   empty: ReactNode;
   /** The other party's unread comments when the thread was opened. */
   unread?: number;
+  scrollOnOpen?: boolean;
   /** "bottom" pins the composer to the bottom of the screen (one thread per page). */
   composer?: "inline" | "bottom";
   /** Show only the newest few, with a button for the earlier ones. */
@@ -125,6 +126,7 @@ export function CommentThread({
   otherParty,
   empty,
   unread = 0,
+  scrollOnOpen = true,
   composer = "inline",
   collapse = false,
   onComments,
@@ -193,12 +195,12 @@ export function CommentThread({
 
   // On open: to the first unread comment, or else to the newest.
   useEffect(() => {
-    if (thread === null || scrolled.current) return;
+    if (!scrollOnOpen || thread === null || scrolled.current) return;
     scrolled.current = true;
     const divider = dividerRef.current;
     if (divider) divider.scrollIntoView?.({ block: "center" });
     else endRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [thread]);
+  }, [thread, scrollOnOpen]);
 
   // The 「已刪除」 toast goes away by itself.
   useEffect(() => {

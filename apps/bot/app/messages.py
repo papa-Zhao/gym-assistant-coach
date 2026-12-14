@@ -357,7 +357,7 @@ def today_summary(t: TodayResult, liff_id: str) -> Message:
                         "height": "md",
                         "action": {
                             "type": "uri",
-                            "label": "看看這週",
+                            "label": "我的紀錄",
                             "uri": f"https://liff.line.me/{liff_id}/records",
                         },
                     }

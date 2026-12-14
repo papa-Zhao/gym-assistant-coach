@@ -25,6 +25,21 @@ describe("Records", () => {
     configureApi({
       apiUrl: "https://api.test",
       fetchImpl: (async (url: string) => {
+        if (url.endsWith("/workouts/active"))
+          return Response.json({ templateName: "推日" });
+        if (url.endsWith("/my-bookings"))
+          return Response.json({
+            upcoming: [
+              { id: "1", status: "pending" },
+              {
+                id: "2",
+                status: "confirmed",
+                startsAt: new Date().toISOString(),
+                coachName: "林教練",
+              },
+            ],
+          });
+        if (url.endsWith("/comments")) return Response.json({ unread: 2 });
         paths.push(url.replace("https://api.test", ""));
         return new Response(
           JSON.stringify(
@@ -42,6 +57,25 @@ describe("Records", () => {
     });
   });
 
+  it("links today's workout, lessons and unread comments", async () => {
+    render(<Records onFatal={vi.fn()} />);
+    expect(await screen.findByText("繼續訓練 · 推日")).toHaveAttribute(
+      "href",
+      "/workout",
+    );
+    expect(await screen.findByText(/林教練的課/)).toHaveAttribute(
+      "href",
+      "/bookings",
+    );
+    expect(await screen.findByText("1 堂課程待回覆")).toHaveAttribute(
+      "href",
+      "/bookings",
+    );
+    expect(await screen.findByText("2 則未讀留言")).toHaveAttribute(
+      "href",
+      "/comments",
+    );
+  });
   it("shows latest weight and links to body page", async () => {
     render(<Records onFatal={vi.fn()} />);
     expect(await screen.findByText("72.4")).toBeInTheDocument();

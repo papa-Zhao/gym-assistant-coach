@@ -8,6 +8,7 @@ export interface ColorTokens {
   bg: string;
   surface: string;
   surfaceAlt: string;
+  chartDaily: string;
   border: string;
   /** Boundary of inputs and unselected controls; ≥3:1 on bg and surface. */
   borderStrong: string;
@@ -36,6 +37,7 @@ export const colors: Record<ColorMode, ColorTokens> = {
     primaryStrong: "#8F3920",
     primarySoft: "#F1E3D6",
     onPrimary: "#FFFFFF",
+    chartDaily: "#5B6B3A",
     accent: "#5B6B3A",
     accentSoft: "#EEF0E4",
     onAccentSoft: "#3E4A26",
@@ -53,6 +55,7 @@ export const colors: Record<ColorMode, ColorTokens> = {
     primaryStrong: "#F3B49C",
     primarySoft: "#4A2A1E",
     onPrimary: "#1C1714",
+    chartDaily: "#A9B97E",
     accent: "#A9B97E",
     accentSoft: "#2F3523",
     onAccentSoft: "#D6E0B8",
