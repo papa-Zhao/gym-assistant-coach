@@ -1573,15 +1573,13 @@ export async function recordPastWorkout(
       .returning({ id: workoutSessions.id });
     if (!session) throw new Error("Missing workout after insert");
     const sessionId = session.id;
-    await tx
-      .insert(workoutSessionItems)
-      .values(
-        ids.map((exerciseId, position) => ({
-          sessionId,
-          exerciseId,
-          position,
-        })),
-      );
+    await tx.insert(workoutSessionItems).values(
+      ids.map((exerciseId, position) => ({
+        sessionId,
+        exerciseId,
+        position,
+      })),
+    );
     const counters = new Map<string, number>();
     const sets: (typeof workoutSets.$inferInsert)[] = [];
     const cardio: (typeof cardioEntries.$inferInsert)[] = [];
