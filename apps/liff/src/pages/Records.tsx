@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   METRIC_LIMITS,
+  taipeiDate,
+  type ActiveSession,
+  type StudentBooking,
   type BodyMetricsResponse,
   type WeekStats,
 } from "@gac/shared";
@@ -15,6 +18,66 @@ import { Icon } from "../components/Icon";
 import { Skeleton } from "../components/Skeleton";
 import { MealsCard } from "./meal/MealsCard";
 
+import { getMyBookings } from "../bookingApi";
+import { getCommentsInbox } from "../commentApi";
+import { timeLabel } from "./coach/availabilityFormat";
+import { isAuthExpired } from "./workout/fields";
+
+function TodayActions({ onFatal }: RecordsProps) {
+  const [active, setActive] = useState<ActiveSession | null>(null);
+  const [lessons, setLessons] = useState<StudentBooking[]>([]);
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    let live = true;
+    function failed(err: unknown) {
+      if (live && isAuthExpired(err)) onFatal(err);
+    }
+    apiFetch<ActiveSession | null>("/workouts/active").then((session) => {
+      if (live) setActive(session);
+    }, failed);
+    getMyBookings().then((data) => {
+      if (live) setLessons(data.upcoming ?? []);
+    }, failed);
+    getCommentsInbox().then((data) => {
+      if (live) setUnread(data.unread);
+    }, failed);
+    return () => {
+      live = false;
+    };
+  }, [onFatal]);
+  const today = taipeiDate(new Date());
+  const confirmed = lessons.filter(
+    (b) =>
+      b.status === "confirmed" && taipeiDate(new Date(b.startsAt)) === today,
+  );
+  const pending = lessons.filter((b) => b.status === "pending").length;
+  if (!active && !confirmed.length && !pending && !unread) return null;
+  return (
+    <section className="card list today-actions">
+      <h2>今日安排與提醒</h2>
+      {active && (
+        <a className="row" href="/workout">
+          繼續訓練{active.templateName && ` · ${active.templateName}`}
+        </a>
+      )}
+      {confirmed.map((b) => (
+        <a className="row" href="/bookings" key={b.id}>
+          今天 {timeLabel(b.startsAt)} · {b.coachName}的課
+        </a>
+      ))}
+      {pending > 0 && (
+        <a className="row" href="/bookings">
+          {pending} 堂課程待回覆
+        </a>
+      )}
+      {unread > 0 && (
+        <a className="row" href="/comments">
+          {unread} 則未讀留言
+        </a>
+      )}
+    </section>
+  );
+}
 interface RecordsProps {
   /** Called when the session cannot be recovered or loading failed. */
   onFatal: (err?: unknown) => void;
@@ -55,6 +118,7 @@ export function Records({ onFatal }: RecordsProps) {
   return (
     <main className="records">
       <h1>我的紀錄</h1>
+      <TodayActions onFatal={onFatal} />
       <MealsCard onFatal={onFatal} />
       <a className="card link" href="/records/body">
         <div className="card-head">
