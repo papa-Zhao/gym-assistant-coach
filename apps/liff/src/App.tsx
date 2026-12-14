@@ -37,7 +37,7 @@ export function recordDate(search: string, today: string) {
   if (
     !date ||
     !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-    date < "0001-01-01" ||
+    date < "1000-01-01" ||
     date > today
   )
     return today;
@@ -93,6 +93,7 @@ export function App({
           return <WorkoutHistory onFatal={onFatal} />;
         case "meal": {
           const params = new URLSearchParams(search);
+          const selectedDate = recordDate(search, today);
           return (
             <MealEdit
               commentFocus={
@@ -105,13 +106,12 @@ export function App({
               }
               id={params.get("id")}
               type={params.get("type")}
-              today={recordDate(search, today)}
-              onDone={() => {
-                const date = recordDate(search, today);
-                window.location.assign(
-                  date === today ? "/records" : `/records?date=${date}`,
-                );
-              }}
+              today={selectedDate}
+              recordsHref={
+                selectedDate === today
+                  ? "/records"
+                  : `/records?date=${selectedDate}`
+              }
               onFatal={onFatal}
             />
           );

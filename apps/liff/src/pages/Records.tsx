@@ -24,7 +24,7 @@ import { getCommentsInbox } from "../commentApi";
 import { timeLabel } from "./coach/availabilityFormat";
 import { isAuthExpired } from "./workout/fields";
 
-function TodayActions({ onFatal }: RecordsProps) {
+function TodayActions({ onFatal, today }: RecordsProps & { today: string }) {
   const [active, setActive] = useState<ActiveSession | null>(null);
   const [lessons, setLessons] = useState<StudentBooking[]>([]);
   const [unread, setUnread] = useState(0);
@@ -46,7 +46,7 @@ function TodayActions({ onFatal }: RecordsProps) {
       live = false;
     };
   }, [onFatal]);
-  const today = taipeiDate(new Date());
+
   const confirmed = lessons.filter(
     (b) =>
       b.status === "confirmed" && taipeiDate(new Date(b.startsAt)) === today,
@@ -91,7 +91,7 @@ export function Records({
 }: RecordsProps & { today?: string; initialDate?: string }) {
   const [date, setDate] = useState(initialDate);
   function select(next: string) {
-    if (!next || next > today || next < "0001-01-01") return;
+    if (next.length !== 10 || next > today || next < "1000-01-01") return;
     setDate(next);
     const url = new URL(window.location.href);
     if (next === today) url.searchParams.delete("date");
@@ -104,7 +104,7 @@ export function Records({
         type="button"
         className="secondary"
         aria-label="前一天"
-        disabled={date === "0001-01-01"}
+        disabled={date === "1000-01-01"}
         onClick={() => select(addDays(date, -1))}
       >
         ‹
@@ -112,6 +112,7 @@ export function Records({
       <input
         aria-label="紀錄日期"
         type="date"
+        min="1000-01-01"
         max={today}
         value={date}
         onChange={(e) => select(e.target.value)}
@@ -140,7 +141,7 @@ export function Records({
       <h1>我的紀錄</h1>
       {picker}
       {date === today ? (
-        <TodayRecords onFatal={onFatal} />
+        <TodayRecords today={today} onFatal={onFatal} />
       ) : (
         <section className="past-records" key={date}>
           <MealsCard date={date} onFatal={onFatal} />
@@ -149,7 +150,7 @@ export function Records({
     </main>
   );
 }
-function TodayRecords({ onFatal }: RecordsProps) {
+function TodayRecords({ onFatal, today }: RecordsProps & { today: string }) {
   const [data, setData] = useState<BodyMetricsResponse | null>(null);
   const [week, setWeek] = useState<WeekStats | null>(null);
 
@@ -183,7 +184,7 @@ function TodayRecords({ onFatal }: RecordsProps) {
 
   return (
     <>
-      <TodayActions onFatal={onFatal} />
+      <TodayActions today={today} onFatal={onFatal} />
       <MealsCard onFatal={onFatal} />
       <a className="card link" href="/records/body">
         <div className="card-head">
