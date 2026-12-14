@@ -163,16 +163,17 @@ export function MealsCard({ onFatal }: MealsCardProps) {
                   <Icon name="chevronRight" size={16} />
                 </span>
               </a>
-              {(day.comments[meal.id]?.unread ?? 0) > 0 && (
-                <a
-                  className="row comment-new-tag"
-                  href={`/meal?id=${meal.id}&focus=comments&unread=${day.comments[meal.id]?.unread}`}
-                  aria-label={`新留言，${mealSummary(meal)}`}
-                >
-                  <Icon name="chat" size={16} />
-                  新留言
-                </a>
-              )}
+              {meal.status !== "draft" &&
+                (day.comments[meal.id]?.unread ?? 0) > 0 && (
+                  <a
+                    className="row comment-new-tag"
+                    href={`/meal?id=${meal.id}&focus=comments&unread=${day.comments[meal.id]?.unread}`}
+                    aria-label={`新留言，${mealSummary(meal)}`}
+                  >
+                    <Icon name="chat" size={16} />
+                    新留言
+                  </a>
+                )}
             </Fragment>
           ) : (
             <a key={type} className="row meal-row" href={`/meal?type=${type}`}>
