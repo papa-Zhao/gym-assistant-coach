@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   METRIC_LIMITS,
+  type Goal,
+  type ProfileResponse,
   isValidMetric,
   roundMetric,
   trailingAverage,
@@ -13,12 +15,7 @@ import {
   apiFetch,
   failureMessage,
 } from "../api";
-import {
-  formatChange,
-  seriesFor,
-  shortDate,
-  trendOf,
-} from "../bodyMetricsView";
+import { formatChange, seriesFor, trendOf } from "../bodyMetricsView";
 import { TrendChart } from "../components/TrendChart";
 import { Skeleton } from "../components/Skeleton";
 import { Icon } from "../components/Icon";
@@ -49,6 +46,19 @@ interface BodyMetricsProps {
 }
 
 export function BodyMetrics({ onFatal }: BodyMetricsProps) {
+  const [goal, setGoal] = useState<Goal>();
+  useEffect(() => {
+    let live = true;
+    apiFetch<ProfileResponse>("/profile").then(
+      (res) => {
+        if (live) setGoal(res.profile?.goal);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
   const [days, setDays] = useState<number>(DEFAULT_DAYS);
   const [metric, setMetric] = useState<MetricKey>("weightKg");
   const [data, setData] = useState<BodyMetricsResponse | null>(null);
@@ -173,18 +183,26 @@ export function BodyMetrics({ onFatal }: BodyMetricsProps) {
                   {days} 天內 {change}
                   {change !== "—" && ` ${unit}`}
                 </p>
+                {metric === "weightKg" && goal && change !== "—" && (
+                  <p className="muted">
+                    目前目標 ·{" "}
+                    {{ cut: "減脂", maintain: "維持", bulk: "增肌" }[goal]}｜
+                    {trendOf(change) === "down"
+                      ? "體重下降"
+                      : trendOf(change) === "up"
+                        ? "體重上升"
+                        : "體重持平"}
+                  </p>
+                )}
                 <TrendChart
+                  key={metric + days}
+                  interactive
                   points={series}
                   average={average}
                   label={label}
                   unit={unit}
                   days={days}
                 />
-                <p className="muted chart-range">
-                  <span>{shortDate(first.date)}</span>
-                  <span>…</span>
-                  <span>{shortDate(latest.date)}</span>
-                </p>
                 <p className="muted legend">
                   <span className="l-dot">每日紀錄</span>
                   <span className="l-line">7 日平均</span>

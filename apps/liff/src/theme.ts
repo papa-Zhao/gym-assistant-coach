@@ -197,6 +197,11 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .metric-value { font-family: var(--font-display); font-weight: 900; font-size: var(--font-size-display); }
 .metric-unit { margin-left: var(--space-1); color: var(--color-text-muted); }
 .change { margin: 0; color: var(--color-accent); font-weight: 700; }
+.chart-steps {display:grid;grid-template-columns:44px 1fr 44px;gap:8px;align-items:center;text-align:center;}
+.chart-steps button.secondary {padding:0;}
+.chart-history summary {min-height:44px;line-height:2.75;cursor:pointer;}
+.chart-history button.text-button {width:100%;border-radius:var(--radius-sm);}
+.chart-history button[aria-pressed="true"] {background:var(--color-primary-soft);color:var(--color-primary-strong);}
 .chart { display: block; width: 100%; height: auto; }
 .chart-range { display: flex; justify-content: space-between; }
 .legend { display: flex; gap: var(--space-4); margin: 0; }

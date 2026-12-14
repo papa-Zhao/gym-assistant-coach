@@ -32,6 +32,8 @@ describe("BodyMetrics", () => {
     configureApi({
       apiUrl: "https://api.test",
       fetchImpl: (async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/profile"))
+          return Response.json({ profile: { goal: "cut" } });
         calls.push({
           method: init?.method ?? "GET",
           path: url.replace("https://api.test", ""),
@@ -45,7 +47,9 @@ describe("BodyMetrics", () => {
 
   it("default range is 30 days and calls GET days=30", async () => {
     render(<BodyMetrics onFatal={onFatal} />);
-    expect(await screen.findByText("72.4")).toBeInTheDocument();
+    expect(
+      await screen.findByText("72.4", { selector: ".metric-value" }),
+    ).toBeInTheDocument();
     expect(calls).toEqual([
       { method: "GET", path: "/body-metrics?days=30", body: undefined },
     ]);
@@ -54,13 +58,22 @@ describe("BodyMetrics", () => {
       "true",
     );
     expect(screen.getByText("30 天內 −1.2 kg")).toBeInTheDocument();
+    expect(await screen.findByText(/減脂｜體重下降/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "上一筆" }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "2026-09-21 · 73.6 kg",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "下一筆" }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "2026-10-19 · 72.4 kg",
+    );
     expect(screen.getByText("9/21")).toBeInTheDocument();
     expect(screen.getByText("10/19")).toBeInTheDocument();
   });
 
   it("switching to 7 calls days=7", async () => {
     render(<BodyMetrics onFatal={onFatal} />);
-    await screen.findByText("72.4");
+    await screen.findByText("72.4", { selector: ".metric-value" });
     fireEvent.click(screen.getByRole("button", { name: "7 天" }));
     await waitFor(() =>
       expect(calls.at(-1)?.path).toBe("/body-metrics?days=7"),
@@ -87,7 +100,7 @@ describe("BodyMetrics", () => {
       })),
     };
     const { container } = render(<BodyMetrics onFatal={onFatal} />);
-    await screen.findByText("72.4");
+    await screen.findByText("72.4", { selector: ".metric-value" });
     fireEvent.click(screen.getByRole("button", { name: /體脂/ }));
     expect(
       screen.getByText(
@@ -100,7 +113,7 @@ describe("BodyMetrics", () => {
 
   it("record today validates range and sends PUT with only filled fields", async () => {
     render(<BodyMetrics onFatal={onFatal} />);
-    await screen.findByText("72.4");
+    await screen.findByText("72.4", { selector: ".metric-value" });
     fireEvent.click(screen.getByRole("button", { name: "記錄今天的數據" }));
     const save = screen.getByRole("button", { name: "儲存" });
     expect(save).toBeDisabled();
@@ -128,14 +141,16 @@ describe("BodyMetrics", () => {
         body: { weightKg: 71.8 },
       }),
     );
-    expect(await screen.findByText("71.8")).toBeInTheDocument();
+    expect(
+      await screen.findByText("71.8", { selector: ".metric-value" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "儲存" })).toBeNull();
     expect(calls.filter((c) => c.method === "GET")).toHaveLength(1);
   });
 
   it("links back to the records page", async () => {
     render(<BodyMetrics onFatal={onFatal} />);
-    await screen.findByText("72.4");
+    await screen.findByText("72.4", { selector: ".metric-value" });
     expect(screen.getByRole("link", { name: "我的紀錄" })).toHaveAttribute(
       "href",
       "/records",
@@ -144,7 +159,7 @@ describe("BodyMetrics", () => {
 
   it("tapping body fat card switches chart label", async () => {
     render(<BodyMetrics onFatal={onFatal} />);
-    await screen.findByText("72.4");
+    await screen.findByText("72.4", { selector: ".metric-value" });
     expect(screen.getByRole("img", { name: /^體重/ })).toBeInTheDocument();
     const tile = screen.getByRole("button", { name: /體脂/ });
     expect(tile).toHaveTextContent("−0.4");
